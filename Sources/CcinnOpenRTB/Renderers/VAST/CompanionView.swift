@@ -110,7 +110,7 @@ private struct CompanionWeb: View {
             switch event {
             case .loaded: player.companionDidAppear(choice, adIndex: adIndex)
             case let .click(url, _): player.companionClicked(choice, adIndex: adIndex, url: url)
-            case .failed, .mraidOpen, .mraidState, .mraidCommand: break
+            case .failed, .mraidOpen, .mraidState, .mraidCommand, .openMeasurement: break
             }
         }
         controller = created

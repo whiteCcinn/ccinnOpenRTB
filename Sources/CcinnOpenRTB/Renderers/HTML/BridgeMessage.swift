@@ -48,6 +48,8 @@ enum BridgeMessage: Equatable, Sendable {
     case console(level: String, message: String)
     /// A gesture of the emulated finger (touch devices), reported when it ends.
     case touch(TouchGesture)
+    /// The page's OM service (`OMServiceScript`): ready, a script's registrations, its verification script's outcome.
+    case openMeasurement(OMServiceReport)
 
     static let handlerName = "ccinn"
     /// The key of the per-load secret every message of the injected scripts carries (see `CreativeWebController`).
@@ -78,6 +80,8 @@ enum BridgeMessage: Equatable, Sendable {
             return .console(level: level, message: string(object["message"]) ?? "")
         case "touch":
             return TouchGesture.decode(object).map(BridgeMessage.touch)
+        case "om":
+            return OMServiceReport.decode(object).map(BridgeMessage.openMeasurement)
         default:
             return nil
         }

@@ -48,6 +48,9 @@ final class CreativeWebController: NSObject {
         var source: String
         /// The document's URL (`loadHTMLString` base). The sandbox exempts only `CreativeWebController.baseURL`.
         var baseURL: URL = CreativeWebController.baseURL
+        /// The OM service to inject (`OMServiceScript`): Open Measurement is on and this page is an HTML creative or a
+        /// verification script's page. `nil`: no service.
+        var openMeasurement: OMServiceConfiguration? = nil
     }
 
     enum Event: Equatable {
@@ -59,6 +62,9 @@ final class CreativeWebController: NSObject {
         case mraidOpen(url: String)
         case mraidState(String, customClose: Bool, size: MRAIDSize?)
         case mraidCommand(MRAIDCommand)
+        /// The page's OM service reported a registration, its verification script's outcome or a note (`ready` is handled
+        /// here: it releases the events published so far).
+        case openMeasurement(OMServiceReport)
     }
 
     var onEvent: ((Event) -> Void)?
@@ -83,6 +89,14 @@ final class CreativeWebController: NSObject {
     private var tornDown = false
     /// Console lines left for this load: a page can post to the handler directly, bypassing the script's own cap.
     private var logBudget = CreativeWebController.logCapacity
+    /// This load's OM service global (random), empty without a service.
+    private var omServiceName = ""
+    /// The service of this load reported `ready`: published events go straight in.
+    private var omReady = false
+    /// OM event batches published before the service was ready (JSON arrays), oldest first.
+    private var omPending: [String] = []
+    /// Batches held at most until the service is ready; beyond, the oldest are dropped (a page that never loads).
+    static let omPendingCapacity = 2_000
 
     static let logCapacity = 2_000
     /// Bridge messages accepted per load (the scripts cap their own reports well below this).
@@ -194,6 +208,16 @@ final class CreativeWebController: NSObject {
         if content.disableScroll {
             userContent.addUserScript(WKUserScript(source: CreativeScripts.noScroll, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page))
         }
+        omReady = false
+        omPending = []
+        if let configuration = content.openMeasurement {
+            omServiceName = "__ccinnOM_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            userContent.addUserScript(WKUserScript(source: OMServiceScript.source(nonce: bridgeNonce, serviceName: omServiceName,
+                                                                                  configuration: configuration),
+                                                   injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        } else {
+            omServiceName = ""
+        }
 
         loadTask = Task { [weak self] in
             var lists: [WKContentRuleList] = []
@@ -219,6 +243,23 @@ final class CreativeWebController: NSObject {
     func updateExposure(_ percentage: Double) {
         guard !controllerName.isEmpty, percentage.isFinite else { return }
         callController("update(update)", arguments: ["update": ["exposure": min(100, max(0, percentage))]])
+    }
+
+    /// Publishes OM events (a JSON array of `{adSessionId, timestamp, type, data}`) to the page's service: at once when it
+    /// is ready, else when it reports `ready`. Nothing without a service.
+    func publishOpenMeasurement(_ json: String) {
+        guard !omServiceName.isEmpty, !tornDown else { return }
+        guard omReady else {
+            omPending.append(json)
+            if omPending.count > Self.omPendingCapacity { omPending.removeFirst(omPending.count - Self.omPendingCapacity) }
+            return
+        }
+        callService(json)
+    }
+
+    private func callService(_ json: String) {
+        let script = "const service = window[name]; if (service) { service.publish(json); }"
+        webView.callAsyncJavaScript(script, arguments: ["name": omServiceName, "json": json], in: nil, in: .page, completionHandler: nil)
     }
 
     /// The container's own close control (chrome X, expanded-state close).
@@ -303,6 +344,17 @@ final class CreativeWebController: NSObject {
             log(.html, mapped, "console.\(level): \(text)")
         case let .touch(gesture):
             log(.touch, .info, gesture.logLine)
+        case let .openMeasurement(report):
+            guard isMainFrame, !omServiceName.isEmpty else { return }
+            if report == .ready {
+                guard !omReady else { return }
+                omReady = true
+                let pending = omPending
+                omPending = []
+                for json in pending { callService(json) }
+            } else {
+                onEvent?(.openMeasurement(report))
+            }
         }
     }
 

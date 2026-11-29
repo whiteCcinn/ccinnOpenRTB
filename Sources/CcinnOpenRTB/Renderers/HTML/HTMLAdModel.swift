@@ -129,6 +129,8 @@ final class HTMLAdModel {
             apply(state: state, customClose: custom, size: size)
         case let .mraidCommand(command):
             perform(command)
+        case .openMeasurement:
+            break
         }
     }
 
