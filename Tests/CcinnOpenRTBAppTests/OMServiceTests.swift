@@ -257,6 +257,39 @@ struct OMServiceTests {
         #expect(!harness.reports.contains(.resource(injectionID: "inj", loaded: false)))
     }
 
+    @Test func geometryNeverPushesThePastOutOfThePage() async throws {
+        let harness = await load("")
+        defer { harness.controller.teardown() }
+        let geometry = (0..<1_200).map { _ in ("geometryChange", #"{"adView":{"percentageInView":50}}"#) }
+        harness.controller.publishOpenMeasurement(Self.events([Self.start, ("impression", "{}")] + geometry))
+        _ = try await harness.evaluate("return 1")
+        _ = try await harness.evaluate("client('1.6.12-test', null).listen('impression'); return 1")
+        #expect(await Wait.until { await harness.received().count == 1 })
+    }
+
+    /// A getter the page puts on `Object.prototype` (here on every descriptor field) runs when a descriptor that inherits
+    /// from it is built: the injected scripts' descriptors must not, or the page reads the bridge secret and forges reports.
+    @Test func aPrototypeGetterCannotReadTheBridgeSecret() async throws {
+        let harness = await load("""
+        <script>
+          window.__stolen = [];
+          ['configurable', 'writable', 'get', 'set', 'enumerable', 'value'].forEach(function (field) {
+            Object.defineProperty(Object.prototype, field, { __proto__: null, configurable: true, get: function () {
+              var value = Object.getOwnPropertyDescriptor(this, 'value');
+              if (value && typeof value.value === 'string' && value.value.length >= 32) { window.__stolen.push(value.value); }
+              return undefined;
+            } });
+          });
+          console.log('bridge still works');
+          client('1.6.12-test', null).observe('thief');
+        </script>
+        """)
+        defer { harness.controller.teardown() }
+        #expect(await Wait.until { harness.reports.contains(.observer(vendorKey: "thief", injectionID: nil)) })
+        #expect(await Wait.until { harness.host.logs.contains { $0.message.contains("bridge still works") } })
+        #expect(try await harness.evaluate("return window.__stolen.length") as? Int == 0)
+    }
+
     @Test func withoutAServiceNothingIsInjected() async throws {
         let host = RecordingHost()
         let controller = CreativeWebController(host: host)

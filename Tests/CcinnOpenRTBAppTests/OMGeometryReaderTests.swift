@@ -47,7 +47,7 @@ struct OMGeometryReaderTests {
         let fraction = feed.visibleFraction(offset: offset)
         let geometry = OMGeometryReader.geometry(inputs(.inFeed, size: size, fraction: fraction, offset: offset))
         #expect(geometry.reasons == [.viewport])
-        #expect(geometry.percentageInView == Int((fraction * 100).rounded()))
+        #expect(geometry.percentageInView == OMGeometryReader.percentage(of: fraction))
         #expect(abs(geometry.onScreen.height - geometry.ad.height * fraction) <= 1)
         #expect(geometry.onScreen.y + geometry.onScreen.height <= Double(feed.viewport.maxY) + 0.5)
     }
@@ -71,6 +71,15 @@ struct OMGeometryReaderTests {
                                        usedFallback: false, openedOnMac: false)
         let covered = OMGeometryReader.geometry(inputs(.inlineBanner, fraction: 0, foreground: browser))
         #expect(covered.reasons == [.obstructed] && covered.obstructions == [covered.ad])
+    }
+
+    @Test func thePercentageNeverClaimsMoreThanTheViewabilityRules() {
+        #expect(OMGeometryReader.percentage(of: 0.495) == 49, "49.5% is not the 50% MRC counts as viewable")
+        #expect(OMGeometryReader.percentage(of: 0.5) == 50)
+        #expect(OMGeometryReader.percentage(of: 0.29) == 29, "floating point never costs a point")
+        #expect(OMGeometryReader.percentage(of: 0.996) == 99, "100 means all of it")
+        #expect(OMGeometryReader.percentage(of: 1) == 100)
+        #expect(OMGeometryReader.percentage(of: 7) == 100 && OMGeometryReader.percentage(of: -1) == 0 && OMGeometryReader.percentage(of: .infinity) == 0)
     }
 
     @Test func nothingInViewHasNoOnScreenArea() {

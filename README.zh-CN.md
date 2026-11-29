@@ -257,9 +257,9 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 
 - **会运行什么**：带 `JavaScriptResource apiFramework="omid"` 的 VAST `AdVerifications/Verification`（内联广告与每一层 Wrapper，也包括 VAST 3 的 `Extension` 写法），以及 Native 1.2 中 event 为 555、method 为 2 的 `eventtrackers`（带 `ext.vendorKey` 与 `ext.verification_parameters`）。HTML 创意的 Web 视图中也会注入 OM 服务，创意自带的验证脚本可以找到它。
 - **在哪里运行**：真实模式下，每个脚本都在各自独立的隐藏 Web 视图中加载，使用设备的 User-Agent；它在 Network 窗口中是一条 `verification` 条目（"OM verification script"），它发起的请求是它的子条目。模拟和离线模式下脚本只记录，不加载。离开真实模式、重新渲染和 Reset 都会立即停掉这些脚本。
-- **会话**：每个 VAST 广告一个会话（Ad Pod 中每个广告各有一个，带各自的脚本），每个 Native 广告一个，每个 HTML 广告一个。脚本会收到 `sessionStart`（集成方、服务 `omsdk` `1.6.12-ccinnopenrtb`、应用的 Bundle ID、设备，以及它自己的 `verificationParameters`）、`loaded`（是否可跳过、跳过时间点、是否自动播放、位置）、`impression`（VAST 广告的第一帧、展示类广告渲染完成时）、`geometryChange`、媒体事件（带时长和音量的 `start`、四分位、`complete`、`pause`、`resume`、`volumeChange`、`skipped`、`playerStateChange`、`adUserInteraction`）、`sessionError` 与 `sessionFinish`。较晚注册的脚本会先收到之前发生过的事件。
-- **几何信息**：`percentageInView` 就是模拟器自己的可见比例，因此 OM 与可见性计时始终一致。原因（reasons）取决于是什么遮住了广告：信息流把广告滚出视野时为 `viewport`，内嵌横幅滑出广告位时为 `clipped`，全屏广告被底部面板或应用内浏览器遮挡时为 `obstructed`，跳转到其他应用后为 `backgrounded`。
-- **`verificationNotExecuted`**：第一帧时只为播放器不会运行的验证资源触发（`[REASON]` 为 2）；脚本加载失败（HTTP 错误、网络错误，或 15 秒内未加载完成）时触发它自己的，`[REASON]` 为 3。
+- **会话**：每个 VAST 广告一个会话（Ad Pod 中每个广告各有一个，带各自的脚本），每个 Native 广告一个，每个 HTML 广告一个。脚本会收到 `sessionStart`（集成方、服务 `omsdk` `1.6.12-ccinnopenrtb`、应用的 Bundle ID、设备，以及它自己的 `verificationParameters`）、`loaded`（是否可跳过、跳过时间点、是否自动播放、位置）、`impression`（VAST 广告的第一帧、展示类广告渲染完成时）、`geometryChange`、媒体事件（带时长和音量的 `start`、四分位、`complete`、`pause`、`resume`、`volumeChange`、`skipped`、`playerStateChange`、`adUserInteraction`）、`sessionError` 与 `sessionFinish`。较晚注册或较晚启动的脚本（例如 Native 视频的 VAST 在广告渲染后才解析完成）会先收到之前发生过的事件：先是 `sessionStart`，然后按顺序是其他事件，最后是最新的几何信息。
+- **几何信息**：`percentageInView` 就是模拟器自己的可见比例（向下取整），因此 OM 报告的可见程度绝不会超过可见性计时所认定的（49.5% 记为 49，而不是算作可见的 50%）。原因（reasons）取决于是什么遮住了广告：信息流把广告滚出视野时为 `viewport`，内嵌横幅滑出广告位时为 `clipped`，全屏广告被底部面板或应用内浏览器遮挡时为 `obstructed`，跳转到其他应用后为 `backgrounded`。
+- **`verificationNotExecuted`**：第一帧时只为播放器不会运行的验证资源触发（`[REASON]` 为 2）；脚本加载失败（HTTP 错误、网络错误，或 15 秒内未加载完成）时触发它自己的，`[REASON]` 为 3，并关闭它的页面；超出每次渲染 20 个脚本上限的会被拒绝，`[REASON]` 为 1。
 - **OM 控制台**：控制台中的 **OM** 行显示每个会话、发出的每个事件（附可见比例）、每个脚本的加载情况和它注册了什么，以及它调用了哪些模拟器不支持的功能（`attest`、`injectJavaScriptResource`、JavaScript 会话客户端）。
 - **集成方**：请求的 `source.ext.omidpn` / `omidpv` 指明集成方（用于 `[OMIDPARTNER]` 和 `sessionStart`）；没有时使用模拟器自己的 `CcinnOpenRTB` 1.0。
 - **未模拟**：IAB 自己的服务脚本、友好遮挡物（friendly obstructions）、`attest`，以及由创意中的 JavaScript 会话客户端驱动的会话。

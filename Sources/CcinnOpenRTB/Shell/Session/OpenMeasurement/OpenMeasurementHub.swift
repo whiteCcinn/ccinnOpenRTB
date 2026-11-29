@@ -8,8 +8,9 @@ protocol OMHubHost: AnyObject {
     var monitor: NetworkMonitor { get }
     var device: DeviceProfile { get }
     func rendererLog(_ entry: RendererLogEntry)
-    /// Verification `verificationIndex` of VAST ad `adIndex` failed to load: its `verificationNotExecuted` fires (reason 3).
-    func verificationScriptFailed(adIndex: Int, verificationIndex: Int)
+    /// Verification `verificationIndex` of VAST ad `adIndex` was not executed: its `verificationNotExecuted` fires with
+    /// `reason` (3: it failed to load; 1: the player refused it).
+    func verificationScriptFailed(adIndex: Int, verificationIndex: Int, reason: VASTVerificationFailure)
     /// A network source of this render (the replay suffix applied).
     func networkSource(_ source: String) -> String
 }
@@ -27,11 +28,14 @@ extension CreativeWebController: OMEventSink {}
 /// mode (`OMScriptRunning`), delivers every event to them and to an HTML creative's own scripts, and writes the "OM"
 /// console. A script that fails to load reports to the session (`verificationNotExecuted`, reason 3), once.
 ///
-/// - Scripts load only in Real mode (not Offline); otherwise they are recorded and the events are still computed and shown.
+/// - Scripts load only in Real mode (Offline is Simulated tracking); otherwise they are recorded and the events are still
+///   computed and shown.
 /// - Geometry changes are coalesced to one `geometryChange` per `geometryInterval` (the latest wins); the console notes
 ///   only a change of the percentage in view or of the reasons.
-/// - `end()` finishes every session (their scripts get `sessionFinish` and a moment for their last beacons);
-///   `stopScripts` takes every script down at once (Real mode ended). After `end()` nothing happens.
+/// - `end()` finishes every session (`sessionFinish` is published); `stopScripts` takes every script down at once (the
+///   session calls both when a render ends, and `stopScripts` alone when Real mode ends). After `end()` nothing happens.
+/// - A script that starts after its session did (a Native video's VAST resolved late) first gets what the session sent:
+///   `sessionStart`, the other events in order (geometry: the latest), then the session's end if it came.
 @MainActor
 final class OpenMeasurementHub {
     typealias Resources = (Int) -> [OMVerificationResource]
@@ -54,7 +58,10 @@ final class OpenMeasurementHub {
     private let now: () -> Date
     private var sessionIDs: [Int: String] = [:]
     private var extraResources: [Int: [OMVerificationResource]] = [:]
-    private var replay: [Int: [String]] = [:]
+    /// What each session sent, in order (the latest `replayCapacity`): for inspection.
+    private var log: [Int: [String]] = [:]
+    /// What a script or creative that attaches late gets, per session.
+    private var replay: [Int: OMReplay] = [:]
     private weak var creative: (any OMEventSink)?
     private var scriptsStarted = 0
     private var registered: Set<String> = []
@@ -88,8 +95,14 @@ final class OpenMeasurementHub {
     /// Sessions running now (`OMOutput` keys), in start order.
     var activeSessions: [Int] { sessions.activeKeys }
 
-    /// The events session `key` sent so far (the wire JSON a script gets, the latest `replayCapacity`).
-    func events(of key: Int) -> [String] { replay[key] ?? [] }
+    /// The events session `key` sent so far, in order (the wire JSON a script gets, the latest `replayCapacity`).
+    func events(of key: Int) -> [String] { log[key] ?? [] }
+
+    /// What a script or creative attaching to session `key` now gets first (a JSON array), `nil` when nothing was sent.
+    func replayBatch(of key: Int) -> String? {
+        guard let events = replay[key]?.events, !events.isEmpty else { return nil }
+        return "[" + events.joined(separator: ",") + "]"
+    }
 
     /// Their types, in order.
     func eventTypes(of key: Int) -> [String] {
@@ -147,8 +160,7 @@ final class OpenMeasurementHub {
     func attachCreative(_ sink: any OMEventSink) {
         guard !isEnded else { return }
         creative = sink
-        let past = replay[0] ?? []
-        if !past.isEmpty { sink.publishOpenMeasurement("[" + past.joined(separator: ",") + "]") }
+        if let past = replayBatch(of: 0) { sink.publishOpenMeasurement(past) }
     }
 
     /// The creative's own service reported a registration or a note.
@@ -209,10 +221,11 @@ final class OpenMeasurementHub {
                 guard let wire = wire(event, key: key) else { continue }
                 if batches[key] == nil { order.append(key) }
                 batches[key, default: []].append(wire)
-                var kept = replay[key] ?? []
+                var kept = log[key] ?? []
                 kept.append(wire)
                 if kept.count > Self.replayCapacity { kept.removeFirst(kept.count - Self.replayCapacity) }
-                replay[key] = kept
+                log[key] = kept
+                replay[key, default: OMReplay()].record(wire, type: event.type)
                 logEvent(event, key: key)
             case let .finished(key):
                 flush()
@@ -246,17 +259,23 @@ final class OpenMeasurementHub {
                                      source: host.networkSource(resource.source), template: resource.scriptURL, url: resource.scriptURL,
                                      isScript: true)
         let entryID = monitor.dispatch(request, userAgent: host.device.userAgent)
-        guard monitor.mode == .real, !monitor.offline else {
+        // Offline switches the monitor to Simulated tracking, so Real mode means online too.
+        guard monitor.mode == .real else {
             log(.info, "\(resource.displayName): recorded, not loaded — verification scripts load only in Real mode; the events below are what it would get")
             return
         }
         guard scriptsStarted < Self.maxScripts else {
             monitor.finishRendererLoad(entryID, error: "Not loaded: more than \(Self.maxScripts) verification scripts")
+            if case let .vast(adIndex, verificationIndex) = resource.origin {
+                log(.warning, "\(resource.displayName): not loaded (more than \(Self.maxScripts) verification scripts) — its verificationNotExecuted fires with reason 1")
+                host.verificationScriptFailed(adIndex: adIndex, verificationIndex: verificationIndex, reason: .rejected)
+            }
             return
         }
         scriptsStarted += 1
         log(.info, "Loading \(resource.displayName)'s verification script: \(resource.scriptURL.prefix(300))")
-        activeRunner().start(OMScript(resource: resource, entryID: entryID, key: key, injectionID: UUID().uuidString.lowercased()))
+        activeRunner().start(OMScript(resource: resource, entryID: entryID, key: key, injectionID: UUID().uuidString.lowercased()),
+                             past: replayBatch(of: key))
     }
 
     private func scriptReported(_ report: OMScriptReport) {
@@ -277,7 +296,7 @@ final class OpenMeasurementHub {
             host.monitor.finishRendererLoad(script.entryID, error: detail)
             if case let .vast(adIndex, verificationIndex) = script.resource.origin {
                 log(.warning, "\(script.resource.displayName): \(detail) — its verificationNotExecuted fires with reason 3")
-                host.verificationScriptFailed(adIndex: adIndex, verificationIndex: verificationIndex)
+                host.verificationScriptFailed(adIndex: adIndex, verificationIndex: verificationIndex, reason: .loadFailed)
             } else {
                 log(.warning, "\(script.resource.displayName): \(detail)")
             }
@@ -329,6 +348,32 @@ final class OpenMeasurementHub {
 
     private func log(_ level: RendererLogEntry.Level, _ message: String) {
         host?.rendererLog(RendererLogEntry(.openMeasurement, level, message))
+    }
+}
+
+/// What a late script or creative gets of one session (pure): `sessionStart` (never dropped), the other events in order
+/// (the latest `capacity`; geometry is only the latest), then `sessionError` / `sessionFinish`.
+struct OMReplay {
+    static let capacity = 500
+
+    private var start: String?
+    private var middle: [String] = []
+    private var geometry: String?
+    private var end: [String] = []
+
+    mutating func record(_ wire: String, type: OMEventType) {
+        switch type {
+        case .sessionStart: start = wire
+        case .sessionError, .sessionFinish: end.append(wire)
+        case .geometryChange: geometry = wire
+        default:
+            middle.append(wire)
+            if middle.count > Self.capacity { middle.removeFirst(middle.count - Self.capacity) }
+        }
+    }
+
+    var events: [String] {
+        [start].compactMap { $0 } + middle + [geometry].compactMap { $0 } + end
     }
 }
 

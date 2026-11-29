@@ -26,7 +26,8 @@ enum OMScriptReport: Equatable, Sendable {
 @MainActor
 protocol OMScriptRunning: AnyObject {
     var onReport: ((OMScriptReport) -> Void)? { get set }
-    func start(_ script: OMScript)
+    /// Loads `script`; `past` (a JSON array) is what its session sent before it started, delivered first.
+    func start(_ script: OMScript, past: String?)
     /// A JSON array of events for the scripts of session `key`.
     func publish(_ json: String, key: Int)
     /// Session `key` finished: its pages stay a moment (their last beacons), then go.
@@ -37,7 +38,8 @@ protocol OMScriptRunning: AnyObject {
 
 /// Each verification script in its own hidden, non-persistent web view with the OM service (OM SDK's isolated
 /// verification scripts), the device User-Agent, and the network instrumentation recording its requests as children of
-/// its entry. A script that does not load within `timeout` failed; a finished session's pages linger `linger`.
+/// its entry. A script that fails to load, or does not load within `timeout`, is reported and its page goes (a late load
+/// can then never measure what was reported as not executed); a finished session's pages linger `linger`.
 @MainActor
 final class OMScriptRunner: OMScriptRunning {
     static let timeout: Duration = .seconds(15)
@@ -69,7 +71,7 @@ final class OMScriptRunner: OMScriptRunning {
 
     var pageCount: Int { pages.count }
 
-    func start(_ script: OMScript) {
+    func start(_ script: OMScript, past: String?) {
         guard !tornDown, pages[script.injectionID] == nil else { return }
         let pageHost = OMScriptPageHost(base: host, name: script.resource.displayName)
         let controller = CreativeWebController(host: pageHost)
@@ -83,10 +85,12 @@ final class OMScriptRunner: OMScriptRunning {
                                                       mraid: nil, blocksNetwork: false, disableScroll: true, networkParentID: script.entryID,
                                                       source: script.resource.source, baseURL: CreativeWebController.trackerBaseURL,
                                                       openMeasurement: configuration))
+        // Held until the page's service is ready, before anything published later.
+        if let past { controller.publishOpenMeasurement(past) }
         let limit = Self.timeout
         page.timeout = Task { [weak self] in
             do { try await Task.sleep(for: limit) } catch { return }
-            self?.settle(id) { .failed($0, "The verification script did not load within \(Int(limit.components.seconds)) s") }
+            self?.fail(id, "The verification script did not load within \(Int(limit.components.seconds)) s")
         }
     }
 
@@ -116,14 +120,26 @@ final class OMScriptRunner: OMScriptRunning {
         guard let page = pages[injectionID] else { return }
         switch event {
         case let .openMeasurement(.resource(id, loaded)) where id == injectionID:
-            settle(injectionID) { loaded ? .loaded($0) : .failed($0, "The verification script failed to load (an HTTP error or a network error)") }
+            if loaded {
+                settle(injectionID) { .loaded($0) }
+            } else {
+                fail(injectionID, "The verification script failed to load (an HTTP error or a network error)")
+            }
         case let .openMeasurement(report):
             onReport?(.service(page.script, report))
         case let .failed(message):
-            settle(injectionID) { .failed($0, "The verification script's page failed: \(message)") }
+            fail(injectionID, "The verification script's page failed: \(message)")
         case .loaded, .click, .mraidOpen, .mraidState, .mraidCommand:
             break
         }
+    }
+
+    /// Reports the failure, then takes the page down on the next turn (not inside its own callback).
+    private func fail(_ injectionID: String, _ message: String) {
+        guard let page = pages[injectionID], !page.settled else { return }
+        settle(injectionID) { .failed($0, message) }
+        let script = page.script
+        Task { [weak self] in self?.remove(script.injectionID, reason: message) }
     }
 
     private func settle(_ injectionID: String, _ report: (OMScript) -> OMScriptReport) {

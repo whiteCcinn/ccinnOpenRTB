@@ -9,14 +9,26 @@ import Testing
 final class FakeOMRunner: OMScriptRunning {
     var onReport: ((OMScriptReport) -> Void)?
     private(set) var started: [OMScript] = []
+    /// What each started script got first (its session's past), in start order.
+    private(set) var pasts: [String?] = []
     private(set) var published: [(json: String, key: Int)] = []
     private(set) var finished: [Int] = []
     private(set) var teardowns: [String] = []
 
-    func start(_ script: OMScript) { started.append(script) }
+    private(set) var isTornDown = false
+
+    /// Like the real runner, nothing starts after a teardown.
+    func start(_ script: OMScript, past: String?) {
+        guard !isTornDown else { return }
+        started.append(script)
+        pasts.append(past)
+    }
     func publish(_ json: String, key: Int) { published.append((json, key)) }
     func finish(key: Int) { finished.append(key) }
-    func teardown(reason: String) { teardowns.append(reason) }
+    func teardown(reason: String) {
+        teardowns.append(reason)
+        isTornDown = true
+    }
     func report(_ report: OMScriptReport) { onReport?(report) }
 
     /// The event types published so far, in order (all keys).
@@ -33,10 +45,12 @@ final class FakeOMHost: OMHubHost {
     let monitor = NetworkMonitor(transport: OfflineTransport(), publishInterval: .zero)
     let device = RendererFixtures.phone
     private(set) var logs: [RendererLogEntry] = []
-    private(set) var failures: [(adIndex: Int, verificationIndex: Int)] = []
+    private(set) var failures: [(adIndex: Int, verificationIndex: Int, reason: VASTVerificationFailure)] = []
 
     func rendererLog(_ entry: RendererLogEntry) { logs.append(entry) }
-    func verificationScriptFailed(adIndex: Int, verificationIndex: Int) { failures.append((adIndex, verificationIndex)) }
+    func verificationScriptFailed(adIndex: Int, verificationIndex: Int, reason: VASTVerificationFailure) {
+        failures.append((adIndex, verificationIndex, reason))
+    }
     func networkSource(_ source: String) -> String { source + " · replay 1" }
 
     var messages: [String] { logs.map(\.message) }
@@ -131,6 +145,7 @@ struct OpenMeasurementHubTests {
         let script = try #require(rig.runner.started.first)
         rig.runner.report(.failed(script, "The verification script failed to load (an HTTP error or a network error)"))
         #expect(rig.host.failures.map(\.adIndex) == [0] && rig.host.failures.map(\.verificationIndex) == [0])
+        #expect(rig.host.failures.map(\.reason) == [.loadFailed])
         #expect(rig.host.monitor.liveEntries.first { $0.id == script.entryID }?.failure?.contains("failed to load") == true)
         #expect(rig.host.messages.contains { $0.contains("its verificationNotExecuted fires with reason 3") })
 
@@ -159,6 +174,9 @@ struct OpenMeasurementHubTests {
         #expect(rig.runner.started.count == OpenMeasurementHub.maxScripts)
         let refused = rig.host.monitor.liveEntries.filter { $0.category == .verification && $0.failure?.hasPrefix("Not loaded: more than") == true }
         #expect(refused.count == 5)
+        // The player refused them: their verificationNotExecuted fires with reason 1.
+        #expect(rig.host.failures.map(\.reason) == Array(repeating: .rejected, count: 5))
+        #expect(rig.host.failures.map(\.verificationIndex) == Array(20..<25))
     }
 
     @Test func aScriptThatNeverRegistersIsCalledOut() async throws {
@@ -203,11 +221,18 @@ struct OpenMeasurementHubTests {
         let late = RecordingSink()
         rig.hub.attachCreative(late)
         #expect(late.batches.count == 1)
-        #expect(late.batches.first == early.batches.first)
+        // sessionStart first, the latest geometry after the other events.
+        #expect(late.batches.first == rig.hub.replayBatch(of: 0))
+        #expect(late.batches.first.map { types(in: $0) } == ["sessionStart", "loaded", "impression", "geometryChange"])
         rig.hub.creativeReported(.observer(vendorKey: "creative.example-omid", injectionID: nil))
         rig.hub.creativeReported(.listeners(types: ["impression"], injectionID: nil))
         #expect(rig.host.messages.contains("A script in the creative registered a session observer (creative.example-omid)"))
         #expect(rig.host.messages.contains("A script in the creative listens to impression"))
+    }
+
+    private func types(in json: String) -> [String] {
+        guard case let .array(events)? = try? JSONValue.parse(json) else { return [] }
+        return events.compactMap { if case let .object(m) = $0, case let .string(type)? = m["type"] { type } else { nil } }
     }
 
     @Test func geometryIsCoalescedAndOnlyNewViewabilityIsLogged() {
@@ -253,6 +278,11 @@ struct OpenMeasurementHubTests {
         late.hub.handle(.rendered, playback: nil)
         late.hub.addResources([extra], key: 0)
         #expect(late.runner.started.map(\.resource) == [extra])
+        // It starts with what its session sent so far, sessionStart first.
+        let past = try #require(late.runner.pasts.first ?? nil)
+        guard case let .array(events) = try JSONValue.parse(past) else { Issue.record("not an array"); return }
+        let types = events.compactMap { if case let .object(m) = $0, case let .string(type)? = m["type"] { type } else { nil } }
+        #expect(types == ["sessionStart", "loaded", "impression", "geometryChange"])
         let early = rig(.display(adSessionType: .native, creativeType: .video, video: nil), resources: { _ in [] }, real: true)
         early.hub.addResources([extra], key: 0)
         #expect(early.runner.started.isEmpty)
@@ -261,15 +291,46 @@ struct OpenMeasurementHubTests {
     }
 
     @Test func realModeCanComeBackWithinARenderAndGetsANewRunner() throws {
+        let host = FakeOMHost()
+        host.monitor.mode = .real
+        var runners: [FakeOMRunner] = []
+        let ads = Array(repeating: OMVideoProperties(skippable: false, skipOffset: nil, autoPlay: true, position: .standalone), count: 2)
+        let environment = OMEnvironment(partner: .simulator, appID: "com.example.app", device: host.device, contentURL: nil)
+        let hub = OpenMeasurementHub(host: host, sessions: OMRenderSessions(kind: .vast(creativeType: .video, ads: ads), environment: environment,
+                                                                            geometry: Self.geometry),
+                                     resources: { [Self.resource($0, 0)] }, makeRunner: {
+                                         let made = FakeOMRunner()
+                                         runners.append(made)
+                                         return made
+                                     }, geometryInterval: .zero)
+        hub.handle(.video(.loaded, adIndex: 0), playback: nil)
+        hub.stopScripts(reason: "Real mode ended before the verification script loaded")
+        #expect(runners.count == 1 && runners[0].isTornDown)
+        hub.handle(.video(.loaded, adIndex: 1), playback: nil)
+        #expect(runners.count == 2, "the next session's script loads with a new runner")
+        let script = try #require(runners.last?.started.first)
+        runners.last?.report(.loaded(script))
+        #expect(host.monitor.liveEntries.first { $0.id == script.entryID }?.status == 200)
+    }
+
+    @Test func aScriptStartingWithItsSessionGetsNoPast() throws {
         let rig = rig(real: true)
         rig.hub.handle(.video(.loaded, adIndex: 0), playback: nil)
-        rig.hub.stopScripts(reason: "Real mode ended before the verification script loaded")
-        #expect(rig.runner.teardowns.count == 1)
-        rig.hub.handle(.video(.loaded, adIndex: 1), playback: nil)
-        #expect(rig.runner.started.count == 2, "the next session's script loads with a new runner")
-        let script = try #require(rig.runner.started.last)
-        rig.runner.report(.loaded(script))
-        #expect(rig.host.monitor.liveEntries.first { $0.id == script.entryID }?.status == 200)
+        #expect(rig.runner.pasts.count == 1 && rig.runner.pasts.first == .some(nil))
+    }
+
+    @Test func theReplayNeverDropsSessionStartAndKeepsOneGeometry() {
+        var replay = OMReplay()
+        replay.record("start", type: .sessionStart)
+        for index in 0..<(OMReplay.capacity + 100) { replay.record("q\(index)", type: .firstQuartile) }
+        for index in 0..<50 { replay.record("g\(index)", type: .geometryChange) }
+        replay.record("finish", type: .sessionFinish)
+        let events = replay.events
+        #expect(events.first == "start")
+        #expect(events.count == 1 + OMReplay.capacity + 1 + 1)
+        #expect(events[1] == "q100")
+        #expect(events.suffix(2) == ["g49", "finish"])
+        #expect(OMReplay().events.isEmpty)
     }
 
     @Test func offlineLoadsNothingEvenInRealMode() {

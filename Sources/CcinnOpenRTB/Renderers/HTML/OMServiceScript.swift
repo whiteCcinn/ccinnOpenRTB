@@ -62,7 +62,7 @@ enum OMServiceScript {
       var postNative = handler.postMessage.bind(handler);
       var defineSecret = Object.defineProperty;
       var NONCE = __CCINN_NONCE__;
-      function post(message) { try { defineSecret(message, 'n', { value: NONCE, enumerable: true }); postNative(message); } catch (e) {} }
+      function post(message) { try { defineSecret(message, 'n', { __proto__: null, value: NONCE, enumerable: true, writable: false, configurable: false }); postNative(message); } catch (e) {} }
       var parse = JSON.parse;
       var stringify = JSON.stringify;
       var schedule = window.setTimeout.bind(window);

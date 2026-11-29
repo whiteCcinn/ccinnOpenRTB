@@ -143,6 +143,15 @@ struct OpenMeasurementSessionTests {
         #expect(runner.teardowns.first == AdSession.realModeEndedBeforeLoad)
     }
 
+    @Test func goingOfflineTakesTheScriptsDownAtOnce() async throws {
+        let runner = FakeOMRunner()
+        let harness = await harness(runner: runner, real: true)
+        harness.session.report(.video(.loaded, adIndex: 0))
+        #expect(runner.started.count == 1)
+        harness.session.choose(.offline)
+        #expect(runner.teardowns == [AdSession.realModeEndedBeforeLoad])
+    }
+
     // MARK: Display
 
     @Test func anHTMLAdsGeometryFollowsTheSlider() async throws {

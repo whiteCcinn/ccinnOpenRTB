@@ -3,8 +3,8 @@ import SwiftUI
 import RTBKit
 
 /// The ad's OM geometry from what the simulator draws (pure): the screen is the viewport, the ad's frame is where its
-/// placement puts it, and the part in view follows the simulator's own exposed fraction, so OM's `percentageInView` and
-/// the viewability timers always agree. What hides the rest depends on the placement:
+/// placement puts it, and the part in view follows the simulator's own exposed fraction (`percentageInView` rounded
+/// down), so OM never reports more in view than the viewability timers count. What hides the rest depends on the placement:
 ///
 /// | Placement | Out of view by | Reason |
 /// |---|---|---|
@@ -29,7 +29,7 @@ enum OMGeometryReader {
         let screen = inputs.layout.contentFrame.size
         let ad = adFrame(inputs)
         let fraction = inputs.exposedFraction.isFinite ? min(1, max(0, inputs.exposedFraction)) : 0
-        let percentage = Int((fraction * 100).rounded())
+        let percentage = percentage(of: fraction)
         func make(_ visible: CGRect, reasons: [OMReason], obstructions: [CGRect] = []) -> OMGeometry {
             OMGeometry(viewportWidth: screen.width, viewportHeight: screen.height, ad: rect(ad), onScreen: rect(visible), percentageInView: percentage,
                        reasons: reasons, obstructions: obstructions.map(rect))
@@ -55,6 +55,13 @@ enum OMGeometryReader {
             let covered = CGRect(x: ad.minX, y: ad.minY + shown, width: ad.width, height: ad.height - shown)
             return make(visible, reasons: [.obstructed], obstructions: [covered])
         }
+    }
+
+    /// `percentageInView` for a fraction in view: rounded down (by a hair of tolerance for floating point), so OM never
+    /// reports more than the viewability rules see — 49.5% is 49, not the 50 that counts as viewable — and 100 means all of it.
+    static func percentage(of fraction: Double) -> Int {
+        guard fraction.isFinite else { return 0 }
+        return Int((min(1, max(0, fraction)) * 100 + 1e-9).rounded(.down))
     }
 
     /// Where the ad is on the screen, in points.

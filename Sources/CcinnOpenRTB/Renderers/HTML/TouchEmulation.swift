@@ -43,7 +43,7 @@ enum TouchEmulation {
       var MAX_TOUCH_POINTS = __CCINN_MAX_TOUCH_POINTS__;
       function post(message) {
         if (!postMessage) { return; }
-        try { defineProperty(message, 'n', { value: NONCE, enumerable: true }); postMessage(message); } catch (e) {}
+        try { defineProperty(message, 'n', { __proto__: null, value: NONCE, enumerable: true, writable: false, configurable: false }); postMessage(message); } catch (e) {}
       }
 
       // What the page's globals are before it runs: the creative may replace any of them.

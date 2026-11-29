@@ -1232,9 +1232,9 @@ final class AdSession: AdRenderingHost {
         impressionContextChanged()
     }
 
-    /// A verification script of the ad failed to load (the hub): its `verificationNotExecuted` with reason 3, once.
-    func verificationScriptFailed(adIndex: Int, verificationIndex: Int) {
-        handle(.verificationNotExecuted(adIndex: adIndex, verificationIndex: verificationIndex, reason: .loadFailed), origin: "OM")
+    /// A verification script of the ad was not executed (the hub): its `verificationNotExecuted` with `reason`, once.
+    func verificationScriptFailed(adIndex: Int, verificationIndex: Int, reason: VASTVerificationFailure) {
+        handle(.verificationNotExecuted(adIndex: adIndex, verificationIndex: verificationIndex, reason: reason), origin: "OM")
     }
 
     /// A network source of the current play (the replay suffix applied).

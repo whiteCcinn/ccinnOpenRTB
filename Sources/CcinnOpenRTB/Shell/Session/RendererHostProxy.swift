@@ -78,8 +78,8 @@ final class RendererHostProxy: AdRenderingHost {
 }
 
 extension RendererHostProxy: OMHubHost {
-    func verificationScriptFailed(adIndex: Int, verificationIndex: Int) {
-        current?.verificationScriptFailed(adIndex: adIndex, verificationIndex: verificationIndex)
+    func verificationScriptFailed(adIndex: Int, verificationIndex: Int, reason: VASTVerificationFailure) {
+        current?.verificationScriptFailed(adIndex: adIndex, verificationIndex: verificationIndex, reason: reason)
     }
 
     func networkSource(_ source: String) -> String {

@@ -35,7 +35,7 @@ struct OMScriptRunnerTests {
         var reports: [OMScriptReport] = []
         runner.onReport = { reports.append($0) }
         let script = script(Self.vendor)
-        runner.start(script)
+        runner.start(script, past: nil)
         #expect(await Wait.until(timeout: .seconds(20)) { reports.contains(.loaded(script)) }, "\(reports)")
         #expect(await Wait.until { reports.contains(.service(script, .observer(vendorKey: "v.example-omid", injectionID: "inj-1"))) })
         runner.publish(#"[{"adSessionId":"s","timestamp":1,"type":"sessionStart","data":{}},{"adSessionId":"s","timestamp":2,"type":"impression"}]"#,
@@ -54,8 +54,23 @@ struct OMScriptRunnerTests {
         runner.onReport = { reports.append($0) }
         var unreachable = script("")
         unreachable.resource.scriptURL = "http://127.0.0.1:9/omid.js"
-        runner.start(unreachable)
+        runner.start(unreachable, past: nil)
         #expect(await Wait.until(timeout: .seconds(20)) { reports.contains { if case .failed = $0 { true } else { false } } }, "\(reports)")
+        // Its page goes: a late load could not measure what was reported as not executed.
+        #expect(await Wait.until { runner.pageCount == 0 })
+    }
+
+    @Test func aScriptThatStartsLateGetsItsSessionsPastFirst() async throws {
+        let host = RecordingHost()
+        let runner = OMScriptRunner(host: host)
+        defer { runner.teardown(reason: "test over") }
+        var reports: [OMScriptReport] = []
+        runner.onReport = { reports.append($0) }
+        let late = script(Self.vendor)
+        runner.start(late, past: #"[{"adSessionId":"s","timestamp":1,"type":"sessionStart","data":{}},{"adSessionId":"s","timestamp":2,"type":"impression"}]"#)
+        let replayed = await Wait.until(timeout: .seconds(20)) { host.logs.contains { $0.message.hasSuffix("got impression") } }
+        #expect(replayed, "\(host.logs.map(\.message))")
+        #expect(host.logs.contains { $0.message == "v.example-omid: console.log: got sessionStart k=v" })
     }
 
     @Test func teardownRemovesTheScriptsStillLoading() async throws {
@@ -64,11 +79,11 @@ struct OMScriptRunnerTests {
         var reports: [OMScriptReport] = []
         runner.onReport = { reports.append($0) }
         let pending = script("")
-        runner.start(pending)
+        runner.start(pending, past: nil)
         runner.teardown(reason: "Real mode ended before the verification script loaded")
         #expect(reports == [.removed(pending, "Real mode ended before the verification script loaded")])
         #expect(runner.pageCount == 0)
-        runner.start(script("", injection: "inj-2"))
+        runner.start(script("", injection: "inj-2"), past: nil)
         #expect(runner.pageCount == 0, "nothing starts after teardown")
     }
 
@@ -80,8 +95,8 @@ struct OMScriptRunnerTests {
         runner.onReport = { reports.append($0) }
         let first = script("void 0", key: 0, injection: "a")
         let second = script("void 0", key: 1, injection: "b")
-        runner.start(first)
-        runner.start(second)
+        runner.start(first, past: nil)
+        runner.start(second, past: nil)
         #expect(await Wait.until(timeout: .seconds(20)) { reports.contains(.loaded(first)) && reports.contains(.loaded(second)) })
         runner.finish(key: 0)
         #expect(runner.pageCount == 2)

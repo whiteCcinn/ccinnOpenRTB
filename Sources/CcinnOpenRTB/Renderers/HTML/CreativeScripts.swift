@@ -35,8 +35,10 @@ enum CreativeScripts {
       var stringify = JSON.stringify;
       var defineSecret = Object.defineProperty;
       var NONCE = __CCINN_NONCE__;
-      // Defined, not assigned: a setter the page puts on Object.prototype never sees the secret.
-      function post(message) { try { defineSecret(message, 'n', { value: NONCE, enumerable: true }); postMessage(message); } catch (e) {} }
+      // Defined, not assigned: a setter the page puts on Object.prototype never sees the secret. The descriptor has no
+      // prototype and every field of its own, so building it reads nothing from Object.prototype either (a page getter on
+      // `configurable` there would run with the descriptor as `this`).
+      function post(message) { try { defineSecret(message, 'n', { __proto__: null, value: NONCE, enumerable: true, writable: false, configurable: false }); postMessage(message); } catch (e) {} }
 
       var MAX_REPORTS = 500;
       var MAX_CONSOLE = 200;
@@ -310,7 +312,7 @@ enum CreativeScripts {
         } catch (e) {}
         try {
           var message = { channel: 'net', phase: 'start', rid: frame + ':' + (++counter), url: url, kind: 'webrtc' };
-          defineSecret(message, 'n', { value: NONCE, enumerable: true });
+          defineSecret(message, 'n', { __proto__: null, value: NONCE, enumerable: true, writable: false, configurable: false });
           postMessage(message);
         } catch (e) {}
       }
@@ -355,7 +357,7 @@ enum CreativeScripts {
       var stringify = JSON.stringify;
       var defineSecret = Object.defineProperty;
       var NONCE = __CCINN_NONCE__;
-      function post(message) { try { defineSecret(message, 'n', { value: NONCE, enumerable: true }); postMessage(message); } catch (e) {} }
+      function post(message) { try { defineSecret(message, 'n', { __proto__: null, value: NONCE, enumerable: true, writable: false, configurable: false }); postMessage(message); } catch (e) {} }
 
       var env = __CCINN_ENV__;
       var VERSION = '3.0';
