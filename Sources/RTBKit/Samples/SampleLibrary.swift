@@ -30,10 +30,12 @@ public enum SampleLibrary {
                response: DisplaySamples.interstitial26, request: DisplaySamples.interstitial26Request),
         Sample(id: "ortb25-nurl-markup", title: "OpenRTB 2.5 · Markup from the win notice (nurl)", group: Group.display,
                response: DisplaySamples.nurlMarkup25, request: DisplaySamples.nurlMarkup25Request),
+        Sample(id: "ortb26-html-omid", title: "OpenRTB 2.6 · HTML 300×250 with an OM verification script", group: Group.display,
+               response: DisplaySamples.omid26, request: DisplaySamples.omid26Request),
         // Native
         Sample(id: "ortb25-native10-wrapped", title: "OpenRTB 2.5 · Native 1.0 (wrapped) with its request", group: Group.native,
                response: NativeSamples.native10, request: NativeSamples.native10Request),
-        Sample(id: "ortb26-native12-eventtrackers", title: "OpenRTB 2.6 · Native 1.2 eventtrackers and privacy", group: Group.native,
+        Sample(id: "ortb26-native12-eventtrackers", title: "OpenRTB 2.6 · Native 1.2 eventtrackers, OM script and privacy", group: Group.native,
                response: NativeSamples.native12, request: NativeSamples.native12Request),
         // Video and audio
         video("ortb26-vast20-inline", "OpenRTB 2.6 · VAST 2.0 inline", vast: VASTSamples.inline20, protocol: 2),
@@ -103,18 +105,21 @@ enum SampleJSON {
               "lurl": "https://tracker.example/rtb/loss?auction=${AUCTION_ID}&reason=${AUCTION_LOSS}&min=${AUCTION_MIN_TO_WIN}",
     """#
 
-    /// The app, device and source members of an OpenRTB 2.x sample request (no trailing comma).
-    static func requestContext(deviceType: Int, ctv: Bool = false) -> String {
+    /// The app, device and source members of an OpenRTB 2.x sample request (no trailing comma). `omid`: the impression
+    /// declares API framework 7, so `source.ext` names the OM SDK integration (IAB "OpenRTB Advisory for Open Measurement
+    /// SDK"): the simulator's own.
+    static func requestContext(deviceType: Int, ctv: Bool = false, omid: Bool = false) -> String {
         let app = ctv
             ? #""app": {"id": "ccinn-tv-app", "name": "Ccinn TV", "bundle": "com.example.ccinn.tv", "storeurl": "https://apps.example/ccinn-tv", "publisher": {"id": "pub-1"}}"#
             : #""app": {"id": "ccinn-app", "name": "Ccinn News", "bundle": "com.example.ccinn.news", "domain": "news.example", "storeurl": "https://apps.example/ccinn-news", "publisher": {"id": "pub-1"}}"#
         let device = ctv
             ? #""device": {"devicetype": \#(deviceType), "make": "Apple", "model": "AppleTV", "os": "tvOS", "ifa": "6D92078A-8246-4BA4-AE5B-76104861E7DC", "lmt": 0, "ip": "192.0.2.10"}"#
             : #""device": {"devicetype": \#(deviceType), "make": "Apple", "model": "iPhone", "os": "iOS", "ifa": "6D92078A-8246-4BA4-AE5B-76104861E7DC", "lmt": 0, "ip": "192.0.2.10", "geo": {"lat": 3.139, "lon": 101.6869, "type": 2}}"#
+        let omidSource = #", "ext": {"omidpn": "\#(OMPartner.simulator.name)", "omidpv": "\#(OMPartner.simulator.version)"}"#
         return """
           \(app),
           \(device),
-          "source": {"tid": "ccinn-transaction-1"},
+          "source": {"tid": "ccinn-transaction-1"\(omid ? omidSource : "")},
           "cur": ["USD"],
           "tmax": 300
         """
@@ -160,8 +165,8 @@ enum DisplaySamples {
     static let banner25Request = #"""
     {
       "id": "ccinn-req-banner-25",
-      "imp": [{"id": "1", "banner": {"w": 320, "h": 50, "format": [{"w": 320, "h": 50}], "api": [3, 5, 6]}, "secure": 1, "bidfloor": 0.5, "bidfloorcur": "USD"}],
-    \#(SampleJSON.requestContext(deviceType: 4))
+      "imp": [{"id": "1", "banner": {"w": 320, "h": 50, "format": [{"w": 320, "h": 50}], "api": [3, 5, 6, 7]}, "secure": 1, "bidfloor": 0.5, "bidfloorcur": "USD"}],
+    \#(SampleJSON.requestContext(deviceType: 4, omid: true))
     }
     """#
 
@@ -228,8 +233,114 @@ enum DisplaySamples {
     static let interstitial26Request = #"""
     {
       "id": "ccinn-req-interstitial-26",
-      "imp": [{"id": "1", "instl": 1, "banner": {"w": 320, "h": 480, "api": [5, 6]}, "secure": 1, "bidfloor": 3, "bidfloorcur": "USD"}],
-    \#(SampleJSON.requestContext(deviceType: 4))
+      "imp": [{"id": "1", "instl": 1, "banner": {"w": 320, "h": 480, "api": [5, 6, 7]}, "secure": 1, "bidfloor": 3, "bidfloorcur": "USD"}],
+    \#(SampleJSON.requestContext(deviceType: 4, omid: true))
+    }
+    """#
+
+    /// An HTML creative with its own OM verification script: a minimal client of the OM SDK verification protocol (what
+    /// the IAB's OmidVerificationClient does) that shows on the ad what the session sends it, and beacons each event.
+    static let omidHTML = #"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      html, body { margin: 0; height: 100%; font: 13px -apple-system, Helvetica, sans-serif; }
+      .ad { box-sizing: border-box; width: 300px; height: 250px; padding: 14px; color: #fff; display: flex; flex-direction: column; gap: 6px;
+            background: linear-gradient(135deg, #0b3d91, #1e88e5); }
+      h1 { font-size: 17px; margin: 0; }
+      .row { display: flex; justify-content: space-between; background: rgba(255, 255, 255, .14); border-radius: 6px; padding: 4px 8px; }
+      .on { color: #b9f6ca; } .off { color: #ffcdd2; }
+      a { color: #fff; }
+    </style>
+    </head>
+    <body>
+    <div class="ad">
+      <h1>Open Measurement demo</h1>
+      <div>This ad carries its own OM verification script.</div>
+      <div class="row"><span>OM service</span><b id="service" class="off">not found</b></div>
+      <div class="row"><span>Session</span><b id="session">waiting</b></div>
+      <div class="row"><span>Impression</span><b id="impression">waiting</b></div>
+      <div class="row"><span>In view</span><b id="view">–</b></div>
+      <a href="https://advertiser.example/landing?src=omid-demo" target="_blank">Learn more</a>
+    </div>
+    <script>
+    (function () {
+      function show(id, text, on) {
+        var element = document.getElementById(id);
+        element.textContent = text;
+        if (on !== undefined) { element.className = on ? 'on' : 'off'; }
+      }
+      var service = window.omid && window.omid.v1_VerificationServiceCommunication;
+      if (!service) { return; }
+      show('service', 'found', true);
+      var callbacks = {};
+      var counter = 0;
+      var me = { handleExportedMessage: function (message) {
+        var callback = callbacks[message.omid_message_guid];
+        if (message.omid_message_method === 'response' && callback) { callback.apply(null, message.omid_message_args || []); }
+      } };
+      function call(method, args, callback) {
+        var guid = 'demo-' + (++counter);
+        callbacks[guid] = callback;
+        service.handleExportedMessage({ omid_message_guid: guid, omid_message_method: 'VerificationService.' + method,
+                                        omid_message_version: '1.6.12-demo', omid_message_args: args }, me);
+      }
+      function beacon(name) { new Image().src = 'https://tracker.example/omid/demo?event=' + name + '&cb=' + Date.now(); }
+      call('addSessionListener', ['tracker.example-omid', null], function (event) {
+        var started = event.type === 'sessionStart';
+        show('session', started ? 'started (' + event.data.context.adSessionType + ')' : event.type.slice(7).toLowerCase(), event.type !== 'sessionError');
+        beacon(event.type);
+      });
+      call('addEventListener', ['impression', null], function () { show('impression', 'recorded', true); beacon('impression'); });
+      call('addEventListener', ['geometryChange', null], function (event) {
+        var view = event.data && event.data.adView;
+        if (!view) { return; }
+        var reasons = view.reasons && view.reasons.length ? ' (' + view.reasons.join(', ') + ')' : '';
+        show('view', view.percentageInView + '%' + reasons, view.percentageInView >= 50);
+      });
+    })();
+    </script>
+    </body>
+    </html>
+    """#
+
+    static let omid26 = #"""
+    {
+      "id": "ccinn-req-omid-26",
+      "bidid": "ccinn-resp-omid-26",
+      "cur": "USD",
+      "seatbid": [
+        {
+          "seat": "ccinn-dsp",
+          "bid": [
+            {
+              "id": "bid-omid-1",
+              "impid": "1",
+              "price": 2.1,
+              "mtype": 1,
+              "adid": "ad-omid-300x250",
+    \#(SampleJSON.auctionNotices)
+              "adm": \#(SampleJSON.string(omidHTML)),
+              "adomain": ["advertiser.example"],
+              "apis": [7],
+              "cid": "cmp-7",
+              "crid": "cr-omid-300x250",
+              "w": 300,
+              "h": 250
+            }
+          ]
+        }
+      ]
+    }
+    """#
+
+    static let omid26Request = #"""
+    {
+      "id": "ccinn-req-omid-26",
+      "imp": [{"id": "1", "banner": {"w": 300, "h": 250, "format": [{"w": 300, "h": 250}], "api": [3, 5, 6, 7]}, "secure": 1, "bidfloor": 1, "bidfloorcur": "USD"}],
+    \#(SampleJSON.requestContext(deviceType: 4, omid: true))
     }
     """#
 
@@ -322,13 +433,14 @@ enum NativeSamples {
     """#
 
     /// Native 1.2 response (unwrapped): typed assets, an image-pixel impression (event 1, method 1), a JavaScript MRC 50%
-    /// viewability tracker (event 2, method 2) and the privacy (AdChoices) link.
+    /// viewability tracker (event 2, method 2), an OM verification script (event 555, method 2, `ext.vendorKey` and
+    /// `ext.verification_parameters`) and the privacy (AdChoices) link.
     static let native12Markup = #"""
-    {"ver":"1.2","assets":[{"id":1,"required":1,"title":{"text":"Plan your next trip in minutes"}},{"id":2,"img":{"type":1,"url":"ccinn-sample://image/icon.png","w":80,"h":80}},{"id":3,"required":1,"img":{"type":3,"url":"ccinn-sample://image/main.png","w":1200,"h":627}},{"id":4,"data":{"type":1,"value":"Wanderly"}},{"id":5,"data":{"type":2,"value":"Flights, hotels and day trips in one itinerary. Free to try."}},{"id":6,"data":{"type":3,"value":"4.7"}},{"id":7,"data":{"type":12,"value":"Install"}}],"link":{"url":"https://advertiser.example/landing?src=native-12","clicktrackers":["https://tracker.example/native12/click?price=${AUCTION_PRICE}"]},"eventtrackers":[{"event":1,"method":1,"url":"https://tracker.example/native12/impression?price=${AUCTION_PRICE}"},{"event":2,"method":2,"url":"https://tracker.example/native12/viewability.js"}],"privacy":"https://advertiser.example/privacy"}
+    {"ver":"1.2","assets":[{"id":1,"required":1,"title":{"text":"Plan your next trip in minutes"}},{"id":2,"img":{"type":1,"url":"ccinn-sample://image/icon.png","w":80,"h":80}},{"id":3,"required":1,"img":{"type":3,"url":"ccinn-sample://image/main.png","w":1200,"h":627}},{"id":4,"data":{"type":1,"value":"Wanderly"}},{"id":5,"data":{"type":2,"value":"Flights, hotels and day trips in one itinerary. Free to try."}},{"id":6,"data":{"type":3,"value":"4.7"}},{"id":7,"data":{"type":12,"value":"Install"}}],"link":{"url":"https://advertiser.example/landing?src=native-12","clicktrackers":["https://tracker.example/native12/click?price=${AUCTION_PRICE}"]},"eventtrackers":[{"event":1,"method":1,"url":"https://tracker.example/native12/impression?price=${AUCTION_PRICE}"},{"event":2,"method":2,"url":"https://tracker.example/native12/viewability.js"},{"event":555,"method":2,"url":"https://tracker.example/omid/verification-client.js","ext":{"vendorKey":"tracker.example-omid","verification_parameters":"{\"partner\":\"ccinn\",\"campaign\":\"native-12\"}"}}],"privacy":"https://advertiser.example/privacy"}
     """#
 
     static let native12RequestMarkup = #"""
-    {"ver":"1.2","context":2,"contextsubtype":20,"plcmttype":1,"plcmtcnt":1,"assets":[{"id":1,"required":1,"title":{"len":90}},{"id":2,"img":{"type":1,"wmin":50,"hmin":50}},{"id":3,"required":1,"img":{"type":3,"wmin":600,"hmin":314}},{"id":4,"data":{"type":1,"len":25}},{"id":5,"data":{"type":2,"len":140}},{"id":6,"data":{"type":3}},{"id":7,"data":{"type":12,"len":15}}],"eventtrackers":[{"event":1,"methods":[1,2]},{"event":2,"methods":[1,2]}],"privacy":1}
+    {"ver":"1.2","context":2,"contextsubtype":20,"plcmttype":1,"plcmtcnt":1,"assets":[{"id":1,"required":1,"title":{"len":90}},{"id":2,"img":{"type":1,"wmin":50,"hmin":50}},{"id":3,"required":1,"img":{"type":3,"wmin":600,"hmin":314}},{"id":4,"data":{"type":1,"len":25}},{"id":5,"data":{"type":2,"len":140}},{"id":6,"data":{"type":3}},{"id":7,"data":{"type":12,"len":15}}],"eventtrackers":[{"event":1,"methods":[1,2]},{"event":2,"methods":[1,2]},{"event":555,"methods":[2]}],"privacy":1}
     """#
 
     static let native12 = #"""
@@ -362,8 +474,8 @@ enum NativeSamples {
     static let native12Request = #"""
     {
       "id": "ccinn-req-native-12",
-      "imp": [{"id": "1", "native": {"request": \#(SampleJSON.string(native12RequestMarkup)), "ver": "1.2"}, "secure": 1}],
-    \#(SampleJSON.requestContext(deviceType: 4))
+      "imp": [{"id": "1", "native": {"request": \#(SampleJSON.string(native12RequestMarkup)), "ver": "1.2", "api": [7]}, "secure": 1}],
+    \#(SampleJSON.requestContext(deviceType: 4, omid: true))
     }
     """#
 }
@@ -412,7 +524,7 @@ enum VideoSamples {
         {
           "id": "ccinn-req-\#(id)",
           "imp": [{"id": "1", "video": {"mimes": ["video/mp4", "application/x-mpegURL"], "protocols": [2, 3, 5, 6, 7, 8, 11, 12, 13, 14], "w": \#(size.width), "h": \#(size.height), "minduration": 5, "maxduration": 30, "plcmt": 1, "skip": 1, "api": [7]\#(pod)}, "secure": 1, "bidfloor": 4, "bidfloorcur": "USD"}],
-        \#(SampleJSON.requestContext(deviceType: ctv ? 3 : 4, ctv: ctv))
+        \#(SampleJSON.requestContext(deviceType: ctv ? 3 : 4, ctv: ctv, omid: true))
         }
         """#
     }
@@ -421,8 +533,8 @@ enum VideoSamples {
         #"""
         {
           "id": "ccinn-req-\#(id)",
-          "imp": [{"id": "1", "audio": {"mimes": ["audio/mp4", "audio/mpeg"], "protocols": [2, 3, 7, 11, 13], "minduration": 5, "maxduration": 30, "feed": 1}, "secure": 1}],
-        \#(SampleJSON.requestContext(deviceType: 4))
+          "imp": [{"id": "1", "audio": {"mimes": ["audio/mp4", "audio/mpeg"], "protocols": [2, 3, 7, 11, 13], "minduration": 5, "maxduration": 30, "feed": 1, "api": [7]}, "secure": 1}],
+        \#(SampleJSON.requestContext(deviceType: 4, omid: true))
         }
         """#
     }

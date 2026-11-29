@@ -19,6 +19,7 @@ struct SampleLibraryTests {
         "ortb25-banner-html": Shape(kind: .bidResponse(.v2("2.5")), format: .banner, markup: .html),
         "ortb26-mraid-interstitial": Shape(kind: .bidResponse(.v2("2.6")), format: .banner, markup: .html),
         "ortb25-nurl-markup": Shape(kind: .bidResponse(.v2("2.5")), format: .banner, markup: MarkupKind.none),
+        "ortb26-html-omid": Shape(kind: .bidResponse(.v2("2.6")), format: .banner, markup: .html),
         "ortb25-native10-wrapped": Shape(kind: .bidResponse(.v2("2.5")), format: .native, markup: .native),
         "ortb26-native12-eventtrackers": Shape(kind: .bidResponse(.v2("2.6")), format: .native, markup: .native),
         "ortb26-vast20-inline": Shape(kind: .bidResponse(.v2("2.6")), format: .video, markup: .vastXML),
@@ -118,7 +119,10 @@ struct SampleLibraryTests {
         let parsed = NativeParser.parse(json, hints: hints)
         let native = try #require(parsed.ad)
         #expect(!native.wrapped)
-        #expect(native.eventTrackers.map { [$0.event, $0.method] } == [[1, 1], [2, 2]])
+        #expect(native.eventTrackers.map { [$0.event, $0.method] } == [[1, 1], [2, 2], [555, 2]])
+        let omid = TrackingPlan.nativeVerificationResources(candidate: bid, native: native)
+        #expect(omid.map(\.vendorKey) == ["tracker.example-omid"])
+        #expect(omid.map(\.parameters) == [#"{"partner":"ccinn","campaign":"native-12"}"#])
         #expect(native.privacyURL != nil)
 
         let impression = TrackingPlan.requests(for: .rendered, candidate: bid, native: native, vast: nil, context: context)
@@ -126,6 +130,34 @@ struct SampleLibraryTests {
         #expect(impression.allSatisfy { $0.unknownMacros.isEmpty && !$0.url.contains("${") })
         let viewable = TrackingPlan.requests(for: .viewable(.mrc50), candidate: bid, native: native, vast: nil, context: context)
         #expect(viewable.map(\.isScript) == [true])
+    }
+
+    /// IAB "OpenRTB Advisory for Open Measurement SDK": a request that declares OMID (API framework 7) names the integration
+    /// in `source.ext.omidpn` / `omidpv`, and one that names it declares OMID.
+    @Test func requestsThatDeclareOMIDNameTheirIntegration() throws {
+        for sample in SampleLibrary.all {
+            guard let request = sample.request else { continue }
+            guard case let .object(root) = try JSONValue.parse(request), case let .array(imps)? = root["imp"] else { continue }
+            let declares = imps.contains { imp in
+                guard case let .object(members) = imp else { return false }
+                return ["banner", "video", "audio", "native"].contains { key in
+                    guard case let .object(object)? = members[key], case let .array(apis)? = object["api"] else { return false }
+                    return apis.contains(.int(7))
+                }
+            }
+            let partner = BidRequestReader.read(request).summary?.omidPartner
+            #expect(declares == (partner != nil), "\(sample.id)")
+            if declares { #expect(partner == OMPartner.simulator, "\(sample.id)") }
+        }
+    }
+
+    @Test func theHTMLOMSampleCarriesItsOwnVerificationClient() throws {
+        let sample = try Self.sample("ortb26-html-omid")
+        let bid = try #require(InputParser.parse(sample.response, request: sample.request).candidates.first)
+        guard case let .html(adm) = bid.markup else { Issue.record("html markup"); return }
+        #expect(adm.contains("omid.v1_VerificationServiceCommunication"))
+        #expect(adm.contains("VerificationService."))
+        #expect(bid.size == AdSize(width: 300, height: 250))
     }
 
     @Test func markupByReferenceSamples() throws {
