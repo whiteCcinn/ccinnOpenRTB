@@ -46,7 +46,9 @@ final class OpenMeasurementHub {
     private weak var host: (any OMHubHost)?
     private var sessions: OMRenderSessions
     private let resources: Resources
-    private let runner: any OMScriptRunning
+    private let makeRunner: () -> any OMScriptRunning
+    /// The runner of the scripts loading now; a new one after `stopScripts` (Real mode can come back within a render).
+    private var runner: (any OMScriptRunning)?
     private let geometryInterval: Duration
     private let registrationGrace: Duration
     private let now: () -> Date
@@ -62,21 +64,40 @@ final class OpenMeasurementHub {
     private var lastGeometryEmit: ContinuousClock.Instant?
     private(set) var isEnded = false
 
-    init(host: any OMHubHost, sessions: OMRenderSessions, resources: @escaping Resources, runner: any OMScriptRunning,
+    init(host: any OMHubHost, sessions: OMRenderSessions, resources: @escaping Resources, makeRunner: @escaping () -> any OMScriptRunning,
          geometryInterval: Duration = .milliseconds(200), registrationGrace: Duration = OpenMeasurementHub.defaultRegistrationGrace,
          now: @escaping () -> Date = Date.init) {
         self.host = host
         self.sessions = sessions
         self.resources = resources
-        self.runner = runner
+        self.makeRunner = makeRunner
         self.geometryInterval = geometryInterval
         self.registrationGrace = registrationGrace
         self.now = now
-        runner.onReport = { [weak self] report in self?.scriptReported(report) }
+    }
+
+    /// The runner, made when the first script loads.
+    private func activeRunner() -> any OMScriptRunning {
+        if let runner { return runner }
+        let made = makeRunner()
+        made.onReport = { [weak self] report in self?.scriptReported(report) }
+        runner = made
+        return made
     }
 
     /// Sessions running now (`OMOutput` keys), in start order.
     var activeSessions: [Int] { sessions.activeKeys }
+
+    /// The events session `key` sent so far (the wire JSON a script gets, the latest `replayCapacity`).
+    func events(of key: Int) -> [String] { replay[key] ?? [] }
+
+    /// Their types, in order.
+    func eventTypes(of key: Int) -> [String] {
+        events(of: key).compactMap { json in
+            guard case let .object(members)? = try? JSONValue.parse(json), case let .string(type)? = members["type"] else { return nil }
+            return type
+        }
+    }
 
     // MARK: Inputs
 
@@ -145,9 +166,11 @@ final class OpenMeasurementHub {
         }
     }
 
-    /// Real mode ended: every script goes now.
+    /// Real mode ended: every script goes now (scripts of sessions that start later, back in Real mode, get a new runner).
     func stopScripts(reason: String) {
-        runner.teardown(reason: reason)
+        let stopped = runner
+        runner = nil
+        stopped?.teardown(reason: reason)
     }
 
     /// The render is over (a new render, Reset, Lose, another device or placement): every session finishes, then the
@@ -170,7 +193,7 @@ final class OpenMeasurementHub {
             for key in order {
                 guard let batch = batches[key], !batch.isEmpty else { continue }
                 let json = "[" + batch.joined(separator: ",") + "]"
-                runner.publish(json, key: key)
+                runner?.publish(json, key: key)
                 if case .display = sessions.kind, key == 0 { creative?.publishOpenMeasurement(json) }
             }
             batches = [:]
@@ -194,7 +217,7 @@ final class OpenMeasurementHub {
             case let .finished(key):
                 flush()
                 log(.info, "\(label(key)) finished")
-                runner.finish(key: key)
+                runner?.finish(key: key)
             }
         }
         flush()
@@ -233,7 +256,7 @@ final class OpenMeasurementHub {
         }
         scriptsStarted += 1
         log(.info, "Loading \(resource.displayName)'s verification script: \(resource.scriptURL.prefix(300))")
-        runner.start(OMScript(resource: resource, entryID: entryID, key: key, injectionID: UUID().uuidString.lowercased()))
+        activeRunner().start(OMScript(resource: resource, entryID: entryID, key: key, injectionID: UUID().uuidString.lowercased()))
     }
 
     private func scriptReported(_ report: OMScriptReport) {

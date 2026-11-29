@@ -53,7 +53,7 @@ struct OpenMeasurementSessionTests {
         let script = try #require(entries(harness, .verification).first { $0.trigger == "OM verification script" })
         #expect(script.url == "https://v.example/omid.js" && script.state == .simulated && script.isScript)
         #expect(runner.started.isEmpty)
-        #expect(runner.types == ["sessionStart", "geometryChange", "loaded", "impression"])
+        #expect(harness.session.openMeasurementHub?.eventTypes(of: 0) == ["sessionStart", "geometryChange", "loaded", "impression"])
         #expect(omLines(harness).contains { $0.hasPrefix("Session started (native · video, partner CcinnOpenRTB 1.0): v.example-omid") })
         #expect(omLines(harness).contains("Session → impression"))
     }
@@ -104,7 +104,7 @@ struct OpenMeasurementSessionTests {
         let runner = FakeOMRunner()
         let harness = await harness(request: request, runner: runner)
         harness.session.report(.video(.loaded, adIndex: 0))
-        let start = try #require(runner.published.first?.json)
+        let start = try #require(harness.session.openMeasurementHub?.events(of: 0).first)
         #expect(start.contains(#""partnerName":"Acme""#) && start.contains(#""partnerVersion":"7.1""#))
         #expect(start.contains(#""appId":"com.acme.news""#))
     }
@@ -115,12 +115,23 @@ struct OpenMeasurementSessionTests {
         let runner = FakeOMRunner()
         let harness = await harness(runner: runner)
         let generation = harness.session.generation
+        let previous = try #require(harness.session.openMeasurementHub)
         harness.session.openMeasurement = false
         await harness.waitUntilSettled()
         #expect(harness.session.generation > generation)
         #expect(harness.session.openMeasurementHub == nil)
-        #expect(runner.teardowns.contains(AdSession.renderEndedBeforeLoad))
+        #expect(previous.isEnded)
         #expect(harness.session.lifecycleLog.contains { $0.label.hasPrefix("Open Measurement off") })
+    }
+
+    @Test func aNewRenderTakesTheScriptsDownAtOnce() async throws {
+        let runner = FakeOMRunner()
+        let harness = await harness(runner: runner, real: true)
+        harness.session.report(.video(.loaded, adIndex: 0))
+        #expect(runner.started.count == 1)
+        harness.session.reset()
+        #expect(runner.teardowns == [AdSession.renderEndedBeforeLoad])
+        #expect(runner.types.last == "sessionFinish", "the scripts got the end of their session first")
     }
 
     @Test func leavingRealModeTakesTheScriptsDownAtOnce() async throws {
@@ -138,9 +149,10 @@ struct OpenMeasurementSessionTests {
         let runner = FakeOMRunner()
         let harness = await harness(.html("<div>ad</div>"), format: .banner, runner: runner)
         harness.session.report(.rendered)
-        #expect(runner.types.prefix(4) == ["sessionStart", "geometryChange", "loaded", "impression"])
+        let hub = try #require(harness.session.openMeasurementHub)
+        #expect(hub.eventTypes(of: 0).prefix(4) == ["sessionStart", "geometryChange", "loaded", "impression"])
         harness.session.setVisibleFraction(0.5)
-        let last = try #require(runner.published.last?.json)
+        let last = try #require(hub.events(of: 0).last)
         #expect(last.contains(#""percentageInView":50"#) && last.contains(#""reasons":["clipped"]"#))
         #expect(harness.session.rendererHost.openMeasurement === harness.session.openMeasurementHub)
         let proxy = harness.session.rendererHost
@@ -161,8 +173,10 @@ struct OpenMeasurementSessionTests {
         harness.session.report(.rendered)
         let geometry = harness.session.openMeasurementGeometry
         #expect(geometry.percentageInView == 100)
+        let hub = try #require(harness.session.openMeasurementHub)
         harness.session.navigate(to: "lazada://product/1", trigger: "HTML navigation", source: "bid 0.0 › adm")
         #expect(harness.session.foreground?.jumpedToAnotherApp == true)
-        #expect(runner.published.last?.json.contains(#""reasons":["backgrounded"]"#) == true)
+        hub.flushGeometry()
+        #expect(hub.events(of: 0).last?.contains(#""reasons":["backgrounded"]"#) == true)
     }
 }

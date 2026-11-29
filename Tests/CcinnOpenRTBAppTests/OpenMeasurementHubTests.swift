@@ -81,7 +81,7 @@ struct OpenMeasurementHubTests {
         let runner = FakeOMRunner()
         let environment = OMEnvironment(partner: .simulator, appID: "com.example.app", device: host.device, contentURL: nil)
         let hub = OpenMeasurementHub(host: host, sessions: OMRenderSessions(kind: kind, environment: environment, geometry: Self.geometry),
-                                     resources: resources, runner: runner, geometryInterval: geometryInterval, registrationGrace: grace,
+                                     resources: resources, makeRunner: { runner }, geometryInterval: geometryInterval, registrationGrace: grace,
                                      now: { Date(timeIntervalSince1970: 1_700_000_000) })
         return Rig(hub: hub, host: host, runner: runner)
     }
@@ -102,7 +102,8 @@ struct OpenMeasurementHubTests {
         #expect(rig.host.messages.contains { $0.contains("recorded, not loaded") })
         #expect(rig.host.logs.allSatisfy { $0.origin == "OM" })
         // The events are still computed and shown.
-        #expect(rig.runner.types == ["sessionStart", "geometryChange", "loaded"])
+        #expect(rig.hub.eventTypes(of: 0) == ["sessionStart", "geometryChange", "loaded"])
+        #expect(rig.runner.published.isEmpty, "no runner without a script to run")
         #expect(rig.host.messages.contains("Session · ad 1 of 2 → loaded (not skippable, autoplay, standalone)"))
     }
 
@@ -171,7 +172,7 @@ struct OpenMeasurementHubTests {
     // MARK: Events
 
     @Test func eventsGoOutAsOneBatchPerSessionWithTheWireShape() throws {
-        let rig = rig()
+        let rig = rig(real: true)
         rig.hub.handle(.video(.loaded, adIndex: 0), playback: nil)
         #expect(rig.runner.published.count == 1)
         let batch = try #require(rig.runner.published.first)
@@ -211,24 +212,26 @@ struct OpenMeasurementHubTests {
 
     @Test func geometryIsCoalescedAndOnlyNewViewabilityIsLogged() {
         let rig = rig(.display(adSessionType: .html, creativeType: .htmlDisplay, video: nil), resources: { _ in [] }, geometryInterval: .seconds(3600))
+        let sink = RecordingSink()
+        rig.hub.attachCreative(sink)
         rig.hub.handle(.rendered, playback: nil)
-        let before = rig.runner.types.count
+        let before = rig.hub.eventTypes(of: 0).count
         rig.hub.geometryChanged(Self.half)          // the first one goes at once
-        #expect(rig.runner.types.count == before + 1)
+        #expect(rig.hub.eventTypes(of: 0).count == before + 1)
         let moved = OMGeometry(viewportWidth: 402, viewportHeight: 874, ad: OMRect(x: 41, y: 650, width: 320, height: 50),
                                onScreen: OMRect(x: 41, y: 650, width: 320, height: 25), percentageInView: 50, reasons: [.clipped])
         rig.hub.geometryChanged(Self.geometry)      // held back …
         rig.hub.geometryChanged(moved)              // … and replaced
-        #expect(rig.runner.types.count == before + 1)
+        #expect(rig.hub.eventTypes(of: 0).count == before + 1)
         rig.hub.flushGeometry()
-        #expect(rig.runner.types.count == before + 2)
-        #expect(rig.runner.published.last?.json.contains(#""y":650"#) == true)
+        #expect(rig.hub.eventTypes(of: 0).count == before + 2)
+        #expect(sink.batches.last?.contains(#""y":650"#) == true)
         let geometryLines = rig.host.messages.filter { $0.contains("geometryChange") }
         #expect(geometryLines == ["Session → geometryChange: 100% in view", "Session → geometryChange: 50% in view (clipped)"])
     }
 
     @Test func endFinishesEverySessionAndThenNothingHappens() {
-        let rig = rig()
+        let rig = rig(real: true)
         rig.hub.handle(.video(.loaded, adIndex: 0), playback: nil)
         rig.hub.end()
         #expect(rig.runner.types.last == "sessionFinish")
@@ -255,6 +258,18 @@ struct OpenMeasurementHubTests {
         #expect(early.runner.started.isEmpty)
         early.hub.handle(.rendered, playback: nil)
         #expect(early.runner.started.map(\.resource) == [extra])
+    }
+
+    @Test func realModeCanComeBackWithinARenderAndGetsANewRunner() throws {
+        let rig = rig(real: true)
+        rig.hub.handle(.video(.loaded, adIndex: 0), playback: nil)
+        rig.hub.stopScripts(reason: "Real mode ended before the verification script loaded")
+        #expect(rig.runner.teardowns.count == 1)
+        rig.hub.handle(.video(.loaded, adIndex: 1), playback: nil)
+        #expect(rig.runner.started.count == 2, "the next session's script loads with a new runner")
+        let script = try #require(rig.runner.started.last)
+        rig.runner.report(.loaded(script))
+        #expect(rig.host.monitor.liveEntries.first { $0.id == script.entryID }?.status == 200)
     }
 
     @Test func offlineLoadsNothingEvenInRealMode() {

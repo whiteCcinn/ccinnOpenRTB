@@ -28,6 +28,8 @@ enum DispatchPolicy {
     static let simulatedNote = "Simulated: recorded, not sent"
     static let scriptSimulatedNote = "Script tracker: injected only in Real mode"
     static let scriptRealNote = "Injected by renderer"
+    static let verificationScriptSimulatedNote = "OM verification script: loaded only in Real mode"
+    static let verificationScriptRealNote = "Loaded in its own web view with the OM service"
     static let navigationNote = "Click-through: recorded, not followed in the simulator"
     static let creativeNote = "Creative requests are loaded by the web view"
     static let offlineNote = "Offline: recorded, not sent"
@@ -70,8 +72,9 @@ enum DispatchPolicy {
         case .win, .billing, .loss, .impression, .viewability, .event, .click, .error, .verification:
             switch (offline ? .simulated : mode, isScript) {
             case (.simulated, false): return .record(.simulated, .simulated, note: simulatedNote)
-            case (.simulated, true): return .record(.simulated, .simulated, note: scriptSimulatedNote)
-            case (.real, true): return .renderer(note: scriptRealNote)
+            case (.simulated, true):
+                return .record(.simulated, .simulated, note: category == .verification ? verificationScriptSimulatedNote : scriptSimulatedNote)
+            case (.real, true): return .renderer(note: category == .verification ? verificationScriptRealNote : scriptRealNote)
             case (.real, false): return .send(SendPermit(category: category, mode: mode))
             }
         }

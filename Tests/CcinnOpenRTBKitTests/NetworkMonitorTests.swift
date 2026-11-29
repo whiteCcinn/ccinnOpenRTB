@@ -18,6 +18,10 @@ struct DispatchPolicyTests {
     @Test func realModeSendsTrackersAndScriptsGoToTheRenderer() {
         #expect(DispatchPolicy.permit(for: .impression, isScript: false, mode: .real) != nil)
         #expect(DispatchPolicy.action(for: .impression, isScript: true, mode: .real) == .renderer(note: DispatchPolicy.scriptRealNote))
+        // An OM verification script is loaded by the OM runner, with its own notes.
+        #expect(DispatchPolicy.action(for: .verification, isScript: true, mode: .real) == .renderer(note: DispatchPolicy.verificationScriptRealNote))
+        #expect(DispatchPolicy.action(for: .verification, isScript: true, mode: .simulated)
+            == .record(.simulated, .simulated, note: DispatchPolicy.verificationScriptSimulatedNote))
         #expect(DispatchPolicy.permit(for: .impression, isScript: true, mode: .real) == nil)
     }
 
@@ -29,7 +33,8 @@ struct DispatchPolicyTests {
             #expect(DispatchPolicy.permit(for: category, isScript: isScript, mode: mode, offline: true) == nil, "\(category) \(mode)")
             if category.isTracker {
                 let action = DispatchPolicy.action(for: category, isScript: isScript, mode: mode, offline: true)
-                #expect(action == .record(.simulated, .simulated, note: isScript ? DispatchPolicy.scriptSimulatedNote : DispatchPolicy.simulatedNote))
+                let scriptNote = category == .verification ? DispatchPolicy.verificationScriptSimulatedNote : DispatchPolicy.scriptSimulatedNote
+                #expect(action == .record(.simulated, .simulated, note: isScript ? scriptNote : DispatchPolicy.simulatedNote))
             }
         }
         #expect(DispatchPolicy.action(for: .content, isScript: false, mode: mode, offline: true)

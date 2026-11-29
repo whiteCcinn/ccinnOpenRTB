@@ -1205,8 +1205,10 @@ final class AdSession: AdRenderingHost {
         } else {
             return nil
         }
-        return OpenMeasurementHub(host: rendererHost, sessions: OMRenderSessions(kind: kind, environment: environment, geometry: openMeasurementGeometry),
-                                  resources: resources, runner: makeOMRunner(rendererHost))
+        let host = rendererHost
+        let makeRunner = makeOMRunner
+        return OpenMeasurementHub(host: host, sessions: OMRenderSessions(kind: kind, environment: environment, geometry: openMeasurementGeometry),
+                                  resources: resources, makeRunner: { makeRunner(host) })
     }
 
     /// What the player knows for an event's OM payload (its ad's last playback status).

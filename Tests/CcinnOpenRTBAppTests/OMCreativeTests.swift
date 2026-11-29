@@ -37,7 +37,7 @@ struct OMCreativeTests {
         let environment = OMEnvironment(partner: .simulator, appID: "com.example.ccinn.news", device: host.device, contentURL: nil)
         let hub = OpenMeasurementHub(host: omHost, sessions: OMRenderSessions(kind: .display(adSessionType: .html, creativeType: .htmlDisplay, video: nil),
                                                                               environment: environment, geometry: Self.full),
-                                     resources: { _ in [] }, runner: FakeOMRunner(), geometryInterval: .zero)
+                                     resources: { _ in [] }, makeRunner: { FakeOMRunner() }, geometryInterval: .zero)
         host.hub = hub
         let model = HTMLAdModel(host: host)
         defer { model.teardown() }
