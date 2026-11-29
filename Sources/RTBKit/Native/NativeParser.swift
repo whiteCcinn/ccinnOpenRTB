@@ -245,6 +245,19 @@ private struct NativeDecoder {
             return nil
         }
         guard let event, let method else { return nil }
-        return NativeEventTracker(event: event, method: method, url: url)
+        // Extensions are free-form: read as strings, never validated.
+        var vendorKey: String?
+        var parameters: String?
+        if case let .object(ext)? = tracker.raw("ext") {
+            func text(_ keys: String...) -> String? {
+                for key in keys {
+                    if case let .string(value)? = ext[key], !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return value }
+                }
+                return nil
+            }
+            vendorKey = text("vendorKey", "vendor_key")
+            parameters = text("verification_parameters", "verificationParameters")
+        }
+        return NativeEventTracker(event: event, method: method, url: url, vendorKey: vendorKey, verificationParameters: parameters)
     }
 }

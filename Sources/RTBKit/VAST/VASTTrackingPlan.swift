@@ -9,7 +9,8 @@ import Foundation
 ///
 /// | Event | Requests, in order |
 /// |---|---|
-/// | `.video(.creativeView, i)` | ad i's Impressions, its `creativeView` Tracking, its `verificationNotExecuted` trackers (`[REASON]` = 2) |
+/// | `.video(.creativeView, i)` | ad i's Impressions, its `creativeView` Tracking, the `verificationNotExecuted` trackers (`[REASON]` = 2) of the verifications the player does not run (all of them unless `runsOMIDVerifications`; with it, those without an `omid` JavaScriptResource) |
+/// | `.verificationNotExecuted(i, v, reason)` | verification v's `verificationNotExecuted` trackers with `[REASON]` = reason (an OM script that failed to load) |
 /// | `.video(e, i)` | ad i's Tracking for `e` (`fullscreen` ≡ `playerExpand`, `exitFullscreen` ≡ `playerCollapse`, `close` ≡ `closeLinear`, `acceptInvitation` ≡ `acceptInvitationLinear`; `progress` matches its exact offset) |
 /// | `.videoClick(i)` | ad i's ClickTracking, then a navigation to its ClickThrough (none when the device cannot open click-throughs) |
 /// | `.videoViewability(v, i)` | ad i's `Viewable` / `NotViewable` / `ViewUndetermined` |
@@ -38,13 +39,15 @@ import Foundation
 /// that document, `vast.macro.openrtb.unsubstituted`).
 ///
 /// The plan sets what it knows about the resolution and the ad on top of the host's context: `[ADCOUNT]` (the number of
-/// ads that will play), `[ERRORCODE]`, `[REASON]` (2 for
-/// `verificationNotExecuted`) and `[PODSEQUENCE]` (the `sequence` of the pod slot the ad plays in). Playback values
+/// ads that will play), `[ERRORCODE]`, `[REASON]` (the
+/// `verificationNotExecuted` reason) and `[PODSEQUENCE]` (the `sequence` of the pod slot the ad plays in). Playback values
 /// (`[ADPLAYHEAD]`, `[ASSETURI]`, `[PLAYERSIZE]`, …) come from the host's context.
 public enum VASTTrackingPlan {
+    /// - Parameter runsOMIDVerifications: the player runs `omid` verification scripts (Open Measurement on), so only the
+    ///   others report `verificationNotExecuted` at the first frame.
     public static func requests(for event: AdLifecycleEvent, vast: ResolvedVAST, candidate: AdCandidate?, context: MacroContext,
-                                source: String) -> [TrackerRequest] {
-        let planner = VASTPlanner(vast: vast, context: context, source: source)
+                                source: String, runsOMIDVerifications: Bool = false) -> [TrackerRequest] {
+        let planner = VASTPlanner(vast: vast, context: context, source: source, runsOMIDVerifications: runsOMIDVerifications)
         switch event {
         case let .video(videoEvent, adIndex):
             return planner.videoEvent(videoEvent, adIndex: adIndex)
@@ -62,9 +65,18 @@ public enum VASTTrackingPlan {
             return planner.iconClick(adIndex: adIndex, iconIndex: iconIndex)
         case let .error(code, adIndex):
             return planner.error(code, adIndex: adIndex)
+        case let .verificationNotExecuted(adIndex, verificationIndex, reason):
+            return planner.verificationNotExecuted(adIndex: adIndex, verificationIndex: verificationIndex, reason: reason)
         case .won, .rendered, .viewable, .click, .closed, .loss:
             return []
         }
+    }
+
+    /// The verification scripts an OM SDK player loads for ad `adIndex`: each `Verification` of the chain (wrappers first)
+    /// whose resource `runsWithOpenMeasurement`, with its index in `ads[adIndex].verifications`. An index outside the
+    /// resolution gives none.
+    public static func verificationResources(adIndex: Int, vast: ResolvedVAST, source: String) -> [OMVerificationResource] {
+        VASTPlanner(vast: vast, context: MacroContext(), source: source).verificationResources(adIndex: adIndex)
     }
 }
 
@@ -76,13 +88,16 @@ struct VASTPlanner {
     /// The host's context with `[ADCOUNT]`: the number of ads of this resolution that will play (VAST 4.1 §6.2).
     let context: MacroContext
     let source: String
+    /// The player runs `omid` verification scripts (`VASTVerification.runsWithOpenMeasurement`).
+    let runsOMIDVerifications: Bool
 
-    init(vast: ResolvedVAST, context: MacroContext, source: String) {
+    init(vast: ResolvedVAST, context: MacroContext, source: String, runsOMIDVerifications: Bool = false) {
         self.vast = vast
         var planContext = context
         planContext.adCount = vast.ads.count
         self.context = planContext
         self.source = source
+        self.runsOMIDVerifications = runsOMIDVerifications
     }
 
     /// `MacroContext.custom` keys of the ad-level VAST macros the plan fills (VAST 4.1 / 4.2, all "Contexts: All tracking
@@ -99,8 +114,6 @@ struct VASTPlanner {
         static let adType = "[ADTYPE]"
     }
 
-    /// `[REASON]` for `verificationNotExecuted`: 2 = verification not supported (the simulator never runs the scripts).
-    static let verificationNotSupported = 2
 
     // MARK: Video events
 
@@ -123,23 +136,59 @@ struct VASTPlanner {
             requests.append(make(tracking.url, .event, trigger, adIndex, layer, "TrackingEvents/" + tracking.event.vastLabel, context: adContext))
         }
         if event == .creativeView {
-            requests += verificationNotExecuted(ad, adIndex: adIndex, lineage: lineage, adContext: adContext, trigger: trigger)
+            // The scripts the player does not run report now; the ones it runs report only if they fail to load.
+            let skipped = Self.attributed(ad.verifications, lineage, \.verifications).enumerated().filter { entry in
+                !(runsOMIDVerifications && entry.element.value.runsWithOpenMeasurement)
+            }
+            for (_, (verification, layer)) in skipped {
+                requests += verificationNotExecuted(verification, layer: layer, adIndex: adIndex, reason: .notSupported, adContext: adContext,
+                                                    trigger: trigger)
+            }
         }
         return requests
     }
 
-    private func verificationNotExecuted(_ ad: ResolvedVASTAd, adIndex: Int, lineage: VASTLineage?, adContext: MacroContext,
-                                         trigger: String) -> [TrackerRequest] {
+    // MARK: Verifications
+
+    /// Verification `verificationIndex` of ad `adIndex` was not executed for `reason` (a script that failed to load).
+    func verificationNotExecuted(adIndex: Int, verificationIndex: Int, reason: VASTVerificationFailure) -> [TrackerRequest] {
+        guard let ad = ad(at: adIndex) else { return [] }
+        let lineage = VASTLineage(origin: ad.origin, chain: vast.chain)
+        let verifications = Self.attributed(ad.verifications, lineage, \.verifications)
+        guard verifications.indices.contains(verificationIndex) else { return [] }
+        let (verification, layer) = verifications[verificationIndex]
+        return verificationNotExecuted(verification, layer: layer, adIndex: adIndex, reason: reason, adContext: adContext(ad, lineage: lineage),
+                                       trigger: "VAST " + VASTSpecRules.verificationNotExecuted)
+    }
+
+    /// The `verificationNotExecuted` trackers of one verification, with `[REASON]` (VAST 4.1 §3.16.2).
+    private func verificationNotExecuted(_ verification: VASTVerification, layer: VASTLayer?, adIndex: Int, reason: VASTVerificationFailure,
+                                         adContext: MacroContext, trigger: String) -> [TrackerRequest] {
         var reasonContext = adContext
-        reasonContext.reason = Self.verificationNotSupported
-        return Self.attributed(ad.verifications, lineage, \.verifications).flatMap { verification, layer in
-            verification.trackingEvents
-                .filter { $0.event.vastName == VASTSpecRules.verificationNotExecuted }
-                .map { tracking in
-                    let vendor = verification.vendor.map { " '\($0)'" } ?? ""
-                    return make(tracking.url, .verification, trigger, adIndex, layer,
-                                "AdVerifications/Verification\(vendor)/verificationNotExecuted", context: reasonContext)
-                }
+        reasonContext.reason = reason.rawValue
+        let vendor = verification.vendor.map { " '\($0)'" } ?? ""
+        return verification.trackingEvents
+            .filter { $0.event.vastName == VASTSpecRules.verificationNotExecuted }
+            .map { tracking in
+                make(tracking.url, .verification, trigger, adIndex, layer, "AdVerifications/Verification\(vendor)/verificationNotExecuted",
+                     context: reasonContext)
+            }
+    }
+
+    /// The resources of ad `adIndex` an OM SDK player runs, indexed as `verificationNotExecuted(adIndex:verificationIndex:reason:)`.
+    func verificationResources(adIndex: Int) -> [OMVerificationResource] {
+        guard let ad = ad(at: adIndex) else { return [] }
+        let lineage = VASTLineage(origin: ad.origin, chain: vast.chain)
+        return Self.attributed(ad.verifications, lineage, \.verifications).enumerated().compactMap { index, entry in
+            let (verification, layer) = entry
+            guard verification.runsWithOpenMeasurement,
+                  let script = verification.javaScriptResource?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+            let vendor = verification.vendor.map { " '\($0)'" } ?? ""
+            let documentParts = layer.map { [$0.documentLabel, $0.adLabel] } ?? ["VAST ad " + VASTLabel.ordinal(adIndex)]
+            let path = ([source] + documentParts + ["AdVerifications/Verification\(vendor)/JavaScriptResource"]).filter { !$0.isEmpty }
+            return OMVerificationResource(origin: .vast(adIndex: adIndex, verificationIndex: index), vendorKey: verification.vendor,
+                                          scriptURL: script, parameters: verification.parameters, source: path.joined(separator: " › "),
+                                          parentID: layer?.hop.requestID)
         }
     }
 

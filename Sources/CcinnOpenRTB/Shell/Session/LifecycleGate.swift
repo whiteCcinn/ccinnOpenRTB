@@ -3,8 +3,8 @@ import RTBKit
 /// Once-per-render bookkeeping for lifecycle events (pure).
 ///
 /// - Fire-once events: `won`, `rendered`, each viewability level, one VAST viewability outcome per pod ad, each VAST
-///   event that fires once per ad (and each `progress` offset once), each companion and icon view, `closed`, the loss notice and
-///   each error code per ad. Clicks and player interactions (mute, pause, …) may repeat.
+///   event that fires once per ad (and each `progress` offset once), each companion and icon view, `closed`, the loss notice,
+///   each error code per ad and each verification's `verificationNotExecuted` (whatever the reason). Clicks and player interactions (mute, pause, …) may repeat.
 /// - Win and loss exclude each other: a lost bid is never rendered, and a won bid never sends a loss notice.
 struct LifecycleGate {
     enum Key: Hashable {
@@ -15,6 +15,7 @@ struct LifecycleGate {
         case companionView(adIndex: Int, companionIndex: Int)
         case iconView(adIndex: Int, iconIndex: Int)
         case error(VASTErrorCode, adIndex: Int?)
+        case verificationNotExecuted(adIndex: Int, verificationIndex: Int)
     }
 
     enum Verdict: Equatable {
@@ -61,6 +62,7 @@ struct LifecycleGate {
         case let .companionView(adIndex, companionIndex): .companionView(adIndex: adIndex, companionIndex: companionIndex)
         case let .iconView(adIndex, iconIndex): .iconView(adIndex: adIndex, iconIndex: iconIndex)
         case let .error(code, adIndex): .error(code, adIndex: adIndex)
+        case let .verificationNotExecuted(adIndex, verificationIndex, _): .verificationNotExecuted(adIndex: adIndex, verificationIndex: verificationIndex)
         case .click, .videoClick, .companionClick, .iconClick: nil
         }
     }

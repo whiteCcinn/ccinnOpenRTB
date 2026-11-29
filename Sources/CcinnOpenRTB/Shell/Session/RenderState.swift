@@ -69,6 +69,8 @@ extension AdLifecycleEvent {
         case .closed: "close"
         case let .loss(reason): "loss (\(reason))"
         case let .error(code, adIndex): "error \(code.rawValue)" + (adIndex.map { " · ad \($0 &+ 1)" } ?? "")
+        case let .verificationNotExecuted(adIndex, verificationIndex, reason):
+            "VAST verificationNotExecuted · verification \(verificationIndex &+ 1) (reason \(reason.rawValue)) · ad \(adIndex &+ 1)"
         }
     }
 }

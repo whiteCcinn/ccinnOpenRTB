@@ -144,6 +144,7 @@ enum Fixtures {
             return [request(.click, "https://click.example/c"), request(.navigation, "https://landing.example/")]
         case .loss: return [request(.loss, candidate.lossURL ?? "https://loss.example/")]
         case .error: return [request(.error, "https://err.vast.example/e")]
+        case let .verificationNotExecuted(_, _, reason): return [request(.verification, "https://vne.vast.example/v?r=\(reason.rawValue)")]
         case .closed, .companionView, .iconView: return [request(.event, "https://event.example/close")]
         }
     }

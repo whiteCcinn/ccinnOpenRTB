@@ -287,6 +287,9 @@ public struct BidRequestSummary: Sendable, Hashable {
     public var gppString: String?
     /// `regs.gpp_sid`, the GPP sections that apply, in request order.
     public var gppSectionIDs: [Int]
+    /// `source.ext.omidpn` / `omidpv` (IAB "OpenRTB Advisory for Open Measurement SDK"; a top-level `source.omidpn` is read
+    /// too): the OM SDK integration the publisher's app declares. `nil` without a name.
+    public var omidPartner: OMPartner?
 
     public init(id: String, impressions: [Impression], currencies: [String] = [], deviceType: Int? = nil, domain: String? = nil,
                 pageURL: String? = nil, appBundle: String? = nil, ifa: String? = nil, limitAdTracking: Bool? = nil,

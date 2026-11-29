@@ -49,16 +49,28 @@ public struct NativeAsset: Sendable, Hashable, Identifiable {
 
 /// Native 1.2 `eventtrackers` entry.
 public struct NativeEventTracker: Sendable, Hashable {
-    /// 1 impression, 2 viewable-mrc50, 3 viewable-mrc100, 4 viewable-video50, 500+ exchange-specific.
+    /// 1 impression, 2 viewable-mrc50, 3 viewable-mrc100, 4 viewable-video50, 500+ exchange-specific (555: OMID).
     public var event: Int
     /// 1 image pixel, 2 JavaScript.
     public var method: Int
     public var url: String
+    /// `ext.vendorKey` of an OMID tracker (IAB "OpenRTB Advisory for Open Measurement SDK"; `vendor_key` is read too).
+    public var vendorKey: String?
+    /// `ext.verification_parameters` of an OMID tracker (`verificationParameters` is read too).
+    public var verificationParameters: String?
 
-    public init(event: Int, method: Int, url: String) {
+    public init(event: Int, method: Int, url: String, vendorKey: String? = nil, verificationParameters: String? = nil) {
         self.event = event
         self.method = method
         self.url = url
+        self.vendorKey = vendorKey
+        self.verificationParameters = verificationParameters
+    }
+
+    /// An OM verification script: event 555 with method 2 (JavaScript), or the advisory's earlier method 555.
+    public var isOMIDVerification: Bool {
+        event == OpenMeasurement.nativeEvent && (method == 2 || method == OpenMeasurement.nativeEvent)
+            && !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 

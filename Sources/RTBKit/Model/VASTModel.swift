@@ -253,17 +253,29 @@ public struct VASTUniversalAdID: Sendable, Hashable {
 
 /// VAST 4.1 `AdVerifications/Verification` (or 3.0 `Extensions` equivalent).
 public struct VASTVerification: Sendable, Hashable {
+    /// The `vendor` attribute: the OM SDK's vendor key.
     public var vendor: String?
+    /// The chosen `JavaScriptResource`: the first with `apiFramework="omid"`, else the first.
     public var javaScriptResource: String?
     public var parameters: String?
     /// `verificationNotExecuted` trackers.
     public var trackingEvents: [VASTTracking]
+    /// The chosen resource's `apiFramework` as written (`omid` for Open Measurement).
+    public var apiFramework: String?
 
-    public init(vendor: String? = nil, javaScriptResource: String? = nil, parameters: String? = nil, trackingEvents: [VASTTracking] = []) {
+    public init(vendor: String? = nil, javaScriptResource: String? = nil, parameters: String? = nil, trackingEvents: [VASTTracking] = [],
+                apiFramework: String? = nil) {
         self.vendor = vendor
         self.javaScriptResource = javaScriptResource
         self.parameters = parameters
         self.trackingEvents = trackingEvents
+        self.apiFramework = apiFramework
+    }
+
+    /// An OM SDK player runs it: a `JavaScriptResource` with `apiFramework="omid"` (VAST 4.1 §3.16.1, compared without case).
+    public var runsWithOpenMeasurement: Bool {
+        guard let script = javaScriptResource, !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return apiFramework?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == OpenMeasurement.vastAPIFramework
     }
 }
 

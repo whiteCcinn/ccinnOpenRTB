@@ -12,7 +12,7 @@ import Foundation
 /// | `.click(assetID)` | Native: the clicked asset's own link, else the ad's main link (Native 1.2 §5.4) — its `clicktrackers`, then a navigation; image banner: `trkr`, then a navigation; HTML: nothing (the creative navigates itself) |
 /// | `.loss(reason)` | `lurl` with `${AUCTION_LOSS}` = `reason` (every other event is a won bid: `${AUCTION_LOSS}` = 0, "Bid Won") |
 /// | `.closed` | nothing |
-/// | `.video`, `.videoViewability`, `.videoClick`, `.companionView`, `.companionClick`, `.iconView`, `.iconClick`, `.error` | `VASTTrackingPlan` (when `vast` is given) |
+/// | `.video`, `.videoViewability`, `.videoClick`, `.companionView`, `.companionClick`, `.iconView`, `.iconClick`, `.error`, `.verificationNotExecuted` | `VASTTrackingPlan` (when `vast` is given) |
 ///
 /// Macros by document origin (decisions.md "Macros"): the bid response's own URLs substitute OpenRTB `${…}` only, as the
 /// exchange does; Native URLs fire as written (an inline `adm` was substituted before parsing, delivered markup never
@@ -31,10 +31,13 @@ public enum TrackingPlan {
         /// The network entry of the request that delivered the markup (`nurl`/`purl` or `display.curl`), the parent of the
         /// URLs inside that markup; `nil` when the markup is inline in the bid response.
         public var markupRequestID: UUID?
+        /// The player runs OM verification scripts (Open Measurement on): `VASTTrackingPlan`'s `runsOMIDVerifications`.
+        public var runsOMIDVerifications: Bool
 
-        public init(exchangeSendsWinNotice: Bool = true, markupRequestID: UUID? = nil) {
+        public init(exchangeSendsWinNotice: Bool = true, markupRequestID: UUID? = nil, runsOMIDVerifications: Bool = false) {
             self.exchangeSendsWinNotice = exchangeSendsWinNotice
             self.markupRequestID = markupRequestID
+            self.runsOMIDVerifications = runsOMIDVerifications
         }
     }
 
@@ -68,10 +71,33 @@ public enum TrackingPlan {
             return []
         case let .loss(reason):
             return AuctionTracking.loss(candidate, reason: reason, factory: response)
-        case .video, .videoViewability, .videoClick, .companionView, .companionClick, .iconView, .iconClick, .error:
+        case .video, .videoViewability, .videoClick, .companionView, .companionClick, .iconView, .iconClick, .error, .verificationNotExecuted:
             guard let vast else { return [] }
             return VASTTrackingPlan.requests(for: event, vast: vast, candidate: candidate, context: context,
-                                             source: vastSource(native: native, factory: response))
+                                             source: vastSource(native: native, factory: response),
+                                             runsOMIDVerifications: options.runsOMIDVerifications)
+        }
+    }
+
+    /// The OM verification scripts of VAST ad `adIndex` (the bid's VAST, or a Native ad's video asset), sourced as the
+    /// ad's trackers are (`VASTTrackingPlan.verificationResources`).
+    public static func vastVerificationResources(adIndex: Int, candidate: AdCandidate, native: NativeAd?, vast: ResolvedVAST)
+        -> [OMVerificationResource] {
+        let response = TrackerRequestFactory(candidate: candidate, context: MacroContext(), origin: .bidResponse)
+        return VASTTrackingPlan.verificationResources(adIndex: adIndex, vast: vast, source: vastSource(native: native, factory: response))
+    }
+
+    /// The Native ad's OM verification scripts: its event-555 JavaScript trackers (IAB "OpenRTB Advisory for Open
+    /// Measurement SDK"), children of the request that delivered the markup.
+    public static func nativeVerificationResources(candidate: AdCandidate, native: NativeAd, options: Options = Options())
+        -> [OMVerificationResource] {
+        let markup = TrackerRequestFactory(candidate: candidate, context: MacroContext(), origin: .markup, parentID: options.markupRequestID)
+        return native.eventTrackers.enumerated().compactMap { index, tracker in
+            guard tracker.isOMIDVerification else { return nil }
+            return OMVerificationResource(origin: .native(trackerIndex: index), vendorKey: tracker.vendorKey,
+                                          scriptURL: tracker.url.trimmingCharacters(in: .whitespacesAndNewlines),
+                                          parameters: tracker.verificationParameters, source: markup.source("native", "eventtrackers[\(index)]"),
+                                          parentID: options.markupRequestID)
         }
     }
 

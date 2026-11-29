@@ -22,9 +22,14 @@ extension MacroContext {
     /// - `breakPosition` (VAST 4.1 §6.2 `[BREAKPOSITION]`) defaults to the simulator's placements: the CTV player runs an
     ///   instream break before the (absent) content, a pre-roll (1); every other placement shows the ad on its own,
     ///   standalone (4). A host that plays an instream break elsewhere passes it.
+    /// - `openMeasurement`: whether the player runs OM verification scripts. On: `[APIFRAMEWORKS]` is `7` (OMID-1) and
+    ///   `[OMIDPARTNER]` the simulator's integration; off: `[APIFRAMEWORKS]` is empty (no VPAID, SIMID or OMID runs) and
+    ///   `[OMIDPARTNER]` unknown. The request's `source.ext.omidpn` / `omidpv` is the `[OMIDPARTNER]` in either state (the
+    ///   simulator stands in for that app). `nil`: not modelled, both stay unknown.
     public static func simulatorDefaults(candidate: AdCandidate, request: BidRequestSummary?, device: DeviceProfile,
                                          playerWidth: Int? = nil, playerHeight: Int? = nil, responseID: String? = nil,
-                                         responseBidID: String? = nil, breakPosition: VASTBreakPosition? = nil) -> MacroContext {
+                                         responseBidID: String? = nil, breakPosition: VASTBreakPosition? = nil,
+                                         openMeasurement: Bool? = nil) -> MacroContext {
         var custom = candidate.customMacros
         var lists: [String: [String]] = ["[VASTVERSIONS]": VASTMacro.playableVASTVersions]
         func put(_ key: String, _ value: String?) {
@@ -58,6 +63,12 @@ extension MacroContext {
             put(OpenRTBMacro.auctionMultiplier.rawValue, impression?.quantityMultiplier.flatMap(MacroEncoding.decimal))
             put(OpenRTBMacro.openRTBItemQuantity.rawValue, impression?.itemQuantity.flatMap(MacroEncoding.decimal))
         }
+
+        if let openMeasurement {
+            lists["[APIFRAMEWORKS]"] = openMeasurement ? [String(OpenMeasurement.apiFramework)] : []
+            if openMeasurement { put("[OMIDPARTNER]", OMPartner.simulator.macroValue) }
+        }
+        put("[OMIDPARTNER]", request?.omidPartner?.macroValue)
 
         let hasPrice = candidate.price.isFinite && candidate.price > 0
         return MacroContext(auctionID: nonEmpty(request?.id) ?? nonEmpty(responseID), bidID: nonEmpty(responseBidID) ?? candidate.bidID,

@@ -773,8 +773,18 @@ struct VASTDecoder {
         }
 
         let scripts = element.children(named: "JavaScriptResource")
-        let preferred = scripts.firstIndex { $0.attribute("apiFramework")?.lowercased() == "omid" } ?? scripts.indices.first
+        let isOMID: (VASTXMLElement) -> Bool = {
+            $0.attribute("apiFramework")?.trimmingCharacters(in: .whitespaces).lowercased() == OpenMeasurement.vastAPIFramework
+        }
+        let preferred = scripts.firstIndex(where: isOMID) ?? scripts.indices.first
         let javaScriptResource = preferred.flatMap { url(scripts[$0], at: path + "/JavaScriptResource[\($0 + 1)]", role: .resource) }
+        let apiFramework = preferred.flatMap { nonEmpty(scripts[$0].attribute("apiFramework")) }
+        if let preferred, !isOMID(scripts[preferred]) {
+            report(.info, "vast.verification.apiFramework.notOMID",
+                   "This <JavaScriptResource> has " + (apiFramework.map { "apiFramework=\"\($0)\"" } ?? "no apiFramework")
+                       + ": an OM SDK player runs only apiFramework=\"omid\", so it reports verificationNotExecuted (reason 2).",
+                   path + "/JavaScriptResource[\(preferred + 1)]")
+        }
         if scripts.isEmpty {
             if element.firstChild(named: "ExecutableResource") != nil {
                 report(.info, "vast.verification.executableResource", "<ExecutableResource> is for non-browser players and is not run.",
@@ -787,7 +797,8 @@ struct VASTDecoder {
         return VASTVerification(vendor: vendor, javaScriptResource: javaScriptResource,
                                 parameters: nonEmpty(element.firstChild(named: "VerificationParameters")?.trimmedText),
                                 trackingEvents: decodeTrackingEvents(element.firstChild(named: "TrackingEvents"), at: path + "/TrackingEvents",
-                                                                     verification: true, versionChecks: !inExtension))
+                                                                     verification: true, versionChecks: !inExtension),
+                                apiFramework: apiFramework)
     }
 
     // MARK: - URLs

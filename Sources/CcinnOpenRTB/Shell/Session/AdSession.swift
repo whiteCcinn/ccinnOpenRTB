@@ -752,6 +752,11 @@ final class AdSession: AdRenderingHost {
         case let .iconView(_, iconIndex), let .iconClick(_, iconIndex):
             guard ad.icons.indices.contains(iconIndex) else { return "no icon \(iconIndex &+ 1) in ad \(adIndex &+ 1)" }
             return nil
+        case let .verificationNotExecuted(_, verificationIndex, _):
+            guard ad.verifications.indices.contains(verificationIndex) else {
+                return "no verification \(verificationIndex &+ 1) in ad \(adIndex &+ 1)"
+            }
+            return nil
         default:
             return nil
         }
@@ -793,6 +798,8 @@ final class AdSession: AdRenderingHost {
              let .companionClick(adIndex, _), let .iconView(adIndex, _), let .iconClick(adIndex, _):
             adIndex
         case let .error(_, adIndex):
+            adIndex
+        case let .verificationNotExecuted(adIndex, _, _):
             adIndex
         default:
             nil

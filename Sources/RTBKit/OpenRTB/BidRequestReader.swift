@@ -95,6 +95,7 @@ enum BidRequestReader {
         // 2.6 `source.tid`; 2.5-era requests often carried it in `source.ext.tid`.
         let source = request.object("source", log: &facts.log)
         facts.transactionID = nonEmpty(source?.string("tid", log: &facts.log)) ?? nonEmpty(source?.object("ext", log: &facts.log)?.string("tid", log: &facts.log))
+        facts.readOMIDPartner(source)
         facts.blockedCategories = request.strings("bcat", log: &facts.log) ?? []
         facts.readRegs(request.object("regs", log: &facts.log))
         log = facts.log
@@ -183,7 +184,9 @@ enum BidRequestReader {
         facts.readPublisher(site: context?.object("site", log: &facts.log), app: context?.object("app", log: &facts.log))
         facts.readDevice(device)
         facts.gdprConsent = nonEmpty(context?.object("user", log: &facts.log)?.string("consent", log: &facts.log))
-        facts.transactionID = nonEmpty(request.object("source", log: &facts.log)?.string("tid", log: &facts.log))
+        let source = request.object("source", log: &facts.log)
+        facts.transactionID = nonEmpty(source?.string("tid", log: &facts.log))
+        facts.readOMIDPartner(source)
         facts.blockedCategories = context?.object("restrictions", log: &facts.log)?.strings("bcat", log: &facts.log) ?? []
         facts.readRegs(context?.object("regs", log: &facts.log))
         log = facts.log
@@ -325,6 +328,25 @@ private struct RequestFacts {
                         at: reader.pointer.appending(key))
             return nil
         case nil: return nil
+        }
+    }
+
+    /// `source.ext.omidpn` / `omidpv` (the advisory's place in OpenRTB 2.x; 3.0 requests carry `source.ext` too), else a
+    /// top-level `source.omidpn` / `omidpv`. Extensions are free-form: read as strings, never validated.
+    mutating func readOMIDPartner(_ source: JSONObjectReader?) {
+        guard let source else { return }
+        func text(_ key: String, in object: [String: JSONValue]) -> String? {
+            guard case let .string(value)? = object[key] else { return nil }
+            return BidRequestReader.nonEmpty(value.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        var places: [[String: JSONValue]] = []
+        if case let .object(ext)? = source.raw("ext") { places.append(ext) }
+        places.append(source.members)
+        for place in places {
+            if let name = text("omidpn", in: place) {
+                draft.omidPartner = OMPartner(name: name, version: text("omidpv", in: place) ?? "")
+                return
+            }
         }
     }
 

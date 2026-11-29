@@ -62,6 +62,9 @@ public enum AdLifecycleEvent: Sendable, Hashable {
     case loss(reason: Int)
     /// A VAST error for the ad at `adIndex` (or the whole chain when `nil`).
     case error(VASTErrorCode, adIndex: Int?)
+    /// The OM player could not run verification `verificationIndex` of ad `adIndex` (`ads[adIndex].verifications`, wrappers
+    /// first): its `verificationNotExecuted` trackers with `[REASON]` = `reason`. Those it never runs report at the first frame.
+    case verificationNotExecuted(adIndex: Int, verificationIndex: Int, reason: VASTVerificationFailure)
 }
 
 /// VAST `ViewableImpression` outcomes.
