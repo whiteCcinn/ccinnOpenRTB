@@ -1063,7 +1063,7 @@ final class AdSession: AdRenderingHost {
         let reviewed = reviewedNativeVideo.flatMap { $0.candidateID == candidate?.id && $0.revision == inputRevision ? $0.resolved : nil }
         let nativeVideo = (onDevice ? nativeVideoVAST : nil) ?? reviewed
         let summary = TrackerHosts.summary(candidate: candidate, native: native, vastDocuments: documents, resolved: resolved,
-                                           nativeVideo: nativeVideo)
+                                           nativeVideo: nativeVideo, openMeasurement: openMeasurement)
         return RealModeTarget(candidateID: candidate?.id, bidLabel: candidate.map { "bid \($0.bidID)" + ($0.seat.map { " · seat \($0)" } ?? "") },
                               summary: summary, inputRevision: inputRevision, generation: generation, deviceID: device.id,
                               placement: placement, landscape: landscape, folded: folded, spanned: spanned,

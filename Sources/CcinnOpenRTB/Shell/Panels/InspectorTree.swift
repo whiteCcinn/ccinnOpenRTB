@@ -110,8 +110,10 @@ enum InspectorTree {
             InspectorNode("imptracker", detail: $0.element, symbol: "eye", id: "imp-\($0.offset)")
         }
         children += native.eventTrackers.enumerated().map {
-            InspectorNode("eventtracker \($0.element.event) · \(nativeEventName($0.element.event))",
-                          detail: ($0.element.method == 2 ? "JavaScript · " : "image · ") + $0.element.url, symbol: "eye.circle", id: "evt-\($0.offset)")
+            let vendor = $0.element.isOMIDVerification ? ($0.element.vendorKey.map { "vendor \($0) · " } ?? "") : ""
+            return InspectorNode("eventtracker \($0.element.event) · \(nativeEventName($0.element.event))",
+                                 detail: ($0.element.method == 2 ? "JavaScript · " : "image · ") + vendor + $0.element.url, symbol: "eye.circle",
+                                 id: "evt-\($0.offset)")
         }
         if let script = native.jsTracker { children.append(InspectorNode("jstracker", detail: script, symbol: "curlybraces")) }
         if let privacy = native.privacyURL { children.append(InspectorNode("privacy", detail: privacy, symbol: "hand.raised")) }
@@ -150,12 +152,22 @@ enum InspectorTree {
     }
 
     /// Native 1.2 event types.
+    /// What an OM player does with a VAST verification: runs an `omid` JavaScriptResource (Open Measurement on), reports
+    /// any other with `verificationNotExecuted`.
+    static func verificationDetail(_ verification: VASTVerification) -> String {
+        guard let script = verification.javaScriptResource else { return "no JavaScriptResource: verificationNotExecuted (reason 2)" }
+        if verification.runsWithOpenMeasurement { return "omid · runs with Open Measurement · " + script }
+        let framework = verification.apiFramework.map { "apiFramework \($0)" } ?? "no apiFramework"
+        return framework + " · not OMID: verificationNotExecuted (reason 2) · " + script
+    }
+
     static func nativeEventName(_ type: Int) -> String {
         switch type {
         case 1: "impression"
         case 2: "viewable MRC 50"
         case 3: "viewable MRC 100"
         case 4: "viewable video 50"
+        case OpenMeasurement.nativeEvent: "OMID verification script"
         default: type >= 500 ? "exchange-specific" : "unknown"
         }
     }
@@ -181,7 +193,7 @@ enum InspectorTree {
             let viewable = ad.viewableImpression.viewable.count + ad.viewableImpression.notViewable.count + ad.viewableImpression.viewUndetermined.count
             if viewable > 0 { rows.append(InspectorNode("ViewableImpression", detail: "\(viewable) URL(s)", symbol: "eye.circle")) }
             rows += ad.verifications.enumerated().map {
-                InspectorNode("Verification \($0.element.vendor ?? "")", detail: $0.element.javaScriptResource, symbol: "checkmark.seal", id: "ver-\($0.offset)")
+                InspectorNode("Verification \($0.element.vendor ?? "")", detail: verificationDetail($0.element), symbol: "checkmark.seal", id: "ver-\($0.offset)")
             }
             return InspectorNode("Ad \(index + 1)" + (ad.sequence.map { " · sequence \($0)" } ?? ""),
                                  detail: [ad.inline.adSystem, ad.inline.adTitle].compactMap { $0 }.joined(separator: " · "), symbol: "film",

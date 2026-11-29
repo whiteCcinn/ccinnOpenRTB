@@ -29,8 +29,9 @@ enum TrackerHosts {
     /// The note for requests no list can know in advance: what scripts and creatives load at run time.
     static let scriptsNote = "Plus requests the creative's own scripts may make: script trackers and HTML creatives load what their code decides at run time, which cannot be listed in advance."
 
+    /// - Parameter openMeasurement: OM verification scripts (VAST `omid` resources) load in Real mode, so their hosts are listed.
     static func summary(candidate: AdCandidate?, native: NativeAd?, vastDocuments: [VASTDocument], resolved: ResolvedVAST?,
-                        nativeVideo: ResolvedVAST? = nil) -> Summary {
+                        nativeVideo: ResolvedVAST? = nil, openMeasurement: Bool = false) -> Summary {
         guard let candidate else { return Summary(hosts: [], notes: ["No bid is selected."]) }
         var templates = auctionTemplates(candidate)
         var notes: [String] = []
@@ -75,10 +76,34 @@ enum TrackerHosts {
         if case .html = candidate.markup {
             notes.append("Trackers inside the HTML creative are loaded by the creative itself (blocked in Simulated mode unless allowed).")
         }
-        let hasScripts = templates.contains { $0.kind == "script" } || native?.jsTracker != nil
+        if openMeasurement {
+            let verifications = (resolved.map { [$0] } ?? []).flatMap { $0.ads.flatMap(\.verifications) }
+                + (resolved == nil ? vastDocuments.flatMap(documentVerifications) : [])
+                + (nativeVideo?.ads.flatMap(\.verifications) ?? [])
+            templates += verificationScriptTemplates(verifications)
+        }
+        let hasScripts = templates.contains { $0.kind == "script" || $0.kind == Self.verificationScriptKind } || native?.jsTracker != nil
             || candidate.adcomEvents.contains { $0.method == 2 }
         if hasScripts || isHTML(candidate.markup) { notes.append(scriptsNote) }
         return Summary(hosts: hosts(of: templates), notes: notes)
+    }
+
+    static let verificationScriptKind = "verification script"
+
+    /// The OM verification scripts an OM player loads (`omid` JavaScriptResources).
+    static func verificationScriptTemplates(_ verifications: [VASTVerification]) -> [Template] {
+        verifications.filter(\.runsWithOpenMeasurement).compactMap { verification in
+            verification.javaScriptResource.map { Template(kind: verificationScriptKind, url: $0) }
+        }
+    }
+
+    private static func documentVerifications(_ document: VASTDocument) -> [VASTVerification] {
+        document.ads.flatMap { ad -> [VASTVerification] in
+            switch ad.body {
+            case let .inline(inline): inline.verifications
+            case let .wrapper(wrapper): wrapper.verifications
+            }
+        }
     }
 
     private static func isHTML(_ markup: AdMarkup) -> Bool {

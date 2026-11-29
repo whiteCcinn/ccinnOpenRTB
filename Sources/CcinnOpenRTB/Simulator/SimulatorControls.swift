@@ -39,6 +39,7 @@ struct SimulatorControls: View {
                 LoseMenu(session: session)
                 ErrorMenu(session: session)
                 AppsMenu(session: session)
+                OpenMeasurementMenu(session: session)
                 Spacer(minLength: 8)
                 PhaseBadge(phase: session.phase, rendered: session.hasFired(.rendered), stale: session.renderIsStale)
             }
@@ -215,6 +216,27 @@ private struct AppsMenu: View {
         .disabled(!session.device.supportsClickThrough)
         .help(session.appsInstalled ? "Deep links open their apps (installed). Choose Not Installed to test the fallback."
               : "Deep links' apps are not installed: the bid's fallback opens, or nothing")
+    }
+}
+
+/// Open Measurement: the OM SDK simulation on (verification scripts run in Real mode, every render has OM sessions) or off.
+private struct OpenMeasurementMenu: View {
+    @Bindable var session: AdSession
+
+    var body: some View {
+        Menu {
+            Picker("Open Measurement", selection: $session.openMeasurement) {
+                Text("On: OM SDK Runs Verification Scripts").tag(true)
+                Text("Off: Report verificationNotExecuted").tag(false)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("OM", systemImage: session.openMeasurement ? "checkmark.seal" : "seal")
+        }
+        .fixedSize()
+        .help(session.openMeasurement
+              ? "Open Measurement on: VAST and Native verification scripts run in Real mode, HTML creatives find the OM service, the OM console shows every event"
+              : "Open Measurement off: no OM session; every verification reports verificationNotExecuted (reason 2)")
     }
 }
 
