@@ -54,6 +54,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 | **监测请求与通知**：竞价成功 `nurl`、计费 `burl`、竞价失败 `lurl`、曝光、可见性、VAST 事件、点击、错误 | 仅记录，**永不发出** | 仅记录，**永不发出** | 使用模拟设备的 User-Agent 发出，并记录状态码、耗时、实际发出的请求头与大小。 |
 | **监测请求的重定向** | 不发出任何请求，因此不存在重定向 | 不发出任何请求，因此不存在重定向 | 不会自动跟随。由应用逐跳跟随，每一跳都记录为子条目（最多 10 跳，并检测循环）。 |
 | **脚本类监测**：Native `jstracker`、method 为 2 的 `eventtrackers` 与 AdCOM 事件 | 仅记录，不运行 | 仅记录，不运行 | 记录后在各自独立的隐藏 Web 视图中各运行一次；它发起的加载记为它的子条目 |
+| **OM 验证脚本**：VAST 的 `omid` 资源、Native event 555（见 [Open Measurement](#open-measurement)） | 仅记录，不加载 | 仅记录，不加载；OM 控制台照样显示它们本会收到的事件 | 各自在独立的隐藏 Web 视图中加载，并带有 OM 服务；它发起的请求记为它的子条目 |
 | **HTML 创意自身的网络请求**：脚本、像素、`fetch`、XHR、beacon | 拦截 | 由 WebKit 内容规则列表拦截，无法解除。通过元素（`img`、`script`、`iframe`、`link`、媒体、`object`、`embed`）、`fetch`、XHR、`sendBeacon`、WebSocket 与 WebRTC 发起的加载显示为 `blocked`；来自 CSS（`url()`、字体、`@import`）、`EventSource`、`<a ping>` 与 Worker 的加载同样被拦截，但不产生条目。 | 不拦截 |
 | **广告内容**：VAST 标签与 Wrapper 请求、图片、媒体文件、Native `assetsurl`、按引用提供的素材（AdCOM `display.curl`） | **不加载**。记录为 `offline`，广告位上会说明缺少什么 | 从素材中的 URL 加载 | 从素材中的 URL 加载 |
 | **由竞价成功通知返回的广告素材**（有 `nurl` 但没有 `adm` 的出价） | 不请求 | 不请求：竞价成功通知本身是监测请求。广告位上会说明原因，切换到真实模式后才会请求 | 使用 `nurl` 的响应体作为广告素材，素材中的 URL 都挂在该请求之下 |
@@ -63,9 +64,9 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 | **[Sync](#sync-标签页) 标签页中的 Cookie 同步运行** | 记录为 `offline`，**不发出** | 带着该窗口内存中的 Cookie 罐发出，跟随每一次重定向 | 带着该窗口内存中的 Cookie 罐发出，跟随每一次重定向 |
 | **[Prebid](#prebid-标签页) 标签页中的 Prebid.js 竞价** | 若该版本此前加载过（已缓存），Prebid.js 照常运行；各竞价方的请求记录为 `offline`，**不发出** | 每个版本从 jsDelivr 获取一次 Prebid.js；各竞价方的请求发往其端点，不带 Cookie | 与模拟模式相同 |
 
-- 切换到真实模式时会弹出确认框。它列出所选出价的监测请求主机名，说明哪些请求无法事先列出（脚本类监测、创意自身的脚本），列出本次渲染已经访问过的内容主机，并在本会话中已经发出过同一次竞价的竞价成功、计费或竞价失败通知时给出警告：再次发送可能导致 DSP 重复计数。取消则保持当前模式。
+- 切换到真实模式时会弹出确认框。它列出所选出价的监测请求主机名（开启 Open Measurement 时也包括其验证脚本的主机），说明哪些请求无法事先列出（脚本类监测、验证脚本、创意自身的脚本），列出本次渲染已经访问过的内容主机，并在本会话中已经发出过同一次竞价的竞价成功、计费或竞价失败通知时给出警告：再次发送可能导致 DSP 重复计数。取消则保持当前模式。
 - 该确认只对当前会话有效，并且只针对确定的一个出价、设备与广告位：确认框显示期间只要其中任何一项发生变化，就会重新询问。
-- 离开真实模式、重新渲染、**Reset** 和 **Lose** 都会立即生效：正在进行的监测请求会被取消（已在传输中的那一跳记为已取消，尚未发出的记为未发送），所有真实模式下的 Web 视图（脚本类监测、HTML 或 iframe 伴随广告）都会停止，仍在真实模式下准备中的渲染也会停止，因此之后的 Wrapper 请求不会带着真实模式的取值发出。
+- 离开真实模式、重新渲染、**Reset** 和 **Lose** 都会立即生效：正在进行的监测请求会被取消（已在传输中的那一跳记为已取消，尚未发出的记为未发送），所有真实模式下的 Web 视图（脚本类监测、OM 验证脚本、HTML 或 iframe 伴随广告）都会停止，仍在真实模式下准备中的渲染也会停止，因此之后的 Wrapper 请求不会带着真实模式的取值发出。
 - 再次渲染同一个出价就是重放它的竞价：第一次之后的每一次播放都会在生命周期日志以及它引起的每条 Network 记录的来源中编号为 **replay N**（`bid 1.1 · replay 2 › nurl`）。在真实模式下，重放会再次发出该竞价的通知。
 - **在你确认进入真实模式之前，粘贴的竞价请求中的个人数据不会离开你的 Mac。** 在模拟模式和离线模式下，任何由它派生的数据都不会离开本机（你自己在 Client 标签页中发送的竞价请求会按你输入的内容发往你填写的 URL；离线模式下不发出任何请求）：播放器请求 VAST 标签或 Wrapper 时，`[IFA]`、`[IFATYPE]`、`[DEVICEIP]`、`[LATLONG]`、`[GDPRCONSENT]`、`[GPPSTRING]` 与 `[GPPSECTIONID]` 一律以 `-1` 发出，`[DEVICEUA]` 则使用模拟设备的 User-Agent。描述发布方环境的宏（`[LIMITADTRACKING]`、`[DOMAIN]`、`[PAGEURL]`、`[APPBUNDLE]`、`[TRANSACTIONID]`）仍会用竞价请求中的值填充：它们描述的是广告位，而不是用户。真实模式会像真实设备一样，用粘贴的竞价请求中的值填充所有宏，包括设备标识符、位置与同意字符串；请只在测试请求或已获同意的情况下使用。
 - 每个监测请求与内容请求都带有模拟设备的 User-Agent 和显式的 `Accept-Language`，不带 Cookie 和凭据；身份验证质询一律拒绝。视频和音频由应用自己请求，绝不经由媒体播放器自身的网络功能。
@@ -107,6 +108,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
     - 网页在应用内浏览器（SFSafariViewController、Chrome Custom Tab）中打开，显示 URL 及其参数，但不会加载页面本身。Universal Links 与 App Links 按网页打开：模拟器无法知道某个应用声明了哪些域名。`tel:`、`sms:` 和 `mailto:` 分别打开电话、信息和邮件。
     - 跳转到其他应用后，iOS 会在状态栏显示 "◀ The Daily Brief"，Android 则提供返回按钮；应用内浏览器和应用商店页面带有 Done 或关闭按钮。在发布者应用被覆盖期间，广告不在视野内：可见性计时停止、MRAID 曝光为 0、视频暂停（全屏视频也一样），直到返回为止。
     - 该点击在 Network 中的条目以及生命周期日志会说明打开了什么、原因是什么（例如 "Deep link: no installed app opens lazada: links → Fallback https://…: Opens in the in-app browser"）。
+  - Open Measurement：像装有 OM SDK 的应用那样运行，验证脚本会被加载并收到会话的事件。详见 [Open Measurement](#open-measurement)。
   - 图片横幅（OpenRTB 3.0 `display.banner`）。
   - Native 1.0、1.1、1.2，提供信息流、内容流和应用安装三种布局，支持隐私链接与按资源的点击。
   - VAST 视频与音频：跳过（来自 `skipoffset`）、静音、暂停、倒计时、点击跳转、进度条、伴随广告（从该广告的第一帧起展示）或结束卡片、AdChoices 等行业图标、按 `sequence` 顺序播放的 Ad Pod，以及最多 5 层的 Wrapper 链。必需的伴随广告（`CompanionAds@required`）无法展示时（CTV 上一个都无法展示），该广告不会播放（错误 602）；Wrapper 的 `BlockedAdCategories` 会拒绝类别匹配的广告（错误 205）。
@@ -116,7 +118,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 - **在正确的时机触发监测**：监测请求会在真实 SDK 或播放器触发它的时刻触发，OpenRTB、AdCOM 与 VAST 宏都会被展开，未知的宏会被报告。**Viewability** 滑块可以把广告滚入或滚出视野，并据此执行 MRC 规则：展示类广告 50% 可见持续 1 秒，视频广告 50% 可见持续 2 秒。**Fire** 按钮可以手动触发事件。详见[监测与宏](#监测与宏)。
 - **Network 窗口**：以表格、关系树和瀑布图实时展示每一个请求，提供详情、筛选、HAR 导出和复制为 curl。详见 [Network 窗口](#network-窗口)。
 - **规范校验**：检查器会按识别出的 OpenRTB、Native 和 VAST 版本检查响应：必填字段、类型错误、无效 URL、竞价请求要求安全创意时的非 HTTPS 监测链接、被 DSP 转义了两次的 `adm`（`openrtb.bid.adm.escaped`；设备无法读取，因此按收到的原样渲染）、缺少可播放的媒体文件、Wrapper 层数，以及属于其他版本的字段。每个问题都有严重级别、代码、说明和位置（JSON 指针或 VAST 元素路径）。
-- **离线可用的示例**：内置示例覆盖所有支持的格式和版本：HTML 与 MRAID、Native 1.0–1.2、VAST 2.0–4.2（包括 Wrapper 链、CTV Ad Pod 和音频广告）、OpenRTB 3.0，以及无出价响应。示例媒体在首次使用时于本机生成，并缓存在 `~/Library/Caches` 下：一段带时间码的 15 秒 1280×720 H.264 MP4、一段 15 秒 AAC 提示音，以及若干 PNG 图片。
+- **离线可用的示例**：内置示例覆盖所有支持的格式和版本：HTML 与 MRAID（其中一个自带 OM 验证脚本，会把会话发给它的内容直接显示在广告上）、Native 1.0–1.2、VAST 2.0–4.2（包括 Wrapper 链、CTV Ad Pod 和音频广告）、OpenRTB 3.0，以及无出价响应。声明支持 OMID（API 框架 7）的请求会在 `source.ext.omidpn` / `omidpv` 中写明集成方。示例媒体在首次使用时于本机生成，并缓存在 `~/Library/Caches` 下：一段带时间码的 15 秒 1280×720 H.264 MP4、一段 15 秒 AAC 提示音，以及若干 PNG 图片。
 
 ## Client 标签页
 
@@ -202,7 +204,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 | `click` | Native `clicktrackers`、VAST `ClickTracking` 与 `CompanionClickTracking` |
 | `navigation` | 点击跳转目标：Native `link.url`、VAST `ClickThrough`、`mraid.open`、`window.open`、链接 |
 | `error` | 带 `[ERRORCODE]` 的 VAST `Error` URL |
-| `verification` | VAST `AdVerifications` 的监测，例如 `verificationNotExecuted` |
+| `verification` | VAST `AdVerifications` 的监测，例如 `verificationNotExecuted`，以及 OM 验证脚本本身 |
 | `content` | 应用为渲染广告而请求的内容：VAST Wrapper 与标签、图片、媒体文件、Native `assetsurl`、`display.curl` 素材；Prebid.js 的文件及其版本列表 |
 | `creative` | HTML 创意自己加载或尝试加载的一切 |
 | `bidRequest` | 你在 Client 标签页中发送的竞价请求，或 Prebid.js 适配器在 Prebid 标签页中发出的请求，包括方法、请求头与请求体 |
@@ -226,7 +228,8 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 |---|---|
 | 竞价成功 | `nurl`（2.x）或 `purl`（3.0） |
 | 渲染 | `burl`、AdCOM 事件类型 1（loaded）与 2（impression）、Native `imptrackers` 以及事件为 1 的 `eventtrackers`。Native 广告在图标与主图加载完成或失败后触发（最迟在广告显示后 1 秒）。VAST 广告在第一个真正开始播放的广告的第一帧时触发 |
-| 每个 VAST 广告的第一帧 | 该广告 Wrapper 链中每个文档的 `Impression` URL、它的 `creativeView` 监测，以及其验证资源的 `verificationNotExecuted` |
+| 每个 VAST 广告的第一帧 | 该广告 Wrapper 链中每个文档的 `Impression` URL、它的 `creativeView` 监测，以及播放器不会运行的验证资源的 `verificationNotExecuted`（`[REASON]` 为 2）：关闭 Open Measurement 时是全部验证资源；开启时是没有 `omid` JavaScriptResource 的那些 |
+| 验证脚本加载失败 | 它自己的 `verificationNotExecuted`，`[REASON]` 为 3，只触发一次（真实模式，开启 Open Measurement） |
 | 可见 | Native `eventtrackers` 2–4、AdCOM 事件 3–5 与 VAST `ViewableImpression`，在满足 MRC 规则时触发（展示类：50% 可见持续 1 秒；视频：50% 可见持续 2 秒） |
 | 播放 | `start`、`firstQuartile`、`midpoint`、`thirdQuartile`、`complete`、`mute`、`unmute`、`pause`、`resume`、`skip`、`fullscreen`、`close` 等，每个广告各触发一次；`progress` 每个时间点触发一次 |
 | 伴随广告展示 | 该伴随广告的 `creativeView`（在其广告的曝光之后），并先触发相匹配的 Wrapper 伴随广告监测 |
@@ -240,12 +243,26 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 | OpenRTB | `${AUCTION_ID}`、`${AUCTION_BID_ID}`、`${AUCTION_IMP_ID}`、`${AUCTION_SEAT_ID}`、`${AUCTION_AD_ID}`、`${AUCTION_PRICE}`、`${AUCTION_CURRENCY}`、`${AUCTION_MBR}`、`${AUCTION_LOSS}`、`${AUCTION_MIN_TO_WIN}`，以及它们的 `:B64` 变体（base64url） |
 | OpenRTB 3.0 | `${OPENRTB_ID}`、`${OPENRTB_BID_ID}`、`${OPENRTB_ITEM_ID}`、`${OPENRTB_SEAT_ID}`、`${OPENRTB_MEDIA_ID}`、`${OPENRTB_PRICE}`、`${OPENRTB_CURRENCY}`、`${OPENRTB_LOSS}`、`${OPENRTB_MIN_TO_WIN}` 等；出价的 `bid.macro` 键写作 `${CUSTOM_KEY}` |
 | Exchange | 裸的 `${KEY}` 是你在 Macros 面板中定义的宏 |
-| VAST 4.x | `[ERRORCODE]`、`[TIMESTAMP]`、`[CACHEBUSTING]`、`[ADPLAYHEAD]`、`[CONTENTPLAYHEAD]`、`[ASSETURI]`、`[PLAYERSIZE]`、`[PODSEQUENCE]`、`[ADSERVINGID]`、`[UNIVERSALADID]`、`[DEVICEUA]`、`[IFA]`、`[REASON]` 等（取值经过 URL 编码；列表类宏逐项编码并保留字面逗号；已知但没有取值的宏为 `-1`） |
+| VAST 4.x | `[ERRORCODE]`、`[TIMESTAMP]`、`[CACHEBUSTING]`、`[ADPLAYHEAD]`、`[CONTENTPLAYHEAD]`、`[ASSETURI]`、`[PLAYERSIZE]`、`[PODSEQUENCE]`、`[ADSERVINGID]`、`[UNIVERSALADID]`、`[DEVICEUA]`、`[IFA]`、`[REASON]`、`[OMIDPARTNER]`、`[APIFRAMEWORKS]` 等（取值经过 URL 编码；列表类宏逐项编码并保留字面逗号；已知但没有取值的宏为 `-1`） |
 
 - **谁替换什么。** Exchange 的 `${…}` 宏只在 Exchange 会替换的地方被替换：竞价响应中的内联 `adm`、`nurl`、`burl`、`lurl`、OpenRTB 3.0 的 `purl`、AdCOM `display.event` 以及横幅链接。VAST 的 `[…]` 宏只由播放器替换，并且只在 VAST URL 中替换（监测 URL 以及 VAST 标签和 `VASTAdTagURI` 的请求 URI 都是如此）。之后才获取的文档——`nurl` 的响应、`display.curl` 素材、Wrapper 的响应、粘贴的 VAST 标签——其中的 `${…}` 会原样保留，检查器会给出警告：这些宏本应由 DSP 的服务器填好。Native 监测按原样发出。
+- `[OMIDPARTNER]` 取自请求的 `source.ext.omidpn/omidpv`（例如 `Acme/7.1`），没有时在开启 Open Measurement 期间为 `CcinnOpenRTB/1.0`；`[APIFRAMEWORKS]` 在开启时为 `7`（OMID-1），关闭时为空（播放器不运行 VPAID 或 SIMID）。
 - `[ASSETURI]` 是播放器选中的媒体文件，`[BREAKPOSITION]` 在 CTV 插播中为 1（前贴片），其他情况为 4（独立展示），`[ADCOUNT]` 是将要播放的广告数，`[TIMESTAMP]` 使用设备的时区，否则使用 UTC。
 - 未知的宏会原样保留，并在检查器和该记录的详情中报告。
 - 宏的取值可以编辑：成交价（默认为出价）、加密价格（一个不透明字符串，原样替换 `${AUCTION_PRICE}`）、竞价 ID、竞价失败原因以及自定义宏。
+
+## Open Measurement
+
+应用通过 IAB Open Measurement SDK 为验证服务商（IAS、DoubleVerify、DSP 自己的验证）测量广告：广告 SDK 把服务商的脚本交给 OM SDK，由 OM SDK 运行这些脚本并把会话事件发给它们。模拟器用自己的 OM 服务做同样的事（本项目自己编写的 JavaScript，而不是 IAB 需授权的 `omsdk-v1.js`），它遵循 IAB OM 验证客户端的协议，因此服务商真实的脚本也能注册并收到事件。设备下方的 **OM** 菜单用来开启（默认）或关闭它。
+
+- **会运行什么**：带 `JavaScriptResource apiFramework="omid"` 的 VAST `AdVerifications/Verification`（内联广告与每一层 Wrapper，也包括 VAST 3 的 `Extension` 写法），以及 Native 1.2 中 event 为 555、method 为 2 的 `eventtrackers`（带 `ext.vendorKey` 与 `ext.verification_parameters`）。HTML 创意的 Web 视图中也会注入 OM 服务，创意自带的验证脚本可以找到它。
+- **在哪里运行**：真实模式下，每个脚本都在各自独立的隐藏 Web 视图中加载，使用设备的 User-Agent；它在 Network 窗口中是一条 `verification` 条目（"OM verification script"），它发起的请求是它的子条目。模拟和离线模式下脚本只记录，不加载。离开真实模式、重新渲染和 Reset 都会立即停掉这些脚本。
+- **会话**：每个 VAST 广告一个会话（Ad Pod 中每个广告各有一个，带各自的脚本），每个 Native 广告一个，每个 HTML 广告一个。脚本会收到 `sessionStart`（集成方、服务 `omsdk` `1.6.12-ccinnopenrtb`、应用的 Bundle ID、设备，以及它自己的 `verificationParameters`）、`loaded`（是否可跳过、跳过时间点、是否自动播放、位置）、`impression`（VAST 广告的第一帧、展示类广告渲染完成时）、`geometryChange`、媒体事件（带时长和音量的 `start`、四分位、`complete`、`pause`、`resume`、`volumeChange`、`skipped`、`playerStateChange`、`adUserInteraction`）、`sessionError` 与 `sessionFinish`。较晚注册的脚本会先收到之前发生过的事件。
+- **几何信息**：`percentageInView` 就是模拟器自己的可见比例，因此 OM 与可见性计时始终一致。原因（reasons）取决于是什么遮住了广告：信息流把广告滚出视野时为 `viewport`，内嵌横幅滑出广告位时为 `clipped`，全屏广告被底部面板或应用内浏览器遮挡时为 `obstructed`，跳转到其他应用后为 `backgrounded`。
+- **`verificationNotExecuted`**：第一帧时只为播放器不会运行的验证资源触发（`[REASON]` 为 2）；脚本加载失败（HTTP 错误、网络错误，或 15 秒内未加载完成）时触发它自己的，`[REASON]` 为 3。
+- **OM 控制台**：控制台中的 **OM** 行显示每个会话、发出的每个事件（附可见比例）、每个脚本的加载情况和它注册了什么，以及它调用了哪些模拟器不支持的功能（`attest`、`injectJavaScriptResource`、JavaScript 会话客户端）。
+- **集成方**：请求的 `source.ext.omidpn` / `omidpv` 指明集成方（用于 `[OMIDPARTNER]` 和 `sessionStart`）；没有时使用模拟器自己的 `CcinnOpenRTB` 1.0。
+- **未模拟**：IAB 自己的服务脚本、友好遮挡物（friendly obstructions）、`attest`，以及由创意中的 JavaScript 会话客户端驱动的会话。
 
 ## 兼容性
 
@@ -254,8 +271,9 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 | OpenRTB | 2.0 – 2.6 | 版本通过字段推断：存在 `mtype` 或其他 2.6 字段时为 2.6，存在 `burl` 或 `lurl` 时为 2.5，否则为 2.x。 |
 | OpenRTB + AdCOM | 3.0 + AdCOM 1.0 | `display`（`adm`、`banner`、`native`、`event`）、`video` 与 `audio`（`adm`、`curl`）、`bid.macro`。 |
 | OpenRTB Native | 1.0、1.1、1.2 | 支持带外层 `{"native": …}` 与不带外层两种形式。没有竞价请求时，1.0/1.1 的 data 资源类型会被推断，并标记为 "inferred"。 |
-| VAST | 2.0、3.0、4.0、4.1、4.2 | 最多 5 层 Wrapper、Ad Pod、带 `required` 的伴随广告、行业图标（图片 `StaticResource`）、`BlockedAdCategories`。永远不会选择 VPAID 媒体：只有 VPAID 媒体的广告报告错误 403。SIMID 与 OMID 验证脚本只列出，不执行。`allowMultipleAds="false"` 的 Wrapper 收到 Ad Pod 时，会播放该 Pod 的第一个广告并在检查器中给出警告；更严格的播放器会把这种情况视为没有广告（错误 303）。 |
+| VAST | 2.0、3.0、4.0、4.1、4.2 | 最多 5 层 Wrapper、Ad Pod、带 `required` 的伴随广告、行业图标（图片 `StaticResource`）、`BlockedAdCategories`。永远不会选择 VPAID 媒体：只有 VPAID 媒体的广告报告错误 403。OMID 验证脚本（`apiFramework="omid"`）在 [Open Measurement](#open-measurement) 下运行；SIMID 只列出，不执行。`allowMultipleAds="false"` 的 Wrapper 收到 Ad Pod 时，会播放该 Pod 的第一个广告并在检查器中给出警告；更严格的播放器会把这种情况视为没有广告（错误 303）。 |
 | MRAID | 3.0 | 注入到 HTML 创意中的兼容层，每一次桥接调用都会被记录。 |
+| Open Measurement | OM SDK JS 1.6 协议 | 模拟器自己的 OM 服务，与 IAB 验证客户端兼容（直接调用与 `postMessage`）；支持 VAST `AdVerifications`、Native 1.2 event 555（IAB《OpenRTB Advisory for Open Measurement SDK》）、`source.ext.omidpn/omidpv`。 |
 
 CcinnOpenRTB 支持 **macOS 14 Sonoma 及以上**（Apple 芯片与 Intel）。
 
@@ -331,7 +349,7 @@ git clone https://github.com/whiteCcinn/ccinnopenrtb.git && cd ccinnopenrtb
 swift build                          # Debug 构建
 swift test                           # 单元测试、渲染器测试与端到端验收测试
 scripts/build-app.sh --open          # 构建 dist/CcinnOpenRTB.app 并启动
-scripts/package-release.sh 1.7.0     # 在 dist/ 中生成通用架构 .app、.zip、.dmg 与校验和
+scripts/package-release.sh 1.8.0     # 在 dist/ 中生成通用架构 .app、.zip、.dmg 与校验和
 ```
 
 应用包的 `Info.plist` 即 `Resources/Info.plist`，版本号由构建脚本写入。它允许明文 http（见 [SECURITY.md](SECURITY.md)）：打包后的应用受 App Transport Security 约束，`swift run` 则不受约束，因此由测试检查该文件。

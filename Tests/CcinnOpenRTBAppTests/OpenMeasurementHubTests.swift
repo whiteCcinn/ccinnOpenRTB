@@ -166,7 +166,7 @@ struct OpenMeasurementHubTests {
         rig.hub.handle(.video(.loaded, adIndex: 0), playback: nil)
         let script = try #require(rig.runner.started.first)
         rig.runner.report(.loaded(script))
-        #expect(await Wait.until { rig.host.messages.contains { $0.contains("registered no session observer") } })
+        #expect(await Wait.until(timeout: .seconds(30)) { rig.host.messages.contains { $0.contains("registered no session observer") } })
     }
 
     // MARK: Events

@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-29
+
+### Added
+
+- **Open Measurement (OM SDK).** The simulator now runs verification scripts as an app with the IAB OM SDK does. It used to list `AdVerifications` without running them and always report `verificationNotExecuted` with reason 2, while its own sample video request declared OMID support. Its own OM service (this project's JavaScript, not the IAB's licensed `omsdk-v1.js`) speaks the protocol of the IAB's OM verification client — `omid.v1_VerificationServiceCommunication` for direct calls, `postMessage` with the `omid_v1_present` frames for cross-origin ones, `omidVerificationProperties` — so a vendor's real script registers and gets events. **OM** under the device turns it on (the default) or off.
+  - **Scripts:** VAST `JavaScriptResource apiFramework="omid"` (inline, every wrapper, VAST 3 `Extension` form) and Native 1.2 `eventtrackers` event 555 with `ext.vendorKey` / `ext.verification_parameters`. In Real mode each loads in its own hidden web view; it is a `verification` entry ("OM verification script") with its own requests as children. In Simulated and Offline mode it is recorded, not loaded. An HTML creative gets the OM service in its own web view, so the verification scripts it carries find it.
+  - **Sessions:** one per VAST ad (per pod ad), Native ad and HTML ad, with `sessionStart` (integration, app, device, each script's own `verificationParameters`), `loaded` (skippable, skip offset, autoplay, position), `impression`, `geometryChange`, media events (`start` with duration and volume, quartiles, `complete`, `pause`, `resume`, `volumeChange`, `skipped`, `playerStateChange`, `adUserInteraction`), `sessionError` and `sessionFinish`; late scripts get the past events first. `percentageInView` is the simulator's own fraction in view; the reasons follow what hides the ad (`viewport`, `clipped`, `obstructed`, `backgrounded` after a jump to another app).
+  - **`verificationNotExecuted`:** at the first frame only for what the player does not run (reason 2); a script that fails to load fires its own with reason 3, once.
+  - **OM console:** every session, event, script load and registration, and calls the simulator does not support (`attest`, `injectJavaScriptResource`, JavaScript session clients). The inspector says which verifications an OM player runs; the Real-mode confirmation lists verification script hosts.
+- **OM signals.** `[OMIDPARTNER]` is the request's `source.ext.omidpn/omidpv`, else `CcinnOpenRTB/1.0` while Open Measurement is on; `[APIFRAMEWORKS]` is `7` while on and empty while off. Sample requests that declare API framework 7 (banner and interstitial now too, audio) name the integration in `source.ext`; the Native 1.2 sample carries an event-555 OM script; a new HTML 300×250 sample's own verification script shows on the ad what the session sends it.
+
+### Changed
+
+- A VAST verification whose `JavaScriptResource` is not `apiFramework="omid"` gets the info `vast.verification.apiFramework.notOMID`: an OM player reports it with `verificationNotExecuted` (reason 2).
+
 ## [1.7.0] - 2026-11-25
 
 ### Added
@@ -125,7 +140,8 @@ First public release.
 - **Check for Updates…** in the app menu, a quiet daily check that can be turned off, **Skip This Version**, and **Download & Open**, which verifies the disk image against the release's `SHA256SUMS.txt`. Project links in the Help menu and the About window.
 - Launch arguments for checks: `--sample`, `--device`, `--placement`, `--mode offline|simulated|real`, `--landscape`, `--folded`, `--spanned`, `--visibility`, `--zoom`, `--no-render`, `--snapshot <file.png>` (the current video frame and any sheet drawn in; `--snapshot-delay`, `--quit-after-snapshot`), `--export-har <file.har>`, `--open-network`, `--demo-network`, `--snapshot-network <file.png>` (with `--network-layout`, `--network-select`) and `--no-update-check`.
 
-[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.4.1...v1.5.0
