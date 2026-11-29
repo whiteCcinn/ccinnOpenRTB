@@ -61,7 +61,9 @@ enum OMGeometryReader {
     /// reports more than the viewability rules see — 49.5% is 49, not the 50 that counts as viewable — and 100 means all of it.
     static func percentage(of fraction: Double) -> Int {
         guard fraction.isFinite else { return 0 }
-        return Int((min(1, max(0, fraction)) * 100 + 1e-9).rounded(.down))
+        let clamped: Double = min(1, max(0, fraction))
+        let scaled: Double = clamped * 100 + 1e-9
+        return Int(scaled.rounded(.down))
     }
 
     /// Where the ad is on the screen, in points.
