@@ -8,7 +8,8 @@ import RTBKit
 /// - a click-through (user-gesture navigation, `window.open`, `target=_blank`, `mraid.open`) → `.click(assetID: nil)`, then
 ///   `host.navigate` (the tracking plan cannot know the URL); none on devices without click-through;
 /// - MRAID `hidden` (the creative's `close()` / `unload()`, or the container's close) → `.closed` once;
-/// - `expand` / `resize` / custom close are state the view draws.
+/// - `expand` / `resize` / custom close are state the view draws;
+/// - with Open Measurement on, the OM service is injected and the creative's web view gets its session's events.
 @MainActor
 @Observable
 final class HTMLAdModel {
@@ -82,9 +83,13 @@ final class HTMLAdModel {
             log(.info, "Simulated mode: the creative's own network is blocked; attempts are recorded as blocked")
         }
         let environment = MRAIDEnvironment(request: request)
+        // Open Measurement on: the OM service is in the creative's web view, so its own verification scripts find it.
+        let openMeasurement = host?.openMeasurement
         controller.load(CreativeWebController.Content(document: HTMLDocumentBuilder.document(for: markup), mraid: environment,
                                                       blocksNetwork: blocksNetwork, disableScroll: environment.disableScroll,
-                                                      networkParentID: request.markupRequestID, source: source))
+                                                      networkParentID: request.markupRequestID, source: source,
+                                                      openMeasurement: openMeasurement == nil ? nil : OMServiceConfiguration()))
+        openMeasurement?.attachCreative(controller)
     }
 
     func setVisibleFraction(_ fraction: Double) {
@@ -129,8 +134,8 @@ final class HTMLAdModel {
             apply(state: state, customClose: custom, size: size)
         case let .mraidCommand(command):
             perform(command)
-        case .openMeasurement:
-            break
+        case let .openMeasurement(report):
+            host?.openMeasurement?.creativeReported(report)
         }
     }
 

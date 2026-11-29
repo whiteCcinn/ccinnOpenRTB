@@ -70,4 +70,19 @@ final class RendererHostProxy: AdRenderingHost {
         guard let session = current else { return ResolvedVAST() }
         return await session.resolveVAST(source)
     }
+
+    /// The session's OM hub while this render is current.
+    var openMeasurement: OpenMeasurementHub? {
+        current?.openMeasurementHub
+    }
+}
+
+extension RendererHostProxy: OMHubHost {
+    func verificationScriptFailed(adIndex: Int, verificationIndex: Int) {
+        current?.verificationScriptFailed(adIndex: adIndex, verificationIndex: verificationIndex)
+    }
+
+    func networkSource(_ source: String) -> String {
+        current?.networkSource(source) ?? source
+    }
 }

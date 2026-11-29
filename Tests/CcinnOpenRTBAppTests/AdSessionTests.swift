@@ -355,7 +355,7 @@ struct AdSessionTests {
         await nurl.renderAndWait()
         nurl.session.report(.rendered)
         let win = try #require(nurl.monitor.liveEntries.first { $0.category == .win })
-        #expect(nurl.recorder.options.last == TrackingPlanOptions(exchangeSendsWinNotice: false, markupRequestID: win.id))
+        #expect(nurl.recorder.options.last == TrackingPlanOptions(exchangeSendsWinNotice: false, markupRequestID: win.id, runsOMIDVerifications: true))
     }
 
     /// A navigation the creative alone knows (`mraid.open`, `window.open`) belongs to the markup's document: its parent

@@ -71,6 +71,9 @@ final class AdSession: AdRenderingHost {
     /// Whether the apps deep links name are installed on the device (the Apps menu); when not, a deep link opens the bid's
     /// fallback, if any.
     var appsInstalled = true
+    /// Open Measurement (the OM SDK simulation): verification scripts run in Real mode, every render has OM sessions,
+    /// `[OMIDPARTNER]` / `[APIFRAMEWORKS]` say so. Changing it re-renders in Simulated mode and resets in Real mode.
+    var openMeasurement = true { didSet { if oldValue != openMeasurement { openMeasurementChanged() } } }
     /// What a click-through opened on the device, covering the publisher app until `returnToApp()`.
     private(set) var foreground: DeviceForeground? { didSet { if oldValue != foreground { visibilityInputsChanged() } } }
     /// A click-through that opened nothing: the device says why.
@@ -129,6 +132,10 @@ final class AdSession: AdRenderingHost {
     @ObservationIgnored private var renderTask: Task<Void, Never>?
     @ObservationIgnored private var viewabilityTimer: Task<Void, Never>?
     @ObservationIgnored private var transactionID = UUID().uuidString
+    /// The current render's Open Measurement side (`nil` while off or without an ad).
+    @ObservationIgnored private(set) var openMeasurementHub: OpenMeasurementHub?
+    /// Makes the runner of a render's verification scripts (tests use a fake).
+    @ObservationIgnored private let makeOMRunner: @MainActor (any AdRenderingHost) -> any OMScriptRunning
     /// The Native video VAST resolution of the current generation, shared by every caller asking for the same source.
     @ObservationIgnored private var nativeVideoResolution: (source: VASTSource, task: Task<ResolvedVAST, Never>)?
     /// A Native video tag resolved for the Real-mode confirmation (content, allowed in Simulated mode), so the sheet can
@@ -143,7 +150,8 @@ final class AdSession: AdRenderingHost {
 
     init(services: AdKitServices = .live, monitor: NetworkMonitor? = nil, clock: any SessionClock = SystemSessionClock(),
          browser: (any BrowserOpening)? = nil, opensClickThroughs: (@MainActor () -> Bool)? = nil,
-         parseDebounce: Duration = AdSession.defaultParseDebounce) {
+         parseDebounce: Duration = AdSession.defaultParseDebounce,
+         makeOMRunner: (@MainActor (any AdRenderingHost) -> any OMScriptRunning)? = nil) {
         self.services = services
         let monitor = monitor ?? NetworkMonitor()
         self.monitor = monitor
@@ -152,6 +160,7 @@ final class AdSession: AdRenderingHost {
         self.browser = browser ?? WorkspaceBrowser()
         self.opensClickThroughs = opensClickThroughs ?? { NetworkPreferences.opensClickThroughs(in: .standard) }
         self.parseDebounce = parseDebounce
+        self.makeOMRunner = makeOMRunner ?? { OMScriptRunner(host: $0) }
         monitor.mode = .simulated
         rendererHost.session = self
     }
@@ -419,6 +428,7 @@ final class AdSession: AdRenderingHost {
     }
 
     private func visibilityInputsChanged() {
+        openMeasurementHub?.geometryChanged(openMeasurementGeometry)
         let fraction = exposedFraction
         guard fraction != lastReportedFraction else { return }
         lastReportedFraction = fraction
@@ -473,6 +483,7 @@ final class AdSession: AdRenderingHost {
     nonisolated static let playEndedCancellation = "a new render started"
 
     private func startGeneration() {
+        endOpenMeasurement()
         closeJump()
         renderTask?.cancel()
         viewabilityTimer?.cancel()
@@ -611,11 +622,13 @@ final class AdSession: AdRenderingHost {
             renderIssues.append(leftover)
         }
 
-        prepared = PreparedAd(candidate: candidate, native: native, vast: vast, markupEntryID: markupEntryID, markupFromWinNotice: fromWinNotice,
-                              deviceMarkup: deviceMarkup)
+        let ready = PreparedAd(candidate: candidate, native: native, vast: vast, markupEntryID: markupEntryID, markupFromWinNotice: fromWinNotice,
+                               deviceMarkup: deviceMarkup)
+        prepared = ready
         viewability = ViewabilityController(kind: Self.viewabilityKind(markup: candidate.markup, format: candidate.format))
         lastReportedFraction = exposedFraction
         _ = viewability.visibility(exposedFraction, at: clock.now())
+        openMeasurementHub = makeOpenMeasurementHub(ready, input: input)
         phase = .ready
         if let vast { resolutionFollowUps(vast, candidate: candidate, input: input, source: sourceRoot(candidate) + " › VAST") }
     }
@@ -780,9 +793,10 @@ final class AdSession: AdRenderingHost {
                 let context = macroContext(for: prepared.candidate, input: input ?? renderInput, adIndex: Self.adIndex(of: event),
                                            lossReason: lossReason)
                 let options = TrackingPlanOptions(exchangeSendsWinNotice: macros.exchangeSendsWinNotice && !prepared.markupFromWinNotice,
-                                                  markupRequestID: prepared.markupEntryID)
+                                                  markupRequestID: prepared.markupEntryID, runsOMIDVerifications: openMeasurement)
                 let requests = services.trackingRequests(event, prepared.candidate, prepared.native, vast(for: event), context, options)
                 log(event.label, origin: origin, outcome: .fired(requests: dispatch(requests)))
+                openMeasurementHub?.handle(event, playback: omPlayback(for: event))
             }
         }
         return firstFired
@@ -884,7 +898,7 @@ final class AdSession: AdRenderingHost {
     func macroContext(for candidate: AdCandidate, input: ParsedInput, adIndex: Int?, lossReason: Int = LossReason.bidWon.code) -> MacroContext {
         macros.context(candidate: candidate, input: input, device: device, playerSize: adSize, transactionID: transactionID,
                        playhead: playback[adIndex ?? currentAdIndex]?.playhead, lossCode: lossReason,
-                       assetURI: playback[adIndex ?? currentAdIndex]?.assetURI)
+                       assetURI: playback[adIndex ?? currentAdIndex]?.assetURI, openMeasurement: openMeasurement)
     }
 
     // MARK: Viewability timers
@@ -974,6 +988,8 @@ final class AdSession: AdRenderingHost {
         guard token == generation, phase == .ready else { return resolved }
         nativeVideoVAST = resolved
         renderIssues += resolved.issues
+        openMeasurementHub?.addResources(TrackingPlan.vastVerificationResources(adIndex: 0, candidate: prepared.candidate,
+                                                                                native: prepared.native, vast: resolved), key: 0)
         resolutionFollowUps(resolved, candidate: prepared.candidate, input: renderInput, source: label)
         return resolved
     }
@@ -1118,6 +1134,7 @@ final class AdSession: AdRenderingHost {
         monitor.offline = true
         if wasReal { stopRenderStartedInRealMode() }
         endScriptTrackers()
+        openMeasurementHub?.stopScripts(reason: Self.realModeEndedBeforeLoad)
         log("Offline: nothing is loaded or sent; only data: URLs and built-in samples", origin: "mode", outcome: .fired(requests: 0))
     }
 
@@ -1144,7 +1161,84 @@ final class AdSession: AdRenderingHost {
         monitor.mode = .simulated
         stopRenderStartedInRealMode()
         endScriptTrackers()
+        openMeasurementHub?.stopScripts(reason: Self.realModeEndedBeforeLoad)
         log("Simulated mode: trackers are recorded, not sent", origin: "mode", outcome: .fired(requests: 0))
+    }
+
+    // MARK: Open Measurement
+
+    /// Why a verification script still loading is dropped when Real mode ends.
+    nonisolated static let realModeEndedBeforeLoad = "Real mode ended before the verification script loaded"
+    /// Why the scripts of a render go when a new one starts.
+    nonisolated static let renderEndedBeforeLoad = "The ad was removed (a new render or Reset) before the verification script loaded"
+
+    /// The ad's OM geometry now: the simulator's own exposed fraction, where the placement draws the ad, what hides it.
+    var openMeasurementGeometry: OMGeometry {
+        OMGeometryReader.geometry(OMGeometryReader.Inputs(placement: placement, layout: layout, adSize: adSize, bannerPosition: bannerPosition,
+                                                          feed: feedGeometry, feedOffset: feedOffset, exposedFraction: exposedFraction,
+                                                          foreground: foreground))
+    }
+
+    /// The OM side of a render that just became ready: VAST (a session per pod ad), Native, HTML; none for an image banner
+    /// or while Open Measurement is off.
+    private func makeOpenMeasurementHub(_ prepared: PreparedAd, input: ParsedInput) -> OpenMeasurementHub? {
+        guard openMeasurement else { return nil }
+        let candidate = prepared.candidate
+        let request = input.request
+        let environment = OMEnvironment(partner: request?.omidPartner ?? .simulator, appID: request?.appBundle ?? placement.simulatedAppBundle,
+                                        device: device, contentURL: request?.contentURL)
+        let kind: OMRenderSessions.Kind
+        let resources: OpenMeasurementHub.Resources
+        if let vast = prepared.vast {
+            let position: OMVideoPosition = placement == .ctvInstream ? .preroll : .standalone
+            kind = .vast(creativeType: candidate.format == .audio ? .audio : .video, ads: vast.ads.map { OMVideoProperties(ad: $0, position: position) })
+            resources = { TrackingPlan.vastVerificationResources(adIndex: $0, candidate: candidate, native: nil, vast: vast) }
+        } else if let native = prepared.native {
+            let video = native.assets.contains { $0.vastSource != nil }
+                ? OMVideoProperties(skippable: false, skipOffset: nil, autoPlay: true, position: .standalone) : nil
+            kind = .display(adSessionType: .native, creativeType: video == nil ? .nativeDisplay : .video, video: video)
+            let options = TrackingPlan.Options(markupRequestID: prepared.markupEntryID)
+            resources = { $0 == 0 ? TrackingPlan.nativeVerificationResources(candidate: candidate, native: native, options: options) : [] }
+        } else if case .html = prepared.deviceMarkup ?? candidate.markup {
+            kind = .display(adSessionType: .html, creativeType: .htmlDisplay, video: nil)
+            resources = { _ in [] }
+        } else {
+            return nil
+        }
+        return OpenMeasurementHub(host: rendererHost, sessions: OMRenderSessions(kind: kind, environment: environment, geometry: openMeasurementGeometry),
+                                  resources: resources, runner: makeOMRunner(rendererHost))
+    }
+
+    /// What the player knows for an event's OM payload (its ad's last playback status).
+    private func omPlayback(for event: AdLifecycleEvent) -> OMPlayback? {
+        guard case let .video(_, adIndex) = event, let status = playback[adIndex] else { return nil }
+        return OMPlayback(duration: status.duration, muted: status.isMuted)
+    }
+
+    /// The render ends: its sessions finish and its scripts go at once (as script trackers do).
+    private func endOpenMeasurement() {
+        guard let hub = openMeasurementHub else { return }
+        openMeasurementHub = nil
+        hub.end()
+        hub.stopScripts(reason: Self.renderEndedBeforeLoad)
+    }
+
+    private func openMeasurementChanged() {
+        log(openMeasurement ? "Open Measurement on: verification scripts run in Real mode" : "Open Measurement off: verificationNotExecuted (reason 2)",
+            origin: "simulator", outcome: .fired(requests: 0))
+        refreshRealModeConfirmation()
+        impressionContextChanged()
+    }
+
+    /// A verification script of the ad failed to load (the hub): its `verificationNotExecuted` with reason 3, once.
+    func verificationScriptFailed(adIndex: Int, verificationIndex: Int) {
+        handle(.verificationNotExecuted(adIndex: adIndex, verificationIndex: verificationIndex, reason: .loadFailed), origin: "OM")
+    }
+
+    /// A network source of the current play (the replay suffix applied).
+    func networkSource(_ source: String) -> String {
+        guard let prepared else { return source }
+        return AuctionReplays.source(source, candidateID: prepared.candidate.id, replay: replay)
     }
 
     // MARK: Log

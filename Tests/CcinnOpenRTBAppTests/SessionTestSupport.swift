@@ -199,7 +199,8 @@ struct SessionHarness {
 
     /// - Parameter configure: adjusts the fake kit (for example a tracking plan that returns script trackers).
     init(_ input: ParsedInput, native: NativeAd? = Fixtures.native, resolved: ResolvedVAST = Fixtures.vast(ads: 1), gate: ResolutionGate? = nil,
-         opensClickThroughs: Bool = false, configure: (inout AdKitServices) -> Void = { _ in }) {
+         opensClickThroughs: Bool = false, configure: (inout AdKitServices) -> Void = { _ in },
+         makeOMRunner: (@MainActor (any AdRenderingHost) -> any OMScriptRunning)? = nil) {
         recorder = KitRecorder()
         transport = CountingTransport()
         clock = ManualSessionClock()
@@ -208,7 +209,7 @@ struct SessionHarness {
         var services = Fixtures.services(input, recorder: recorder, native: native, resolved: resolved, gate: gate)
         configure(&services)
         session = AdSession(services: services, monitor: monitor, clock: clock, browser: browser, opensClickThroughs: { opensClickThroughs },
-                            parseDebounce: .zero)
+                            parseDebounce: .zero, makeOMRunner: makeOMRunner ?? { _ in FakeOMRunner() })
     }
 
     /// Pastes `text` and waits for the parse.

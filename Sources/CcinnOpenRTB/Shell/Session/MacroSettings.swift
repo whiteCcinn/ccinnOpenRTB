@@ -70,12 +70,14 @@ struct MacroSettings: Equatable, Sendable {
     ///   - playhead: `[ADPLAYHEAD]` of the ad the event belongs to.
     ///   - lossCode: the reason of the loss notice being sent; every other URL of the bid carries 0, "Bid Won".
     ///   - assetURI: `[ASSETURI]`, the media file the player chose for the ad.
+    ///   - openMeasurement: whether the player runs OM verification scripts (`[OMIDPARTNER]`, `[APIFRAMEWORKS]`); `nil`: not modelled.
     func context(candidate: AdCandidate, input: ParsedInput, device: DeviceProfile, playerSize: CGSize, transactionID: String,
-                 playhead: Double? = nil, lossCode: Int = LossReason.bidWon.code, assetURI: String? = nil) -> MacroContext {
+                 playhead: Double? = nil, lossCode: Int = LossReason.bidWon.code, assetURI: String? = nil,
+                 openMeasurement: Bool? = nil) -> MacroContext {
         func defaults(_ request: BidRequestSummary?) -> MacroContext {
             MacroContext.simulatorDefaults(candidate: candidate, request: request, device: device, playerWidth: Self.points(playerSize.width),
                                            playerHeight: Self.points(playerSize.height), responseID: input.responseID,
-                                           responseBidID: input.bidResponseID)
+                                           responseBidID: input.bidResponseID, openMeasurement: openMeasurement)
         }
         let base = defaults(input.request)
         var context = overlay(on: base, withoutRequest: input.request == nil ? base : defaults(nil), candidate: candidate,

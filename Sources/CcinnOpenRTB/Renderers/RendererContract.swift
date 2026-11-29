@@ -118,10 +118,15 @@ protocol AdRenderingHost: AnyObject {
     /// Takes charge of an injector running this render's script trackers: the session tears it down in the same turn
     /// as Real mode ends (or a new render or reset starts), not when a view next updates.
     func adopt(_ injector: ScriptTrackerInjector)
+    /// The render's Open Measurement side while Open Measurement is on: an HTML creative attaches its web view (the OM
+    /// service is injected into it) and reports what its scripts register. `nil`: off, or not this render any more.
+    var openMeasurement: OpenMeasurementHub? { get }
 }
 
 extension AdRenderingHost {
     var scriptTrackers: [ScriptTracker] { [] }
+
+    var openMeasurement: OpenMeasurementHub? { nil }
 
     func adopt(_ injector: ScriptTrackerInjector) {}
 

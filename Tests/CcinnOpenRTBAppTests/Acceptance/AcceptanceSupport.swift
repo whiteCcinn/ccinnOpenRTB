@@ -470,12 +470,14 @@ struct NetworkAudit {
         }
     }
 
-    /// Each VAST request hangs under the hop that delivered the document its URL is in (the inline adm: no parent).
+    /// Each VAST request hangs under the hop that delivered the document its URL is in (the inline adm: no parent). A
+    /// script's own load (an OM verification script's page fetching it) is the child of the script's entry.
     func vastRequestsHangUnderTheirHops() -> [String] {
         let templates = vastTemplatesByHop()
         return entries.compactMap { entry in
             guard entry.redirectLocation == nil, let hops = templates[entry.template], hops.count == 1, let hop = hops.first,
-                  let vast, vast.chain.indices.contains(hop), entry.category != .navigation else { return nil }
+                  let vast, vast.chain.indices.contains(hop), entry.category != .navigation,
+                  !(entry.parentID.flatMap { byID[$0] }?.isScript ?? false) else { return nil }
             let expected = vast.chain[hop].requestID
             return entry.parentID == expected ? nil
                 : "#\(entry.sequence) \(entry.category) \(entry.template.prefix(80)) parent \(String(describing: entry.parentID)) ≠ hop \(hop)"

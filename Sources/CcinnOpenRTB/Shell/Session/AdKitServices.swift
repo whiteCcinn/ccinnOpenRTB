@@ -59,9 +59,12 @@ struct TrackingPlanOptions: Equatable, Sendable {
     /// `nil` for inline `adm`. The plan parents the bid's OpenRTB, Native and AdCOM trackers, clicktrackers and
     /// navigations to it (decisions.md, "Network relationships"); VAST requests keep their own hops.
     var markupRequestID: UUID?
+    /// Open Measurement is on: the player runs `omid` verification scripts.
+    var runsOMIDVerifications = false
 
     /// The kit's options, built here and nowhere else.
     var kitOptions: TrackingPlan.Options {
-        TrackingPlan.Options(exchangeSendsWinNotice: exchangeSendsWinNotice, markupRequestID: markupRequestID)
+        TrackingPlan.Options(exchangeSendsWinNotice: exchangeSendsWinNotice, markupRequestID: markupRequestID,
+                             runsOMIDVerifications: runsOMIDVerifications)
     }
 }

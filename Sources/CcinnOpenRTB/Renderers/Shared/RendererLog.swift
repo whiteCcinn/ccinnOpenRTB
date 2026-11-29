@@ -12,6 +12,8 @@ enum RendererLogOrigin: String, Sendable, CaseIterable {
     case display = "Display"
     /// Taps and swipes on a touch device's HTML creative (the emulated finger).
     case touch = "Touch"
+    /// Open Measurement: sessions, the events sent, verification scripts and what they register (`OpenMeasurementHub`).
+    case openMeasurement = "OM"
 }
 
 extension RendererLogEntry {
