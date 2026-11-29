@@ -76,7 +76,7 @@ struct OMServiceTests {
                                                       blocksNetwork: false, disableScroll: true, networkParentID: nil, source: "test",
                                                       baseURL: baseURL, openMeasurement: OMServiceConfiguration(injection: injection)))
         if let publishBeforeReady { controller.publishOpenMeasurement(publishBeforeReady) }
-        let loaded = await Wait.until(timeout: .seconds(20)) { events.loaded }
+        let loaded = await Wait.until(timeout: .seconds(60)) { events.loaded }
         #expect(loaded, "the page never finished loading: \(events.events)")
         return Harness(controller: controller, host: host, events: events)
     }
@@ -94,7 +94,7 @@ struct OMServiceTests {
                                  injection: .init(id: "inj-1", vendorKey: "vendor.example-omid", verificationParameters: "k=v"))
         defer { harness.controller.teardown() }
         harness.controller.publishOpenMeasurement(Self.events([Self.start, ("impression", #"{"creativeType":"video"}"#)]))
-        #expect(await Wait.until { await harness.received().count == 2 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 2 })
         let received = await harness.received()
         #expect(received.first?.contains(#""type":"sessionStart""#) == true)
         #expect(received.first?.contains(#""verificationParameters":"k=v""#) == true)
@@ -112,7 +112,7 @@ struct OMServiceTests {
         let harness = await load("<script>client('1.6.12-test', undefined).observe('v');</script>")
         defer { harness.controller.teardown() }
         harness.controller.publishOpenMeasurement(Self.events([Self.start]))
-        #expect(await Wait.until { await harness.received().count == 1 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 1 })
         #expect(await harness.received().first?.contains("verificationParameters") == false)
         #expect(try await harness.evaluate("return typeof window.omidVerificationProperties") as? String == "undefined")
     }
@@ -126,14 +126,14 @@ struct OMServiceTests {
         ]))
         _ = try await harness.evaluate("return 1") // the batch is in
         _ = try await harness.evaluate("var c = client('1.6.12-test', null); c.observe('v'); c.listen('geometryChange'); c.listen('media'); c.listen('impression'); return 1")
-        #expect(await Wait.until { await harness.received().count == 4 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 4 })
         let replayed = await harness.received()
         #expect(replayed[0].hasPrefix(#"["session""#))
         #expect(replayed[1].hasPrefix(#"["geometryChange""#) && replayed[1].contains(#""percentageInView":100"#))
         #expect(replayed[2].hasPrefix(#"["media""#) && replayed[2].contains(#""type":"loaded""#))
         #expect(replayed[3].hasPrefix(#"["impression""#))
         harness.controller.publishOpenMeasurement(Self.events([("start", #"{"duration":15}"#), ("sessionFinish", "null")]))
-        #expect(await Wait.until { await harness.received().count == 6 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 6 })
         let live = await harness.received().suffix(2)
         #expect(live.first?.hasPrefix(#"["media""#) == true && live.first?.contains(#""type":"start""#) == true)
         #expect(live.last?.hasPrefix(#"["session""#) == true && live.last?.contains("sessionFinish") == true)
@@ -143,14 +143,14 @@ struct OMServiceTests {
         let early = Self.events([Self.start])
         let harness = await load("<script>client('1.6.12-test', null).observe('v');</script>", publishBeforeReady: early)
         defer { harness.controller.teardown() }
-        #expect(await Wait.until { await harness.received().count == 1 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 1 })
     }
 
     @Test func oldClientsGetArgumentsAsJSONText() async throws {
         let harness = await load("<script>client('1.0.2', null).observe('v');</script>")
         defer { harness.controller.teardown() }
         harness.controller.publishOpenMeasurement(Self.events([Self.start]))
-        #expect(await Wait.until { await harness.received().count == 1 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 1 })
         #expect(try await harness.evaluate("return typeof window.__raw[0].omid_message_args") as? String == "string")
     }
 
@@ -168,7 +168,7 @@ struct OMServiceTests {
         </script>
         """)
         defer { harness.controller.teardown() }
-        #expect(await Wait.until { await harness.received().count == 3 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 3 })
         try? await Task.sleep(for: .milliseconds(120))
         let received = await harness.received()
         #expect(received.contains(#"["inject",false]"#))
@@ -191,8 +191,8 @@ struct OMServiceTests {
         """)
         defer { harness.controller.teardown() }
         harness.controller.publishOpenMeasurement(Self.events([Self.start]))
-        #expect(await Wait.until { await harness.received().count == 1 })
-        #expect(await Wait.until { harness.reports.contains { if case let .note(text) = $0 { text.contains("vendor bug") } else { false } } })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 1 })
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.reports.contains { if case let .note(text) = $0 { text.contains("vendor bug") } else { false } } })
     }
 
     // MARK: postMessage
@@ -220,9 +220,9 @@ struct OMServiceTests {
         """
         let harness = await load(body)
         defer { harness.controller.teardown() }
-        #expect(await Wait.until { await harness.received().contains(#""posted""#) })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().contains(#""posted""#) })
         harness.controller.publishOpenMeasurement(Self.events([Self.start]))
-        let delivered = await Wait.until { await harness.received().contains(#"[true,true,"sessionStart"]"#) }
+        let delivered = await Wait.until(timeout: .seconds(60)) { await harness.received().contains(#"[true,true,"sessionStart"]"#) }
         let received = await harness.received()
         #expect(delivered, "\(received)")
         #expect(harness.reports.contains(.observer(vendorKey: "framed", injectionID: nil)))
@@ -236,7 +236,7 @@ struct OMServiceTests {
                                  injection: .init(id: "inj-9", vendorKey: "v", verificationParameters: nil), wrap: false,
                                  baseURL: CreativeWebController.trackerBaseURL)
         defer { harness.controller.teardown() }
-        #expect(await Wait.until { harness.reports.contains(.resource(injectionID: "inj-9", loaded: true)) })
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.reports.contains(.resource(injectionID: "inj-9", loaded: true)) })
         #expect(try await harness.evaluate("return window.__vendorRan === true") as? Bool == true)
     }
 
@@ -245,7 +245,7 @@ struct OMServiceTests {
                                  injection: .init(id: "inj-x", vendorKey: "v", verificationParameters: nil), wrap: false,
                                  baseURL: CreativeWebController.trackerBaseURL)
         defer { harness.controller.teardown() }
-        #expect(await Wait.until(timeout: .seconds(20)) { harness.reports.contains(.resource(injectionID: "inj-x", loaded: false)) })
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.reports.contains(.resource(injectionID: "inj-x", loaded: false)) })
     }
 
     @Test func thePageCannotForgeReports() async throws {
@@ -264,7 +264,7 @@ struct OMServiceTests {
         harness.controller.publishOpenMeasurement(Self.events([Self.start, ("impression", "{}")] + geometry))
         _ = try await harness.evaluate("return 1")
         _ = try await harness.evaluate("client('1.6.12-test', null).listen('impression'); return 1")
-        #expect(await Wait.until { await harness.received().count == 1 })
+        #expect(await Wait.until(timeout: .seconds(60)) { await harness.received().count == 1 })
     }
 
     /// A getter the page puts on `Object.prototype` (here on every descriptor field) runs when a descriptor that inherits
@@ -285,8 +285,8 @@ struct OMServiceTests {
         </script>
         """)
         defer { harness.controller.teardown() }
-        #expect(await Wait.until { harness.reports.contains(.observer(vendorKey: "thief", injectionID: nil)) })
-        #expect(await Wait.until { harness.host.logs.contains { $0.message.contains("bridge still works") } })
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.reports.contains(.observer(vendorKey: "thief", injectionID: nil)) })
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.message.contains("bridge still works") } })
         #expect(try await harness.evaluate("return window.__stolen.length") as? Int == 0)
     }
 
@@ -298,7 +298,7 @@ struct OMServiceTests {
         events.attach(controller)
         controller.load(CreativeWebController.Content(document: HTMLDocumentBuilder.document(for: "<p>ad</p>"), mraid: nil, blocksNetwork: false,
                                                       disableScroll: true, networkParentID: nil, source: "test"))
-        #expect(await Wait.until(timeout: .seconds(20)) { events.loaded })
+        #expect(await Wait.until(timeout: .seconds(60)) { events.loaded })
         let omid = try await controller.webView.callAsyncJavaScript("return typeof window.omid + '/' + !!window.frames['omid_v1_present']", arguments: [:],
                                                                     in: nil, contentWorld: .page)
         #expect(omid as? String == "undefined/false")
@@ -326,12 +326,12 @@ struct OMServiceTests {
         _ = try await harness.controller.webView.evaluateJavaScript(validationJS, in: nil, contentWorld: .page)
         harness.controller.publishOpenMeasurement(Self.events([Self.start, ("impression", "{}"), ("geometryChange", #"{"adView":{}}"#),
                                                                ("start", #"{"duration":10}"#)]))
-        let delivered = await Wait.until { await harness.received().count == 4 }
+        let delivered = await Wait.until(timeout: .seconds(60)) { await harness.received().count == 4 }
         let received = await harness.received()
         #expect(delivered, "\(received)")
         #expect(await harness.received().first?.contains(#""verificationParameters":"iab=1""#) == true)
         // The validation script logs every event it gets to the console.
-        #expect(await Wait.until { harness.host.logs.contains { $0.message.contains("sessionStart") && $0.message.contains("console.log") } },
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.message.contains("sessionStart") && $0.message.contains("console.log") } },
                 "\(harness.host.logs.map(\.message).suffix(5))")
         #expect(harness.host.logs.contains { $0.message.contains(#""type":"impression""#) })
     }

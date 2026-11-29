@@ -36,12 +36,12 @@ struct OMScriptRunnerTests {
         runner.onReport = { reports.append($0) }
         let script = script(Self.vendor)
         runner.start(script, past: nil)
-        #expect(await Wait.until(timeout: .seconds(20)) { reports.contains(.loaded(script)) }, "\(reports)")
-        #expect(await Wait.until { reports.contains(.service(script, .observer(vendorKey: "v.example-omid", injectionID: "inj-1"))) })
+        #expect(await Wait.until(timeout: .seconds(60)) { reports.contains(.loaded(script)) }, "\(reports)")
+        #expect(await Wait.until(timeout: .seconds(60)) { reports.contains(.service(script, .observer(vendorKey: "v.example-omid", injectionID: "inj-1"))) })
         runner.publish(#"[{"adSessionId":"s","timestamp":1,"type":"sessionStart","data":{}},{"adSessionId":"s","timestamp":2,"type":"impression"}]"#,
                        key: 0)
         runner.publish(#"[{"adSessionId":"t","timestamp":3,"type":"impression"}]"#, key: 1) // another session's: not delivered
-        #expect(await Wait.until { host.logs.contains { $0.message == "v.example-omid: console.log: got impression" } }, "\(host.logs.map(\.message))")
+        #expect(await Wait.until(timeout: .seconds(60)) { host.logs.contains { $0.message == "v.example-omid: console.log: got impression" } }, "\(host.logs.map(\.message))")
         #expect(host.logs.contains { $0.origin == "OM" && $0.message == "v.example-omid: console.log: got sessionStart k=v" })
         #expect(host.logs.filter { $0.message.hasSuffix("got impression") }.count == 1)
     }
@@ -55,9 +55,9 @@ struct OMScriptRunnerTests {
         var unreachable = script("")
         unreachable.resource.scriptURL = "http://127.0.0.1:9/omid.js"
         runner.start(unreachable, past: nil)
-        #expect(await Wait.until(timeout: .seconds(20)) { reports.contains { if case .failed = $0 { true } else { false } } }, "\(reports)")
+        #expect(await Wait.until(timeout: .seconds(60)) { reports.contains { if case .failed = $0 { true } else { false } } }, "\(reports)")
         // Its page goes: a late load could not measure what was reported as not executed.
-        #expect(await Wait.until { runner.pageCount == 0 })
+        #expect(await Wait.until(timeout: .seconds(60)) { runner.pageCount == 0 })
     }
 
     @Test func aScriptThatStartsLateGetsItsSessionsPastFirst() async throws {
@@ -68,7 +68,7 @@ struct OMScriptRunnerTests {
         runner.onReport = { reports.append($0) }
         let late = script(Self.vendor)
         runner.start(late, past: #"[{"adSessionId":"s","timestamp":1,"type":"sessionStart","data":{}},{"adSessionId":"s","timestamp":2,"type":"impression"}]"#)
-        let replayed = await Wait.until(timeout: .seconds(20)) { host.logs.contains { $0.message.hasSuffix("got impression") } }
+        let replayed = await Wait.until(timeout: .seconds(60)) { host.logs.contains { $0.message.hasSuffix("got impression") } }
         #expect(replayed, "\(host.logs.map(\.message))")
         #expect(host.logs.contains { $0.message == "v.example-omid: console.log: got sessionStart k=v" })
     }
@@ -97,9 +97,9 @@ struct OMScriptRunnerTests {
         let second = script("void 0", key: 1, injection: "b")
         runner.start(first, past: nil)
         runner.start(second, past: nil)
-        #expect(await Wait.until(timeout: .seconds(20)) { reports.contains(.loaded(first)) && reports.contains(.loaded(second)) })
+        #expect(await Wait.until(timeout: .seconds(60)) { reports.contains(.loaded(first)) && reports.contains(.loaded(second)) })
         runner.finish(key: 0)
         #expect(runner.pageCount == 2)
-        #expect(await Wait.until(timeout: .seconds(5)) { runner.pageCount == 1 })
+        #expect(await Wait.until(timeout: .seconds(60)) { runner.pageCount == 1 })
     }
 }

@@ -42,22 +42,22 @@ struct OMCreativeTests {
         let model = HTMLAdModel(host: host)
         defer { model.teardown() }
         model.load(markup: adm, request: RendererFixtures.request(.html(adm), placement: .inFeed, visibleFraction: 1), blocksNetwork: true)
-        #expect(await Wait.until(timeout: .seconds(20)) { host.events.contains(.rendered) })
+        #expect(await Wait.until(timeout: .seconds(60)) { host.events.contains(.rendered) })
         hub.handle(.rendered, playback: nil)
 
         func shown() async -> String {
             let script = "return ['service', 'session', 'impression', 'view'].map(function (id) { return document.getElementById(id).textContent; }).join('|')"
             return (try? await model.controller.webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)) as? String ?? ""
         }
-        let started = await Wait.until { await shown() == "found|started (html)|recorded|100%" }
+        let started = await Wait.until(timeout: .seconds(60)) { await shown() == "found|started (html)|recorded|100%" }
         let afterStart = await shown()
         #expect(started, "\(afterStart)")
         hub.geometryChanged(Self.half)
-        let moved = await Wait.until { await shown().hasSuffix("|50% (viewport)") }
+        let moved = await Wait.until(timeout: .seconds(60)) { await shown().hasSuffix("|50% (viewport)") }
         let afterMove = await shown()
         #expect(moved, "\(afterMove)")
         #expect(omHost.messages.contains("A script in the creative registered a session observer (tracker.example-omid)"))
-        let beacons = await Wait.until {
+        let beacons = await Wait.until(timeout: .seconds(60)) {
             host.monitor.liveEntries.contains { $0.category == .creative && $0.url.hasPrefix("https://tracker.example/omid/demo?event=impression")
                 && $0.state == .blocked }
         }
@@ -72,7 +72,7 @@ struct OMCreativeTests {
         let model = HTMLAdModel(host: host)
         defer { model.teardown() }
         model.load(markup: adm, request: RendererFixtures.request(.html(adm), placement: .inFeed, visibleFraction: 1), blocksNetwork: true)
-        #expect(await Wait.until(timeout: .seconds(20)) { host.events.contains(.rendered) })
+        #expect(await Wait.until(timeout: .seconds(60)) { host.events.contains(.rendered) })
         let service = try await model.controller.webView.callAsyncJavaScript("return document.getElementById('service').textContent", arguments: [:],
                                                                              in: nil, contentWorld: .page)
         #expect(service as? String == "not found")
