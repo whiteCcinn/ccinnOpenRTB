@@ -78,7 +78,7 @@ struct PolishSnapshotTests {
     }
 
     @Test func devices() async throws {
-        let harness = try await session("ortb26-vast30-skippable")
+        let harness = try await session("ortb25-banner-html")
         for (name, device, placement) in [("phone-banner", "iphone-18-pro", Placement.inlineBanner), ("phone-full", "iphone-18-pro", .interstitial),
                                           ("android-feed", "pixel-8", .inFeed), ("tv", "apple-tv-4k", .ctvInstream)] {
             harness.session.device = try #require(DeviceCatalog.device(id: device))
@@ -115,8 +115,11 @@ struct PolishSnapshotTests {
         try await everySize("client-offline") { ClientPane(client: client, session: harness.session) }
         try await everySize("sync-offline") { SyncPane(sync: sync) }
         harness.session.useSimulatedMode()
-        try await everySize("tabs", height: 300) {
-            InputPanel(session: harness.session, client: client, sync: sync, prebid: prebid)
+        for width in [300.0, 420, 560] {
+            for dark in [false, true] {
+                let panel = InputPanel(session: harness.session, client: client, sync: sync, prebid: prebid)
+                try await ViewPicture.write(panel, size: CGSize(width: width, height: 420), dark: dark, name: "tabs-\(Int(width))")
+            }
         }
     }
 

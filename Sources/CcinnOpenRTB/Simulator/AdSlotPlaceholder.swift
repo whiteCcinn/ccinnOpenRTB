@@ -128,7 +128,12 @@ private struct AdSlotContent: View {
     let isHovered: Bool
     let perform: (AdSlotMessage.Action) -> Void
 
+    @Environment(\.minimumTouchTarget) private var touchTarget
+
     private var isRow: Bool { size.height < SimulatorMessageLayout<EmptyView>.rowHeight }
+
+    /// How far the button's hit area reaches above and below its pill: no gap of its own in the card.
+    private var slack: CGFloat { slot.fillsSlot ? 0 : max(0, (touchTarget - 29 * scale) / 2) }
 
     /// A one-line slot has no room for a line of its own: the size goes with the title.
     private var message: SimulatorMessage {
@@ -145,8 +150,8 @@ private struct AdSlotContent: View {
             if let action {
                 AdSlotButton(action: action, mode: mode, palette: palette, scale: scale, isShort: isRow, isPartOfSlot: slot.fillsSlot,
                              isHovered: isHovered, perform: perform)
-                    .padding(.top, isRow ? 0 : (slot.fillsSlot ? 14 : 14 - AdSlotButton.slack) * scale)
-                    .padding(.bottom, isRow || slot.fillsSlot ? 0 : -AdSlotButton.slack * scale)
+                    .padding(.top, isRow ? 0 : 14 * scale - slack)
+                    .padding(.bottom, isRow ? 0 : -slack)
             }
         }
     }
@@ -164,9 +169,6 @@ private struct AdSlotButton: View {
     let perform: (AdSlotMessage.Action) -> Void
 
     @State private var isOwnHovered = false
-
-    /// How far the hit area reaches above and below the pill: no gap of its own in the card.
-    static let slack: CGFloat = 8
 
     var body: some View {
         if isPartOfSlot {

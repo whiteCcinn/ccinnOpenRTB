@@ -15,6 +15,7 @@ struct AppCommands: Commands {
             Divider()
             SimulatorModeSection(session: session)
         }
+        PanelCommands()
     }
 
     private func zoom(_ step: (Double) -> ZoomSetting) {
@@ -41,8 +42,8 @@ private struct SimulatorViewSection: View {
     let zoom: (_ step: (Double) -> ZoomSetting) -> Void
 
     var body: some View {
-        Button("Rotate") { session?.landscape.toggle() }
-            .keyboardShortcut(.rightArrow, modifiers: .command)
+        Button("Rotate") { if !TextEditingKeys.claim() { session?.landscape.toggle() } }
+            .keyboardShortcut(CaretShortcut.rotate)
             .disabled(session == nil || session?.device.family == .ctv)
         Divider()
         Button("Zoom In") { zoom { ZoomSetting.zoomedIn(from: $0) } }

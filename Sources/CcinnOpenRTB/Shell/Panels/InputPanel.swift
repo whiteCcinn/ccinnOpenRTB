@@ -26,17 +26,10 @@ struct InputPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                // Segments while they fit; a menu in a narrow panel.
-                ViewThatFits(in: .horizontal) {
-                    tabPicker.pickerStyle(.segmented).fixedSize()
-                    tabPicker.pickerStyle(.menu).fixedSize()
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.bar)
+            InputPanelTabBar(tab: $tab)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.bar)
             Divider()
             BidPickerBar(session: session)
             Divider()
@@ -56,15 +49,6 @@ struct InputPanel: View {
             Divider()
             StatusLine(session: session)
         }
-    }
-
-    private var tabPicker: some View {
-        Picker("Panel", selection: $tab) {
-            ForEach(Tab.allCases) { tab in
-                Text(tab.rawValue).tag(tab)
-            }
-        }
-        .labelsHidden()
     }
 }
 
