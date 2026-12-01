@@ -26,7 +26,7 @@ private struct SettingsTabs: View {
                 .tag("network")
             AgentSettingsView()
                 .tabItem { Label("Coding agents", systemImage: "terminal") }
-                .tag("agents")
+                .tag(AgentSettings.settingsTab)
         }
     }
 }

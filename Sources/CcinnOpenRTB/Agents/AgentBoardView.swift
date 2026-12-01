@@ -75,6 +75,8 @@ struct AgentBoardView: View {
 private struct AgentBoardHeader: View {
     let session: AdSession
     let bridge: AgentBridge
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("settingsTab") private var settingsTab = AgentSettings.settingsTab
 
     private var mayUse: Binding<Bool> {
         Binding(get: { bridge.sessions.agentsMayUse(session) }, set: { bridge.sessions.letAgentsUse(session, $0) })
@@ -85,7 +87,11 @@ private struct AgentBoardHeader: View {
             HStack(spacing: 8) {
                 Text("Coding agents").font(.headline)
                 Spacer()
-                SettingsLink { Text("Settings…") }.controlSize(.small)
+                Button("Settings…") {
+                    settingsTab = AgentSettings.settingsTab
+                    openSettings()
+                }
+                .controlSize(.small)
             }
             HStack(spacing: 6) {
                 Circle().fill(bridge.clients.isEmpty ? Color.secondary.opacity(0.5) : .green).frame(width: 7, height: 7)

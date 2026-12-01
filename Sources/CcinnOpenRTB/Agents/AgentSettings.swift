@@ -22,6 +22,8 @@ enum AgentSettings {
     /// Shared with the in-app assistant: how long conversations, and the questions of the board, are kept.
     static let retentionKey = "assistant.retentionDays"
     static let defaultRetentionDays = 30
+    /// The tag of the settings' tab.
+    static let settingsTab = "agents"
 
     static func access(in defaults: UserDefaults = .standard) -> AgentAccess {
         guard defaults.bool(forKey: connectsKey) else { return .off }
