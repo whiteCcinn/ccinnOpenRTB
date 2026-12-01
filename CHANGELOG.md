@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-02
+
 ### Added
 
 - **Would an exchange keep this bid?** With the bid request pasted, every bid is checked against it as an exchange would: seats, floors and deals, categories, advertisers, apps and attributes, sizes, MIME types and APIs, the resolved VAST's version, duration, media and pod, Native sizes and trackers, DSA. Each finding names the request's path and has a stable code; a warning is what an exchange would drop the bid for. The answer is at the top of the issues, with loss reasons, and can be copied.
@@ -85,6 +87,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A page the creative opens itself (`mraid.open`, AdChoices) is a row with its navigation; a win notice that delivers the markup is a row with its request.
 - Undo and Redo in an editor reach the parsed input (on macOS 27 the editor changed and the bids did not).
 - A byte order mark before a response made it unrecognised.
+- An ad's page, a followed click's page and a Prebid auction keep running while WebKit does not find them in a window; on a busy Mac an auction could stop halfway.
 - In Simulated mode, pasting a bid of another kind while an ad was on the device could render it by itself (the new placement rendered "the same" candidate again). The old ad is removed; Render shows the new one.
 
 ## [1.9.1] - 2026-12-01
@@ -250,7 +253,8 @@ First public release.
 - **Check for Updates…** in the app menu, a quiet daily check that can be turned off, **Skip This Version**, and **Download & Open**, which verifies the disk image against the release's `SHA256SUMS.txt`. Project links in the Help menu and the About window.
 - Launch arguments for checks: `--sample`, `--device`, `--placement`, `--mode offline|simulated|real`, `--landscape`, `--folded`, `--spanned`, `--visibility`, `--zoom`, `--no-render`, `--snapshot <file.png>` (the current video frame and any sheet drawn in; `--snapshot-delay`, `--quit-after-snapshot`), `--export-har <file.har>`, `--open-network`, `--demo-network`, `--snapshot-network <file.png>` (with `--network-layout`, `--network-select`) and `--no-update-check`.
 
-[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.0...v1.8.1
