@@ -242,7 +242,7 @@ struct ExpectedVASTEventsTests {
     /// The catalogue and the plan agree on every event the player can report: the tracker an ad names is in it exactly once.
     @Test(arguments: SampleLibrary.all.map(\.id)) func everyTrackerOfTheVASTSamplesIsListedOnce(sampleID: String) async throws {
         let sample = try #require(SampleLibrary.sample(id: sampleID))
-        let candidate = try #require(InputParser.parse(sample.response, request: sample.request).candidates.first ?? TrackingFixtures.banner)
+        let candidate = InputParser.parse(sample.response, request: sample.request).candidates.first ?? TrackingFixtures.banner
         guard case let .vast(source) = candidate.markup, case .xml = source else { return }
         let vast = await VASTResolver(fetcher: NoFetcher(), macroContext: TrackingFixtures.context).resolve(source)
         let catalogue = Expected.catalogue(candidate, vast: vast)

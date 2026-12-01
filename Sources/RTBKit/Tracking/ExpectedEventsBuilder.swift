@@ -25,7 +25,7 @@ struct ExpectedEventsBuilder {
     mutating func add(_ event: AdLifecycleEvent, _ trigger: ExpectedEvent.Trigger, _ moment: ExpectedEvent.Moment, duration: Double? = nil,
                       cost: Int = 1) {
         let spent = max(1, cost)
-        guard budget >= spent else {
+        guard budget >= spent, events.count < ExpectedEvents.Limits.events else {
             omitted += 1
             return
         }
@@ -38,6 +38,10 @@ struct ExpectedEventsBuilder {
 
     /// Trackers no player fires, listed with why.
     mutating func addUnreported(_ name: String, _ requests: [ExpectedEvent.Request], why: String) {
+        guard events.count < ExpectedEvents.Limits.events else {
+            omitted += 1
+            return
+        }
         events.append(ExpectedEvent(subject: .unreported(name), trigger: .conditional, moment: .never(why),
                                     requests: Array(requests.prefix(ExpectedEvents.Limits.requestsPerEvent)), requestCount: requests.count))
     }
@@ -58,6 +62,11 @@ struct ExpectedEventsBuilder {
     }
 
     // MARK: Display
+
+    /// Markup the bid does not carry: what else the ad does is known once it is delivered.
+    mutating func addUndelivered() {
+        add(.rendered, .automatic, .rendered("once the markup is delivered and on screen"))
+    }
 
     mutating func addHTML() {
         addDisplay(rendered: "when the creative's document has loaded")

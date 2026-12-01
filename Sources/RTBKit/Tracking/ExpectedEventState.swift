@@ -111,10 +111,9 @@ extension ExpectedEvents {
         let times = expected.event.map(progress.count(of:)) ?? 0
         if times > 0 { return .fired(times: times) }
         if let reason = impossible(expected, in: progress) { return .notApplicable(reason) }
+        if progress.hasEnded, expected.trigger != .automatic { return .notApplicable("it did not happen in this play") }
         if let reason = heldBack(expected, in: progress) { return .blocked(reason) }
-        if progress.hasEnded {
-            return expected.trigger == .automatic ? .blocked("the play ended first") : .notApplicable("it did not happen in this play")
-        }
+        if progress.hasEnded { return .blocked("the play ended first") }
         if let reason = outOfView(expected, in: progress) { return .blocked(reason) }
         return .notYet(when(expected, in: progress))
     }

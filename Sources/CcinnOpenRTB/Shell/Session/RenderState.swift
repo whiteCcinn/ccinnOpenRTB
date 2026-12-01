@@ -34,29 +34,12 @@ struct PreparedAd: Equatable, Sendable {
     var deviceMarkup: AdMarkup? = nil
 }
 
-/// One line of the session's lifecycle log (simulator panel).
-struct LifecycleLogEntry: Identifiable, Equatable, Sendable {
-    enum Outcome: Equatable, Sendable {
-        /// Fired; `requests` tracker requests were dispatched.
-        case fired(requests: Int)
-        case alreadyFired
-        case contradictsOutcome
-        case ignored(String)
-    }
-
-    let id: Int
-    let time: Date
-    let label: String
-    let origin: String
-    let outcome: Outcome
-}
-
 extension AdLifecycleEvent {
     /// Short label for the lifecycle log and the Fire menu.
     var label: String {
         switch self {
         case .won: "win"
-        case .rendered: "rendered (billing, impressions)"
+        case .rendered: "rendered"
         case let .viewable(level): "viewable \(level.rawValue)"
         case let .videoViewability(outcome, adIndex): "VAST \(outcome.rawValue) · ad \(adIndex &+ 1)"
         case let .video(event, adIndex): "VAST \(event.label) · ad \(adIndex &+ 1)"

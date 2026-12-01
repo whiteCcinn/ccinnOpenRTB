@@ -21,7 +21,6 @@ import RTBKit
 @MainActor
 @Observable
 final class AdSession: AdRenderingHost {
-    static let lifecycleLogCapacity = 500
     static let consoleCapacity = 1_000
     static let defaultParseDebounce: Duration = .milliseconds(250)
 
@@ -97,7 +96,7 @@ final class AdSession: AdRenderingHost {
 
     // MARK: Render state
 
-    private(set) var phase: RenderPhase = .idle
+    private(set) var phase: RenderPhase = .idle { didSet { timelinePhaseChanged() } }
     private(set) var prepared: PreparedAd?
     /// Incremented by every render, reset and loss; renderers restart on change.
     private(set) var generation = 0
@@ -110,7 +109,9 @@ final class AdSession: AdRenderingHost {
     @ObservationIgnored private var playedAuction: String?
     /// Issues found while rendering (VAST resolution), appended to the input's issues.
     private(set) var renderIssues: [ValidationIssue] = []
-    private(set) var lifecycleLog: [LifecycleLogEntry] = []
+    /// What happened, play by play (the Log tab).
+    let timeline: SessionTimeline
+    var lifecycleLog: [LifecycleLogEntry] { timeline.entries }
     private(set) var console: [ConsoleLine] = []
     /// Latest playback state per pod ad (`[ADPLAYHEAD]`, manual controls).
     private(set) var playback: [Int: PlaybackStatus] = [:]
@@ -133,7 +134,7 @@ final class AdSession: AdRenderingHost {
     @ObservationIgnored private var viewability = ViewabilityController(kind: .none)
     @ObservationIgnored private var lastReportedFraction: Double?
     /// The input as it was when the current render started (auction id, request) — edits do not change its macros.
-    @ObservationIgnored private var renderInput = ParsedInput(kind: .empty)
+    @ObservationIgnored private(set) var renderInput = ParsedInput(kind: .empty)
     @ObservationIgnored private var inputRevision = 0
     @ObservationIgnored private var parseTask: Task<Void, Never>?
     @ObservationIgnored private var inspectionTask: Task<Void, Never>?
@@ -151,7 +152,6 @@ final class AdSession: AdRenderingHost {
     /// A Native video tag resolved for the Real-mode confirmation (content, allowed in Simulated mode), so the sheet can
     /// list its trackers before the ad plays.
     @ObservationIgnored private var reviewedNativeVideo: (candidateID: String, revision: Int, source: VASTSource, resolved: ResolvedVAST?)?
-    @ObservationIgnored private var logSequence = 0
     @ObservationIgnored private var consoleSequence = 0
     /// Set while a device change adjusts the placement (one context change, not two).
     @ObservationIgnored private var isAdjustingContext = false
@@ -168,6 +168,7 @@ final class AdSession: AdRenderingHost {
         self.monitor = monitor
         rendererHost = RendererHostProxy(generation: 0, monitor: monitor, device: DeviceCatalog.defaultDevice)
         self.clock = clock
+        timeline = SessionTimeline(clock: clock)
         self.browser = browser ?? WorkspaceBrowser()
         self.opensClickThroughs = opensClickThroughs ?? { NetworkPreferences.opensClickThroughs(in: .standard) }
         self.parseDebounce = parseDebounce
@@ -428,6 +429,7 @@ final class AdSession: AdRenderingHost {
         case .idle, .noBid, .failed, .lost:
             return
         }
+        noteContextChange()
         if monitor.mode == .simulated, let rendered = prepared?.candidate.id ?? selectedCandidateID, rendered == selectedCandidateID {
             render()
         } else {
@@ -457,19 +459,22 @@ final class AdSession: AdRenderingHost {
     func render() {
         startGeneration()
         guard let candidate = selectedCandidate else {
+            beginTimelinePlay(.render, candidateID: nil)
             switch parsed.kind {
             case .bidResponse: phase = .noBid(reason: parsed.noBidReason)
             case let .invalid(reason): phase = .failed(reason)
-            default: phase = .idle
+            default:
+                phase = .idle
+                noteNotRendered("there is nothing to render")
             }
             return
         }
         let input = parsed
         renderInput = input
         let token = generation
-        phase = .preparing("Preparing…")
-        beginPlay(candidate, input: input)
-        log("render bid \(candidate.id) on \(device.name)" + replaySuffix, origin: "simulator", outcome: .fired(requests: 0))
+        phase = .preparing(Self.preparingStep)
+        beginPlay(candidate, input: input, kind: .render)
+        log("render bid \(candidate.id) on \(device.name)" + replaySuffix, origin: "simulator", outcome: .note)
         renderTask = Task { [weak self] in await self?.prepare(candidate, input: input, token: token) }
     }
 
@@ -477,7 +482,7 @@ final class AdSession: AdRenderingHost {
     func reset() {
         startGeneration()
         phase = .idle
-        log("reset", origin: "simulator", outcome: .fired(requests: 0))
+        log("reset", origin: "simulator", outcome: .note)
     }
 
     /// The bid lost the auction: a new generation without rendering, and the loss notice (`lurl`, `${AUCTION_LOSS}`).
@@ -488,15 +493,21 @@ final class AdSession: AdRenderingHost {
         prepared = PreparedAd(candidate: candidate, native: nil, vast: nil, markupEntryID: nil, markupFromWinNotice: false)
         phase = .lost(reason)
         renderInput = parsed
-        beginPlay(candidate, input: parsed)
-        log("lose bid \(candidate.id) (\(reason.title))" + replaySuffix, origin: "simulator", outcome: .fired(requests: 0))
+        beginPlay(candidate, input: parsed, kind: .lose)
+        log("lose bid \(candidate.id) (\(reason.title))" + replaySuffix, origin: "simulator", outcome: .note)
+        expectEvents()
         deliver([.loss(reason: reason.code)], origin: "manual")
     }
 
     /// Why the last play's trackers in flight are cancelled when a new play (Render, Reset, Lose) starts.
     nonisolated static let playEndedCancellation = "a new render started"
 
+    /// The phase of a render that has not found out yet what it must fetch.
+    static let preparingStep = "Preparing…"
+    static let winMarkupTrigger = "win (markup)"
+
     private func startGeneration() {
+        endTimelinePlay()
         endOpenMeasurement()
         closeJump()
         renderTask?.cancel()
@@ -533,10 +544,11 @@ final class AdSession: AdRenderingHost {
     }
 
     /// A render or a Lose plays the bid's auction: numbered as a replay after the first.
-    private func beginPlay(_ candidate: AdCandidate, input: ParsedInput) {
+    private func beginPlay(_ candidate: AdCandidate, input: ParsedInput, kind: TimelinePlay.Kind) {
         let auction = auctionKey(candidate, input: input).key
         playedAuction = auction
         replay = replays.play(auction)
+        beginTimelinePlay(kind, candidateID: candidate.id)
     }
 
     private var replaySuffix: String { replay > 0 ? " · replay \(replay)" : "" }
@@ -567,6 +579,7 @@ final class AdSession: AdRenderingHost {
                     guard token == generation else { return }
                     markupEntryID = entryID
                     candidate.markup = Self.markup(fromFetched: TextDecoding.string(from: data, charset: nil), format: candidate.format)
+                    log("markup delivered by display.curl", origin: "simulator", outcome: .note, requests: [entryID])
                 } catch {
                     guard token == generation else { return }
                     phase = .failed("The markup could not be fetched from display.curl: \(error.localizedDescription)")
@@ -577,8 +590,11 @@ final class AdSession: AdRenderingHost {
                 let context = macroContext(for: candidate, input: input, adIndex: nil)
                 // A bid-response URL: OpenRTB `${…}` only, as on the `.won` path (OpenRTB 2.6 §4.4).
                 let expanded = services.expandOpenRTB(winURL, context)
+                let row = reserve(.won, origin: "exchange", why: "its answer is the markup")
+                let sequence = monitor.liveEntries.last?.sequence ?? 0
+                defer { settle(row, fetchedAs: Self.winMarkupTrigger, after: sequence) }
                 do {
-                    let (data, entryID) = try await monitor.fetchContent(expanded.url, category: .win, trigger: "win (markup)",
+                    let (data, entryID) = try await monitor.fetchContent(expanded.url, category: .win, trigger: Self.winMarkupTrigger,
                                                                          source: sourceRoot(candidate) + " › nurl", parentID: nil,
                                                                          userAgent: device.userAgent)
                     guard token == generation else { return }
@@ -663,7 +679,7 @@ final class AdSession: AdRenderingHost {
         var notes: [String] = []
         if !expanded.replaced.isEmpty { notes.append("substituted " + Set(expanded.replaced).sorted().joined(separator: ", ")) }
         if !expanded.unknown.isEmpty { notes.append("unknown, left as is: " + Set(expanded.unknown).sorted().joined(separator: ", ")) }
-        if !notes.isEmpty { log("adm macros: " + notes.joined(separator: "; "), origin: "exchange", outcome: .fired(requests: 0)) }
+        if !notes.isEmpty { log("adm macros: " + notes.joined(separator: "; "), origin: "exchange", outcome: .note) }
         return expanded.url == text ? nil : rebuild(expanded.url)
     }
 
@@ -692,8 +708,8 @@ final class AdSession: AdRenderingHost {
     private func resolutionFollowUps(_ vast: ResolvedVAST, candidate: AdCandidate, input: ParsedInput, source: String) {
         let context = macroContext(for: candidate, input: input, adIndex: nil)
         let requests = services.resolutionRequests(vast, context, source)
-        log("VAST resolved: \(vast.ads.count) ad(s)" + (vast.failure.map { ", error \($0.rawValue)" } ?? ""), origin: "VAST",
-            outcome: .fired(requests: dispatch(requests)))
+        let row = reserveResolution(vast)
+        settle(row, vast.chain.compactMap(\.requestID) + dispatch(requests))
         if let failure = vast.failure { deliver([.error(failure, adIndex: nil)], origin: "VAST", input: input) }
     }
 
@@ -815,7 +831,8 @@ final class AdSession: AdRenderingHost {
                     services.trackingRequests(event, candidate, native, vast, context.withoutRequestIdentifiers(), options)
                         .first { $0.category == .navigation }
                 }
-                log(event.label, origin: origin, outcome: .fired(requests: dispatch(requests, withheld: withheld)))
+                let row = reserve(event, origin: origin)
+                settle(row, dispatch(requests, withheld: withheld))
                 openMeasurementHub?.handle(event, playback: omPlayback(for: event))
             }
         }
@@ -842,24 +859,26 @@ final class AdSession: AdRenderingHost {
 
     /// Dispatches trackers with the device's User-Agent; navigations are recorded (and opened only when allowed). Each
     /// keeps the parent the plan gave it: the request that delivered the document its URL is in, never a tracker.
-    @discardableResult
-    private func dispatch(_ requests: [TrackerRequest], withheld: (() -> TrackerRequest?)? = nil) -> Int {
+    /// - Returns: their Network entries.
+    private func dispatch(_ requests: [TrackerRequest], withheld: (() -> TrackerRequest?)? = nil) -> [UUID] {
+        var entryIDs: [UUID] = []
         var sentNotices = 0
         for var request in requests {
             if let prepared { request.source = AuctionReplays.source(request.source, candidateID: prepared.candidate.id, replay: replay) }
             if request.category == .navigation {
-                recordNavigation(url: request.url, trigger: request.trigger, source: request.source, parentID: request.parentID,
-                                 fallback: request.fallback, withheld: withheld)
+                entryIDs += recordNavigation(url: request.url, trigger: request.trigger, source: request.source, parentID: request.parentID,
+                                             fallback: request.fallback, withheld: withheld)
                 continue
             }
             let entryID = monitor.dispatch(request, userAgent: device.userAgent)
+            entryIDs.append(entryID)
             if request.isScript, monitor.mode == .real {
                 scriptTrackers.append(ScriptTracker(entryID: entryID, request: request))
             }
             if monitor.mode == .real, AuctionReplays.noticeCategories.contains(request.category) { sentNotices += 1 }
         }
         if let playedAuction { replays.noteSent(sentNotices, auction: playedAuction) }
-        return requests.count
+        return entryIDs
     }
 
     /// The one choke point for every click-through (tracking-plan navigations and the renderers' own): what the device
@@ -868,11 +887,11 @@ final class AdSession: AdRenderingHost {
     /// opens what they end on — unless "Open click-throughs in browser" has the Mac open the page: the Mac's browser
     /// follows them, and a second request would be a second click. The Network entry and the log say what happened.
     /// - Parameter withheld: the navigation without the pasted request's identifiers (`nil`: the link has none of them).
+    /// - Returns: its Network entry, and the page's it goes to when that is another one.
     private func recordNavigation(url: String, trigger: String, source: String, parentID: UUID?, fallback: String? = nil,
-                                  withheld: (() -> TrackerRequest?)? = nil) {
+                                  withheld: (() -> TrackerRequest?)? = nil) -> [UUID] {
         guard device.supportsClickThrough, trigger != MRAIDCommand.playVideoTrigger else {
-            monitor.recordNavigation(url: url, trigger: trigger, source: source, parentID: parentID)
-            return
+            return [monitor.recordNavigation(url: url, trigger: trigger, source: source, parentID: parentID)]
         }
         stopFollowing(reason: "another click-through opened")
         let resolution = ClickThroughResolver.resolve(url, fallback: fallback, platform: device.platform, appsInstalled: appsInstalled)
@@ -905,11 +924,12 @@ final class AdSession: AdRenderingHost {
             followable = FollowableClick(foregroundID: shown, navigationID: recorded, page: page, click: click, bidFallback: fallback,
                                          withheld: withheld)
         }
+        return [recorded, follow?.entryID].compactMap { $0 }
     }
 
     /// The device opens `resolution`'s screen (or says why there is none); `follow`: its page's redirects are followed.
     private func show(_ resolution: ClickThroughResolution, of click: FollowedClick, opened: Bool = false, follow: NavigationFollow?) {
-        log(resolution.summary, origin: "device", outcome: resolution.screen == nil ? .ignored("nothing opens") : .fired(requests: 0))
+        log(resolution.summary, origin: "device", outcome: resolution.screen == nil ? .ignored("nothing opens") : .note)
         guard let screen = resolution.screen else {
             foreground = nil
             clickThroughNotice = ClickThroughNotice(text: resolution.sentences)
@@ -1123,7 +1143,7 @@ final class AdSession: AdRenderingHost {
         if let summary {
             let text = (click.steps + [summary]).joined(separator: " → ")
             annotate(click, text)
-            log(text, origin: "device", outcome: .fired(requests: 0))
+            log(text, origin: "device", outcome: .note)
         }
         guard var shown = foreground else { return }
         let last = ClickThroughResolver.resolve(url, platform: device.platform, appsInstalled: appsInstalled)
@@ -1169,7 +1189,8 @@ final class AdSession: AdRenderingHost {
               let follow = startFollowing(target, of: click, parentID: followable.navigationID, note: Self.confirmedFollowNote) else { return }
         self.followable = nil
         foreground?.load = .following
-        log("Following redirects of \(confirmation.host) at your request (Simulated mode)", origin: "device", outcome: .fired(requests: 1))
+        log("Following redirects of \(confirmation.host) at your request (Simulated mode)", origin: "device", outcome: .fired(requests: 1),
+            requests: [follow.entryID])
         awaitEnd(of: follow, click: click)
     }
 
@@ -1217,7 +1238,7 @@ final class AdSession: AdRenderingHost {
         guard case .preparing = phase else { return }
         startGeneration()
         phase = .idle
-        log("render stopped: Real mode ended before the ad was ready", origin: "mode", outcome: .ignored("render again in this mode"))
+        log(Self.notRenderedLabel, origin: "simulator", outcome: .notRendered("Real mode ended before the ad was ready: render again in this mode"))
     }
 
     func macroContext(for candidate: AdCandidate, input: ParsedInput, adIndex: Int?, lossReason: Int = LossReason.bidWon.code) -> MacroContext {
@@ -1273,7 +1294,8 @@ final class AdSession: AdRenderingHost {
     /// parent is the request that delivered the markup (`nil` for inline adm), never the click tracker.
     func navigate(to url: String, trigger: String, source: String) {
         guard phase == .ready else { return }
-        recordNavigation(url: url, trigger: trigger, source: source, parentID: prepared?.markupEntryID)
+        let row = reserveNavigation(trigger)
+        settle(row, recordNavigation(url: url, trigger: trigger, source: source, parentID: prepared?.markupEntryID))
     }
 
     /// A destination a VAST companion's own document opened (HTML / iframe / script companions): its URL is in ad
@@ -1286,7 +1308,8 @@ final class AdSession: AdRenderingHost {
             return
         }
         let parent = ad.origin.last.flatMap { vast.chain[safe: $0.hop]?.requestID }
-        recordNavigation(url: url, trigger: trigger, source: source, parentID: parent)
+        let row = reserveNavigation(trigger)
+        settle(row, recordNavigation(url: url, trigger: trigger, source: source, parentID: parent))
     }
 
     func fetchContent(_ url: String, trigger: String, source: String) async throws -> Data {
@@ -1316,6 +1339,7 @@ final class AdSession: AdRenderingHost {
         openMeasurementHub?.addResources(TrackingPlan.vastVerificationResources(adIndex: 0, candidate: prepared.candidate,
                                                                                 native: prepared.native, vast: resolved), key: 0)
         resolutionFollowUps(resolved, candidate: prepared.candidate, input: renderInput, source: label)
+        expectEvents()
         return resolved
     }
 
@@ -1324,6 +1348,7 @@ final class AdSession: AdRenderingHost {
         consoleSequence &+= 1
         console.append(ConsoleLine(id: consoleSequence, entry: entry))
         if console.count > Self.consoleCapacity { console.removeFirst(console.count - Self.consoleCapacity) }
+        noteRendererFailure(entry)
     }
 
     func clearConsole() { console.removeAll() }
@@ -1421,7 +1446,7 @@ final class AdSession: AdRenderingHost {
         followConfirmation = nil
         let anotherBidOnTheDevice = prepared.map { $0.candidate.id != confirmation.target.candidateID } ?? false
         monitor.mode = .real
-        log("Real mode on: trackers are sent", origin: "mode", outcome: .fired(requests: 0))
+        log("Real mode on: trackers are sent", origin: "mode", outcome: .note)
         if anotherBidOnTheDevice {
             reset()
         } else if case .needsRealMode = phase {
@@ -1463,7 +1488,7 @@ final class AdSession: AdRenderingHost {
         if wasReal { stopRenderStartedInRealMode() }
         endScriptTrackers()
         openMeasurementHub?.stopScripts(reason: Self.realModeEndedBeforeLoad)
-        log("Offline: nothing is loaded or sent; only data: URLs and built-in samples", origin: "mode", outcome: .fired(requests: 0))
+        log("Offline: nothing is loaded or sent; only data: URLs and built-in samples", origin: "mode", outcome: .note)
     }
 
     func adopt(_ injector: ScriptTrackerInjector) {
@@ -1482,7 +1507,7 @@ final class AdSession: AdRenderingHost {
         realModeConfirmation = nil
         if monitor.offline {
             monitor.offline = false
-            log("Simulated mode: trackers are recorded, not sent; content loads from the markup's URLs", origin: "mode", outcome: .fired(requests: 0))
+            log("Simulated mode: trackers are recorded, not sent; content loads from the markup's URLs", origin: "mode", outcome: .note)
             return
         }
         guard monitor.mode != .simulated else { return }
@@ -1491,7 +1516,7 @@ final class AdSession: AdRenderingHost {
         stopRenderStartedInRealMode()
         endScriptTrackers()
         openMeasurementHub?.stopScripts(reason: Self.realModeEndedBeforeLoad)
-        log("Simulated mode: trackers are recorded, not sent", origin: "mode", outcome: .fired(requests: 0))
+        log("Simulated mode: trackers are recorded, not sent", origin: "mode", outcome: .note)
     }
 
     // MARK: Open Measurement
@@ -1556,7 +1581,7 @@ final class AdSession: AdRenderingHost {
 
     private func openMeasurementChanged() {
         log(openMeasurement ? "Open Measurement on: verification scripts run in Real mode" : "Open Measurement off: verificationNotExecuted (reason 2)",
-            origin: "simulator", outcome: .fired(requests: 0))
+            origin: "mode", outcome: .note)
         refreshRealModeConfirmation()
         impressionContextChanged()
     }
@@ -1574,13 +1599,7 @@ final class AdSession: AdRenderingHost {
 
     // MARK: Log
 
-    private func log(_ label: String, origin: String, outcome: LifecycleLogEntry.Outcome) {
-        logSequence &+= 1
-        lifecycleLog.append(LifecycleLogEntry(id: logSequence, time: Date(), label: label, origin: origin, outcome: outcome))
-        if lifecycleLog.count > Self.lifecycleLogCapacity { lifecycleLog.removeFirst(lifecycleLog.count - Self.lifecycleLogCapacity) }
-    }
-
-    func clearLifecycleLog() { lifecycleLog.removeAll() }
+    func clearLifecycleLog() { timeline.clear() }
 }
 
 /// Inline banner anchoring in the mock news app.

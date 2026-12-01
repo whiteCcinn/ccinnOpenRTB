@@ -80,6 +80,7 @@ public enum ExpectedEvents {
     }
 
     enum Limits {
+        static let events = 600
         static let ads = 20
         static let eventsPerAd = 80
         static let requestsPerEvent = 20
@@ -98,7 +99,7 @@ public enum ExpectedEvents {
         case .image: builder.addImage()
         case .native: builder.addNative()
         case .vast: builder.addVAST(isBidVAST: true)
-        case .none: break
+        case .none: builder.addUndelivered()
         }
         builder.addLoss()
         return builder.catalogue

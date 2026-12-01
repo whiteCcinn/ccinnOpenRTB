@@ -48,7 +48,7 @@ struct DeepLinkSessionTests {
         #expect(navigation(harness)?.note == "Deep link: Lazada (lazada:) is installed and opens it")
         #expect(navigation(harness)?.delivery == .simulated)
         #expect(harness.session.lifecycleLog.contains { $0.label == "Deep link: Lazada (lazada:) is installed and opens it" && $0.origin == "device"
-            && $0.outcome == .fired(requests: 0) })
+            && $0.outcome == .note })
     }
 
     @Test func notInstalledOpensTheFallback() async throws {
