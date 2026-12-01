@@ -4,7 +4,13 @@ import SwiftUI
 /// Arrow keys move and open, Return or a double click toggles, ⌘C copies a row's value.
 struct InspectorOutlineView: View {
     let nodes: [InspectorNode]
-    let firings: InspectorFirings?
+    /// Asked here, not by the pane: what fired changes with every request, the outline itself does not.
+    let currentFirings: () -> InspectorFirings?
+
+    init(nodes: [InspectorNode], firings: @escaping @autoclosure () -> InspectorFirings?) {
+        self.nodes = nodes
+        currentFirings = firings
+    }
 
     /// What the user opened and closed, for the next bid, tab and window (outside a scene it keeps nothing).
     @SceneStorage("inspector.expansion") private var storedExpansion = InspectorExpansion()
@@ -12,9 +18,10 @@ struct InspectorOutlineView: View {
     @State private var selection: String?
 
     var body: some View {
+        let firings = currentFirings()
         let rows = InspectorOutline.rows(nodes, expansion: expansion, firings: firings)
         VStack(spacing: 0) {
-            InspectorSummaryBar(nodes: nodes, firings: firings, canReset: expansion != InspectorExpansion(), open: { setAll(open: $0) },
+            InspectorSummaryBar(tally: rows.filter { $0.depth == 0 }.map(\.tally).reduce(InspectorOutline.Tally(), +), firings: firings, canReset: expansion != InspectorExpansion(), open: { setAll(open: $0) },
                                 reset: { expansion.reset() })
             Divider()
             List(rows, selection: $selection) { row in
@@ -83,14 +90,13 @@ struct InspectorOutlineView: View {
 
 /// How many of the bid's trackers have fired, and opening or closing everything.
 private struct InspectorSummaryBar: View {
-    let nodes: [InspectorNode]
+    let tally: InspectorOutline.Tally
     let firings: InspectorFirings?
     let canReset: Bool
     let open: (Bool) -> Void
     let reset: () -> Void
 
     var body: some View {
-        let tally = nodes.map { InspectorOutline.tally(of: $0, firings) }.reduce(InspectorOutline.Tally(), +)
         HStack(spacing: 8) {
             Text(InspectorSummary.text(tally, firings: firings))
                 .foregroundStyle(.secondary)

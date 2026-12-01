@@ -157,23 +157,28 @@ enum InspectorOutline {
 
     static func rows(_ nodes: [InspectorNode], expansion: InspectorExpansion, firings: InspectorFirings?) -> [Row] {
         var rows: [Row] = []
-        func add(_ node: InspectorNode, depth: Int) {
+        /// Every node once, shown or not: a closed row tells what is under it.
+        func add(_ node: InspectorNode, depth: Int, isShown: Bool) -> Tally {
             let isOpen = node.children == nil ? nil : expansion.isOpen(node)
-            rows.append(Row(node: node, depth: depth, isOpen: isOpen, tally: tally(of: node, firings)))
-            guard isOpen == true else { return }
-            for child in node.children ?? [] { add(child, depth: depth + 1) }
+            let index = rows.count
+            if isShown { rows.append(Row(node: node, depth: depth, isOpen: isOpen, tally: Tally())) }
+            var tally = ownTally(of: node, firings)
+            for child in node.children ?? [] { tally = tally + add(child, depth: depth + 1, isShown: isShown && isOpen == true) }
+            if isShown { rows[index].tally = tally }
+            return tally
         }
-        for node in nodes { add(node, depth: 0) }
+        for node in nodes { _ = add(node, depth: 0, isShown: true) }
         return rows
     }
 
     static func tally(of node: InspectorNode, _ firings: InspectorFirings?) -> Tally {
-        var tally = Tally()
-        if let tracker = node.tracker {
-            let fired = firings?.firings(of: tracker) ?? []
-            tally = Tally(fired: fired.isEmpty ? 0 : 1, total: 1, worst: fired.map(\.kind).max(), requests: fired.count)
-        }
-        return (node.children ?? []).reduce(tally) { $0 + self.tally(of: $1, firings) }
+        (node.children ?? []).reduce(ownTally(of: node, firings)) { $0 + tally(of: $1, firings) }
+    }
+
+    private static func ownTally(of node: InspectorNode, _ firings: InspectorFirings?) -> Tally {
+        guard let tracker = node.tracker else { return Tally() }
+        let fired = firings?.firings(of: tracker) ?? []
+        return Tally(fired: fired.isEmpty ? 0 : 1, total: 1, worst: fired.map(\.kind).max(), requests: fired.count)
     }
 
     /// The parent of `id` among `rows`.

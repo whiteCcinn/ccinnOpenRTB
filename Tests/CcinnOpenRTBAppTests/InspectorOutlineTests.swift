@@ -145,6 +145,20 @@ struct InspectorOutlineTests {
         #expect(second.fired == 1 && second.worst == .sent)
     }
 
+    /// A closed row tells what is under it, an open one the same.
+    @Test func aRowsTallyIsItsWholeSubtreesOpenOrClosed() {
+        let nodes = Self.tree()
+        let fired = firings([("https://imp.example/i", nil, 0, .recorded), ("https://view.example/v", nil, 0, .recorded)])
+        var closed = InspectorExpansion()
+        closed.setAll(nodes, open: false)
+        var open = InspectorExpansion()
+        open.setAll(nodes, open: true)
+        for expansion in [closed, open, InspectorExpansion()] {
+            for row in rows(nodes, expansion, fired) { #expect(row.tally == InspectorOutline.tally(of: row.node, fired), "\(row.node.title)") }
+        }
+        #expect(rows(nodes, closed, fired).map(\.tally.fired).reduce(0, +) == 2)
+    }
+
     @Test func theSummaryAndTheBadgesSayIt() throws {
         let nodes = Self.tree()
         let none = nodes.map { InspectorOutline.tally(of: $0, nil) }.reduce(InspectorOutline.Tally(), +)
