@@ -47,6 +47,7 @@ struct MainView: View {
                     .accessibilityHidden(true)
             }
         }
+        .modifier(AssistantDock(session: session))
         .toolbar { MainToolbar(session: session) }
         // isPresented, not item: the confirmation's host list completes after the markup is inspected, and an item that
         // changes would dismiss the sheet (and its dismissal would cancel the request).

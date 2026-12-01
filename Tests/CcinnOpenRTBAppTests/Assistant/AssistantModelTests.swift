@@ -41,6 +41,16 @@ struct AssistantModelTests {
         #expect(row.requests.isEmpty)
     }
 
+    @Test func aSuggestionIsSentByTheUserOnly() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render(banner)
+        harness.model.suggest(AssistantModel.suggestions[2])
+        #expect(harness.model.draft == AssistantModel.suggestions[2])
+        #expect(harness.model.running == nil)
+        #expect(harness.runner.requests.isEmpty)
+    }
+
     @Test func aFollowUpKeepsItsConversation() async throws {
         let harness = try AssistantHarness()
         defer { harness.end() }
@@ -68,7 +78,6 @@ struct AssistantModelTests {
         #expect(harness.model.obstacle == .offline)
         await harness.model.prepareToAsk()
         await harness.ask("Anything?")
-        harness.model.send(AssistantModel.suggestions[0])
         harness.model.askAgain()
         await harness.idle()
         #expect(harness.runner.requests.isEmpty)

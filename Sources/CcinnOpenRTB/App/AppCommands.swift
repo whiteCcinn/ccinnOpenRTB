@@ -15,6 +15,7 @@ struct AppCommands: Commands {
             Divider()
             SimulatorModeSection(session: session)
         }
+        AssistantCommands()
     }
 
     private func zoom(_ step: (Double) -> ZoomSetting) {

@@ -6,7 +6,7 @@ import RTBKit
 /// One window's assistant: its conversation, its draft, and the question that runs.
 ///
 /// Invariants (tested):
-/// - Nothing is asked without `send` (the user pressed Send, a suggestion, Retry), and nothing at all while the window is
+/// - Nothing is asked without `send` (the user pressed Send) or `askAgain` (Try again), and nothing at all while the window is
 ///   Offline: neither a command nor the search for one is started, and going Offline ends the question that runs.
 /// - What the preview shows is what is sent: both come from `prepare`, with the same marker until it is sent.
 /// - The request's identifiers are in one question only when the user switched that on for it: the switch is off again
@@ -211,10 +211,10 @@ final class AssistantModel {
         ask(question)
     }
 
-    /// A suggestion: it is the question.
-    func send(_ suggestion: String) {
-        guard running == nil, obstacle == nil else { return }
-        ask(suggestion)
+    /// A suggestion goes into the question field: sending it is the user's.
+    func suggest(_ question: String) {
+        draft = question
+        focusRequests &+= 1
     }
 
     /// Asks the last question again: after a failure, or about what the session is now.
