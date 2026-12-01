@@ -46,7 +46,7 @@ public enum SampleLibrary {
         video("ortb26-vast30-wrapper-chain", "OpenRTB 2.6 · VAST 3.0 wrapper chain (data: URLs)", vast: VASTSamples.wrapperChain30,
               protocol: 6),
         video("ortb26-vast41-ctv-pod", "OpenRTB 2.6 · CTV pod, VAST 4.1 (2 ads)", vast: VASTSamples.pod41, protocol: 11, ctv: true),
-        video("ortb26-vast30-vpaid-only", "OpenRTB 2.6 · VAST 3.0 VPAID only (error 403)", vast: VASTSamples.vpaidOnly, protocol: 3),
+        video("ortb26-vast30-vpaid-only", "OpenRTB 2.6 · VAST 3.0 VPAID only (error 403)", vast: VASTSamples.vpaidOnly, protocol: 3, vpaid: true),
         Sample(id: "ortb26-audio-vast40", title: "OpenRTB 2.6 · Audio, VAST 4.0", group: Group.video,
                response: VideoSamples.response(id: "ortb26-audio-vast40", markupType: 3, vast: VASTSamples.audio40, protocol: 7, size: nil),
                request: VideoSamples.audioRequest(id: "ortb26-audio-vast40")),
@@ -76,11 +76,12 @@ public enum SampleLibrary {
         static let noBid = "No bid"
     }
 
-    private static func video(_ id: String, _ title: String, vast: String, protocol vastProtocol: Int, ctv: Bool = false) -> Sample {
+    /// `vpaid`: the request accepts VPAID, so that an exchange lets the bid through to the device, which cannot run it.
+    private static func video(_ id: String, _ title: String, vast: String, protocol vastProtocol: Int, ctv: Bool = false, vpaid: Bool = false) -> Sample {
         let size = ctv ? AdSize(width: 1920, height: 1080) : AdSize(width: 640, height: 360)
         return Sample(id: id, title: title, group: Group.video,
                       response: VideoSamples.response(id: id, markupType: 2, vast: vast, protocol: vastProtocol, size: size),
-                      request: VideoSamples.videoRequest(id: id, size: size, ctv: ctv))
+                      request: VideoSamples.videoRequest(id: id, size: size, ctv: ctv, vpaid: vpaid))
     }
 }
 
@@ -518,12 +519,14 @@ enum VideoSamples {
         """#
     }
 
-    static func videoRequest(id: String, size: AdSize, ctv: Bool) -> String {
+    static func videoRequest(id: String, size: AdSize, ctv: Bool, vpaid: Bool = false) -> String {
         let pod = ctv ? #", "podid": "pod-1", "maxseq": 2, "poddur": 30"# : ""
+        let mimes = vpaid ? #", "application/javascript""# : ""
+        let apis = vpaid ? "1, 2, 7" : "7"
         return #"""
         {
           "id": "ccinn-req-\#(id)",
-          "imp": [{"id": "1", "video": {"mimes": ["video/mp4", "application/x-mpegURL"], "protocols": [2, 3, 5, 6, 7, 8, 11, 12, 13, 14], "w": \#(size.width), "h": \#(size.height), "minduration": 5, "maxduration": 30, "plcmt": 1, "skip": 1, "api": [7]\#(pod)}, "secure": 1, "bidfloor": 4, "bidfloorcur": "USD"}],
+          "imp": [{"id": "1", "video": {"mimes": ["video/mp4", "application/x-mpegURL"\#(mimes)], "protocols": [2, 3, 5, 6, 7, 8, 11, 12, 13, 14], "w": \#(size.width), "h": \#(size.height), "minduration": 5, "maxduration": 30, "plcmt": 1, "skip": 1, "api": [\#(apis)]\#(pod)}, "secure": 1, "bidfloor": 4, "bidfloorcur": "USD"}],
         \#(SampleJSON.requestContext(deviceType: ctv ? 3 : 4, ctv: ctv, omid: true))
         }
         """#

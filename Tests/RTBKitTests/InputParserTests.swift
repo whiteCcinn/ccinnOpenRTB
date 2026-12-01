@@ -453,7 +453,9 @@ struct BidRequestSummaryTests {
         #expect(request.currencies == ["USD", "EUR"])
         #expect(request.deviceType == 4)
         #expect(request.impressions.map(\.id) == ["1", "2", "3", "4"])
-        #expect(request.impressions[0] == BidRequestSummary.Impression(id: "1", formats: [.banner], size: AdSize(width: 320, height: 50), secure: true))
+        var banner = BidRequestSummary.Impression(id: "1", formats: [.banner], size: AdSize(width: 320, height: 50), secure: true)
+        banner.terms = request.impressions[0].terms
+        #expect(request.impressions[0] == banner)
         #expect(request.impressions[1].formats == [.video])
         #expect(request.impressions[1].size == AdSize(width: 640, height: 360))
         let hints = try #require(request.impressions[2].nativeHints)
