@@ -65,6 +65,7 @@ struct InputFileTests {
     }
 
     @Test func theLimitIsTenMegabytes() throws {
+        #expect(InputFile.maximumBytes == 10 * 1024 * 1024)
         let folder = try Folder()
         let atLimit = try folder.file("limit.txt", Data(repeating: 0x20, count: InputFile.maximumBytes))
         #expect(try InputFile.read(atLimit).utf8.count == InputFile.maximumBytes)
