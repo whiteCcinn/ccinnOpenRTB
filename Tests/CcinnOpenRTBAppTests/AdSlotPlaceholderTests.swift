@@ -129,7 +129,8 @@ struct AdSlotPlaceholderTests {
     private func click(_ window: ClickWindow, x: CGFloat, y: CGFloat, until happened: () -> Bool) async {
         for _ in 0..<40 {
             let took = window.click(x: x, y: y)
-            if await Wait.until(timeout: took < ClickWindow.certainTap ? .seconds(60) : .milliseconds(500), happened) { return }
+            let isCertain = took < ClickWindow.certainTap
+            if await Wait.until(timeout: isCertain ? .seconds(60) : .milliseconds(500), happened) || isCertain { return }
         }
     }
 
