@@ -99,6 +99,27 @@ struct InputChoicesTests {
         #expect(session.inputChoices == InputChoices() && session.parsed.candidates.isEmpty && session.parsed.recoveries.count == 2)
     }
 
+    /// An earlier input's ad on the device, with the same candidate id: neither a paste nor a choice renders over it,
+    /// although the new bid suggests another placement.
+    @Test func neitherAPasteNorAChoiceRendersOverAnEarlierAd() async throws {
+        let input = InputSession()
+        let session = input.session
+        let video = InputTexts.response(InputTexts.bid("v", mtype: 2, adm: InputTexts.vast), id: "r2")
+        for text in [video, #"{"data":"# + video + "}"] {
+            await input.paste(InputTexts.response(InputTexts.bid("b1")))
+            session.render()
+            #expect(await input.rendered())
+            let renders = session.lifecycleLog.filter { $0.label.hasPrefix("render bid") }.count
+            await input.paste(text)
+            if let offer = session.parsed.recoveries.first { session.use(offer) }
+            #expect(await input.parsed { $0.responseID == "r2" })
+            #expect(session.selectedCandidateID == "0.0" && session.placement != .inlineBanner)
+            try await Task.sleep(for: .milliseconds(30))
+            #expect(session.lifecycleLog.filter { $0.label.hasPrefix("render bid") }.count == renders, "\(text.prefix(12))")
+            #expect(session.prepared == nil || session.renderIsStale)
+        }
+    }
+
     /// A stale offer (of a text that was replaced meanwhile) reads nothing.
     @Test func anOfferOfAnotherTextIsRefused() async throws {
         let input = InputSession()

@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **What to do with an input that cannot be read.** A JSON error says line, column and what is wrong (it said "The data couldn't be read"), in the response and in the request, and a click puts the caret there. A response found in an envelope, an array, a string or a log line is offered ("Use the response found at /data"), as are a lone bid, a `seatbid` member and markup next to other members; a bid request in the Response field can be moved to the Request field. Nothing is read until it is chosen; the choice is an `input.recovered` issue, and an edit ends it.
+- **Issues lead to their place.** A click selects an issue's path in the editor, through envelopes, escapes, Native JSON in a string and inline VAST (`VAST/Ad[1]/InLine/Impression`). With several bids, **This Bid** hides the issues of the others.
+- **Render as VAST / Native / HTML** for a bid whose markup plainly is that while `mtype`, the impression or the AdCOM media says otherwise. The default stays what the bid says; the choice is per bid, shown as overridden (the bid list, the notice, the log) and gone with the input.
+- **Bid list**: bids under their impressions in response order, with price, format, size, seat and an issue dot. A long id no longer pushes the price out.
+- **File ▸ Open…** (⌘O) and files dropped on (or pasted into) the Response and Request editors: JSON, XML, VAST, HTML, text and log files, at most 10 MB. An empty editor offers Paste, Open and three samples.
+- Warnings for trailing commas (`input.json.trailingComma`, `request.json.trailingComma`), and for an OpenRTB 3.0 `display.adm` that is VAST or Native.
+
+### Changed
+
+- The status line and the bid list say that markup pasted on its own has no bid: no price and no win, billing or loss notice (it read "1 bid", 0.00 USD).
+
+### Fixed
+
+- Undo and Redo in an editor reach the parsed input (on macOS 27 the editor changed and the bids did not).
+- A byte order mark before a response made it unrecognised.
+- In Simulated mode, pasting a bid of another kind while an ad was on the device could render it by itself (the new placement rendered "the same" candidate again). The old ad is removed; Render shows the new one.
+
 ## [1.9.1] - 2026-12-01
 
 ### Fixed

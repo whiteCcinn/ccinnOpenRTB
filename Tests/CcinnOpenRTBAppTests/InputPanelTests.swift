@@ -67,6 +67,7 @@ private final class FakeDrag: NSObject, NSDraggingInfo {
     var draggingSourceOperationMask: NSDragOperation { .copy }
     var draggingLocation: NSPoint { .zero }
     var draggedImageLocation: NSPoint { .zero }
+    /// Nonisolated in some SDKs, main-actor in others: this satisfies both.
     nonisolated var draggedImage: NSImage? { nil }
     var draggingSource: Any? { nil }
     var draggingSequenceNumber: Int { 1 }

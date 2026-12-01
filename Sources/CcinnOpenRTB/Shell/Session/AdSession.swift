@@ -444,7 +444,8 @@ final class AdSession: AdRenderingHost {
     }
 
     /// The ad on the device belongs to the device and placement it was rendered for. Simulated mode renders the bid again
-    /// (nothing leaves the machine); Real mode removes it, so real trackers only follow an explicit Render.
+    /// (nothing leaves the machine); Real mode removes it, so real trackers only follow an explicit Render. So does an ad
+    /// that is not the selected bid's any more: another input's bid is never rendered by arriving in its place.
     private func impressionContextChanged() {
         switch phase {
         case .ready, .preparing, .needsRealMode:
@@ -452,7 +453,7 @@ final class AdSession: AdRenderingHost {
         case .idle, .noBid, .failed, .lost:
             return
         }
-        if monitor.mode == .simulated, let rendered = prepared?.candidate.id ?? selectedCandidateID, rendered == selectedCandidateID {
+        if monitor.mode == .simulated, let rendered = prepared?.candidate.id ?? selectedCandidateID, rendered == selectedCandidateID, !renderIsStale {
             render()
         } else {
             reset()

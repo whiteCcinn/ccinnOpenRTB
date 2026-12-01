@@ -148,7 +148,7 @@ struct InputRecoveryTests {
         #expect(offer.content == .bidRequest && offer.actionTitle == "Move it to the Request field")
         #expect(offer.text(in: request) == request)
         // It is never read as a response.
-        #expect(InputParser.parse(request, request: nil, using: offer).kind == pasted.kind)
+        #expect(InputParser.parse(request, request: nil, using: offer) == pasted)
 
         let exchange = #"{"request":"# + request + #","response":"# + Self.response + "}"
         let both = InputParser.parse(exchange)
