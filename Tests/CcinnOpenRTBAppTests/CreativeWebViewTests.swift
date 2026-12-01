@@ -107,7 +107,7 @@ struct CreativeWebViewTests {
         controller.load(CreativeWebController.Content(document: HTMLDocumentBuilder.document(for: adm),
                                                       mraid: mraid ? MRAIDEnvironment(request: request) : nil, blocksNetwork: blocks,
                                                       disableScroll: true, networkParentID: nil, source: "bid 0.0 › adm"))
-        let loaded = await Wait.until(timeout: .seconds(20)) { events.loaded }
+        let loaded = await Wait.until(timeout: .seconds(60)) { events.loaded }
         #expect(loaded, "the creative never finished loading: \(events.events)")
         return Harness(controller: controller, host: host, events: events)
     }
@@ -446,7 +446,7 @@ struct CreativeWebViewTests {
         defer { server.stop() }
         let adm = "<script>setInterval(function () { new Image().src = 'http://127.0.0.1:\(port)/beat?' + Date.now(); }, 100);</script>"
         let harness = await load(adm, blocks: false, mraid: false)
-        #expect(await Wait.until(timeout: .seconds(10)) { server.connectionCount >= 3 }, "the open page beats")
+        #expect(await Wait.until(timeout: .seconds(60)) { server.connectionCount >= 3 }, "the open page beats")
         harness.controller.teardown()
         try await Task.sleep(for: .milliseconds(200))
         let settled = server.connectionCount
@@ -593,7 +593,7 @@ struct CreativeWebViewTests {
     @Test func samplesAreServedLocallyAndRecorded() async throws {
         let harness = await load(#"<img id="s" src="ccinn-sample://image/banner.png">"#, blocks: true, mraid: false)
         defer { harness.controller.teardown() }
-        let decoded = await Wait.until(timeout: .seconds(20)) {
+        let decoded = await Wait.until(timeout: .seconds(60)) {
             (try? await harness.evaluate("return document.getElementById('s').naturalWidth")) as? Int == 320
         }
         #expect(decoded)

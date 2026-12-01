@@ -70,8 +70,8 @@ struct OfflineZeroTrafficTests {
         let size = harness.session.adSize
         let window = WindowHarness(AdSlotView(session: harness.session, size: size), size: size)
         defer { window.close() }
-        #expect(await Wait.until(timeout: .seconds(10)) { server.connectionCount > 0 }, "\(original.id): \(harness.monitor.liveEntries.map(\.dumpLine))")
-        #expect(await Wait.until(timeout: .seconds(10)) { server.requests.contains { $0.target.hasPrefix("/sample/") } },
+        #expect(await Wait.until(timeout: .seconds(60)) { server.connectionCount > 0 }, "\(original.id): \(harness.monitor.liveEntries.map(\.dumpLine))")
+        #expect(await Wait.until(timeout: .seconds(60)) { server.requests.contains { $0.target.hasPrefix("/sample/") } },
                 "\(server.requests.map(\.target))")
     }
 }

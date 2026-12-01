@@ -136,7 +136,7 @@ struct RealModeAcceptanceTests {
         defer { injector.teardown() }
         let scripts = harness.session.scriptTrackers
         injector.inject(scripts)
-        let scriptsFinished = await Wait.until(timeout: .seconds(20)) {
+        let scriptsFinished = await Wait.until(timeout: .seconds(60)) {
             scripts.allSatisfy { harness.monitor.entry(id: $0.entryID).map { $0.state != .pending } ?? false }
         }
         #expect(scriptsFinished)

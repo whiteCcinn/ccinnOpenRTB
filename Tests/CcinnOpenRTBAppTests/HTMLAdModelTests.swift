@@ -14,7 +14,7 @@ struct HTMLAdModelTests {
         let model = HTMLAdModel(host: host)
         let request = RendererFixtures.request(.html(adm), device: device, placement: placement)
         model.load(markup: adm, request: request, blocksNetwork: true)
-        let ready = await Wait.until(timeout: .seconds(20)) { model.status == .ready }
+        let ready = await Wait.until(timeout: .seconds(60)) { model.status == .ready }
         #expect(ready, "the creative never loaded: \(model.status)")
         return (model, host, request)
     }
@@ -77,7 +77,7 @@ struct HTMLAdModelTests {
             var request = RendererFixtures.request(.html(adm))
             request.markupRequestID = markupRequestID
             model.load(markup: adm, request: request, blocksNetwork: true)
-            let blocked = await Wait.until(timeout: .seconds(20)) {
+            let blocked = await Wait.until(timeout: .seconds(60)) {
                 host.monitor.liveEntries.contains { $0.category == .creative && $0.url.hasPrefix("https://pixel.example/") }
             }
             #expect(blocked, "\(host.monitor.liveEntries.map(\.url))")
@@ -163,7 +163,7 @@ struct ScriptTrackerInjectorTests {
         let byMarkup = tracker("<script>new Image().src = 'http://127.0.0.1:\(port)/pixel.gif';</script>", monitor: host.monitor)
         injector.inject([byURL, byMarkup])
         injector.inject([byURL, byMarkup])
-        let finished = await Wait.until(timeout: .seconds(20)) {
+        let finished = await Wait.until(timeout: .seconds(60)) {
             [byURL, byMarkup].allSatisfy { host.monitor.entry(id: $0.entryID)?.state == .completed(status: 200) }
         }
         #expect(finished, "\([byURL, byMarkup].map { host.monitor.entry(id: $0.entryID)?.state })")

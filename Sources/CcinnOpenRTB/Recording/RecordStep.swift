@@ -1,11 +1,12 @@
 import AppKit
 import RTBKit
 
-/// What a scripted recording does on the device, in order: `wait 2; tap 200,640; drag 300,400 60,400; back; rotate`.
-/// Points are the device's, from its screens' top-left corner.
+/// What a scripted recording does, in order: `wait 2; tap 200,640; drag 300,400 60,400; back; rotate; press 1180,60`.
+/// Points are the device's, from its screens' top-left corner; those of `press` are the window's, from its own.
 enum RecordStep: Equatable {
     case wait(Double)
     case tap(CGPoint)
+    case press(CGPoint)
     case drag(CGPoint, CGPoint)
     case rotate
     case fold
@@ -38,6 +39,9 @@ enum RecordStep: Equatable {
         case ("tap", 1):
             guard let point = Self.point(arguments[0]) else { return nil }
             self = .tap(point)
+        case ("press", 1):
+            guard let point = Self.point(arguments[0]) else { return nil }
+            self = .press(point)
         case ("drag", 2):
             guard let start = Self.point(arguments[0]), let end = Self.point(arguments[1]) else { return nil }
             self = .drag(start, end)
@@ -95,6 +99,11 @@ struct RecordStepPlayer {
             while goOn(), RecordingClock.now() < end { try? await Task.sleep(for: Self.frame) }
         case let .tap(point):
             await drag(from: point, to: point, moves: 0, locator: locator)
+        case let .press(point):
+            let location = CGPoint(x: point.x, y: window.frame.height - point.y)
+            post(.leftMouseDown, atWindowPoint: location)
+            try? await Task.sleep(for: Self.press)
+            post(.leftMouseUp, atWindowPoint: location)
         case let .drag(start, end):
             await drag(from: start, to: end, moves: 24, locator: locator)
         case .rotate: session.landscape.toggle()
@@ -131,8 +140,12 @@ struct RecordStepPlayer {
     }
 
     private func post(_ type: NSEvent.EventType, at point: CGPoint, locator: DeviceLocator) {
-        guard let location = locator.windowPoint(ofScreenPoint: point),
-              let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        guard let location = locator.windowPoint(ofScreenPoint: point) else { return }
+        post(type, atWindowPoint: location)
+    }
+
+    private func post(_ type: NSEvent.EventType, atWindowPoint location: CGPoint) {
+        guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                                              pressure: type == .leftMouseUp ? 0 : 1) else { return }
         NSApp.postEvent(event, atStart: false)

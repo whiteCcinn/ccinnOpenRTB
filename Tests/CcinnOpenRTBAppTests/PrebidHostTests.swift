@@ -180,7 +180,11 @@ struct PrebidHostTests {
             events.contains { $0.type == "bidsBack" } && events.contains { $0.type == "probe" } && events.contains { $0.type == "sync" }
                 && events.contains { $0.type == "log" && $0.payload.contains("Script blocked") }
         }
-        #expect(done, "\(events.map { "\($0.type) \($0.payload.prefix(300))" })")
+        #expect(done, """
+        \(events.map { "\($0.type) \($0.payload.prefix(300))" })
+        \(outcomes)
+        \(fixture.transport.requests.map { "\($0.method) \($0.url)" })
+        """)
 
         let bids = PrebidBid.parseList(try #require(events.first { $0.type == "bidsBack" }?.payload))
         #expect(bids.map(\.cpm) == [2.5])

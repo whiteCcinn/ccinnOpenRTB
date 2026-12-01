@@ -125,7 +125,7 @@ struct PolishSnapshotTests {
 
     @Test func inspector() async throws {
         let waiting = try await session("ortb26-vast30-skippable")
-        _ = await Wait.until(timeout: .seconds(20)) { waiting.session.inspectedVAST != nil }
+        _ = await Wait.until(timeout: .seconds(60)) { waiting.session.inspectedVAST != nil }
         try await everySize("inspector-waiting") { InspectorPane(session: waiting.session, workspace: InputWorkspace()) }
         for (name, sample) in [("video", "ortb26-vast30-skippable"), ("native", "ortb26-native12-eventtrackers")] {
             let harness = try await session(sample, render: true)

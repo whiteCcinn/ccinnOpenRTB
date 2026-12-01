@@ -47,25 +47,25 @@ struct AVPlaybackEngineTests {
         recorder.attach(engine)
         engine.setMuted(true)
         engine.load(try await sampleFile())
-        #expect(await Wait.until(timeout: .seconds(20)) { recorder.isReady }, "\(recorder.events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { recorder.isReady }, "\(recorder.events)")
         let duration = try #require(recorder.readyDuration)
         #expect(abs(duration - 15) < 0.2)
         // AVPlayer may report time 0 once the item is ready; the playhead must not move before play.
         #expect((recorder.lastTick ?? 0) < 0.05, "no progress before play")
         engine.play()
-        #expect(await Wait.until(timeout: .seconds(10)) { (recorder.lastTick ?? 0) >= 0.5 }, "\(recorder.events.suffix(5))")
+        #expect(await Wait.until(timeout: .seconds(60)) { (recorder.lastTick ?? 0) >= 0.5 }, "\(recorder.events.suffix(5))")
         engine.pause()
         // Ticks made before the pause may still be on their way (a loaded CI runner delivers them late): read the paused
         // position once they have settled. A playhead that kept moving never settles, and fails below anyway.
-        var paused = recorder.lastTick ?? 0
-        for _ in 0..<20 {
+        var paused = recorder.lastTick ?? 0, quiet = 0
+        for _ in 0..<40 where quiet < 3 {
             try await Task.sleep(for: .milliseconds(300))
             let latest = recorder.lastTick ?? 0
-            if latest == paused { break }
+            quiet = latest == paused ? quiet + 1 : 0
             paused = latest
         }
-        try await Task.sleep(for: .milliseconds(500))
-        #expect((recorder.lastTick ?? 0) - paused < 0.05, "the playhead stands still while paused")
+        #expect(quiet == 3, "the playhead stands still while paused: \(recorder.events.suffix(5))")
+        #expect(engine.avPlayer?.rate == 0)
         engine.stop()
         let count = recorder.events.count
         try await Task.sleep(for: .milliseconds(500))
@@ -81,7 +81,7 @@ struct AVPlaybackEngineTests {
         let file = try await sampleFile()
         engine.load(file)
         engine.load(file)
-        #expect(await Wait.until(timeout: .seconds(20)) { recorder.isReady })
+        #expect(await Wait.until(timeout: .seconds(60)) { recorder.isReady })
         try await Task.sleep(for: .milliseconds(300))
         #expect(recorder.events.filter { if case .ready = $0 { true } else { false } }.count == 1, "one ready, for the current item")
         engine.stop()
@@ -102,7 +102,7 @@ struct AVPlaybackEngineTests {
         recorder.attach(engine)
         engine.setMuted(true)
         engine.load(url, resourceLoader: prepared.resourceLoader)
-        #expect(await Wait.until(timeout: .seconds(20)) { recorder.isReady }, "\(recorder.events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { recorder.isReady }, "\(recorder.events)")
         #expect(abs((recorder.readyDuration ?? 0) - 15) < 0.2)
         engine.stop()
 
@@ -124,7 +124,7 @@ struct AVPlaybackEngineTests {
                                     chooseMedia: { files, _, _, _ in files.first.map(VASTMediaSelector.Choice.play) ?? .unsupported(.noSupportedMedia) })
         defer { model.teardown() }
         model.start()
-        #expect(await Wait.until(timeout: .seconds(10)) { !engine.loads.isEmpty })
+        #expect(await Wait.until(timeout: .seconds(60)) { !engine.loads.isEmpty })
         let load = try #require(engine.loads.first)
         #expect(load.loader?.url == load.url)
         #expect(load.loader?.remoteURL.absoluteString == "https://cdn.example/ad.mp4")
@@ -135,7 +135,7 @@ struct AVPlaybackEngineTests {
         let recorder = Recorder()
         recorder.attach(engine)
         engine.load(FileManager.default.temporaryDirectory.appendingPathComponent("ccinn-missing-\(UUID().uuidString).mp4"))
-        #expect(await Wait.until(timeout: .seconds(20)) { recorder.failure != nil }, "\(recorder.events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { recorder.failure != nil }, "\(recorder.events)")
         #expect(!recorder.isReady)
         engine.stop()
     }

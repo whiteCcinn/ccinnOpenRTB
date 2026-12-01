@@ -30,6 +30,9 @@ private struct SettingsTabs: View {
             AgentSettingsView()
                 .tabItem { Label("Coding agents", systemImage: "terminal") }
                 .tag(AgentSettings.settingsTab)
+            AssistantSettingsView()
+                .tabItem { Label("Assistant", systemImage: "sparkles") }
+                .tag("assistant")
         }
     }
 }

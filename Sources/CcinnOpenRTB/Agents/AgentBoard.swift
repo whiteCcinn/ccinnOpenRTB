@@ -95,7 +95,13 @@ final class AgentBoard {
         guard !isLoaded else { return }
         isLoaded = true
         guard let store, retentionDays() > 0 else { return }
-        questions = (store.load() + questions).suffix(Self.capacity)
+        // Windows are numbered anew in every run: an `S1` of an earlier one is another window now.
+        let kept = store.load().map { question in
+            var question = question
+            question.session = nil
+            return question
+        }
+        questions = (kept + questions).suffix(Self.capacity)
         dropOld()
     }
 

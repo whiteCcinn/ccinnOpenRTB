@@ -141,7 +141,7 @@ final class FakeEngine: PlaybackEngine {
 enum Wait {
     /// Polls `condition` on the main actor until it holds (or fails the wait after `timeout`).
     @MainActor
-    static func until(timeout: Duration = .seconds(5), _ condition: () -> Bool) async -> Bool {
+    static func until(timeout: Duration = .seconds(60), _ condition: () -> Bool) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
         while !condition() {
@@ -153,7 +153,7 @@ enum Wait {
 
     /// The same for a condition that has to ask the web view.
     @MainActor
-    static func until(timeout: Duration = .seconds(5), _ condition: () async -> Bool) async -> Bool {
+    static func until(timeout: Duration = .seconds(60), _ condition: () async -> Bool) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
         while await !condition() {

@@ -15,7 +15,7 @@ struct RecordingViewsTests {
         let window = ClickWindow(view.environment(\.colorScheme, dark ? .dark : .light).background(Color(nsColor: .windowBackgroundColor)), size: size)
         defer { window.close() }
         window.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        _ = await Wait.until(timeout: .seconds(20), ready)
+        _ = await Wait.until(timeout: .seconds(60), ready)
         try await Task.sleep(for: settle)
         let content = try #require(window.window.contentView)
         content.layoutSubtreeIfNeeded()

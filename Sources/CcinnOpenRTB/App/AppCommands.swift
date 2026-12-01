@@ -19,6 +19,7 @@ struct AppCommands: Commands {
             RecordingCommandSection(recorder: recorder)
         }
         PanelCommands()
+        AssistantCommands()
     }
 
     private func zoom(_ step: (Double) -> ZoomSetting) {

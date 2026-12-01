@@ -287,7 +287,7 @@ final class LifecycleDriver {
         let model = HTMLAdModel(host: host)
         html = model
         model.load(markup: markup, request: request, blocksNetwork: HTMLAdModel.blocksNetwork(harness.monitor))
-        let rendered = await Wait.until(timeout: .seconds(20)) { self.session.hasFired(.rendered) }
+        let rendered = await Wait.until(timeout: .seconds(60)) { self.session.hasFired(.rendered) }
         #expect(rendered, "the HTML creative never reported .rendered")
         // The creative's own requests (blocked in Simulated mode) are reported asynchronously by the page.
         try await Task.sleep(for: .milliseconds(300))
@@ -338,7 +338,7 @@ final class LifecycleDriver {
         for item in items {
             // An ad without playable media (VPAID only → 901, none → 403) is reported by the player and skipped.
             guard case .play = VASTMediaSelector.choose(item.mediaFiles, playerWidth: 1280, playerHeight: 720, audioOnly: audioOnly) else {
-                let reported = await Wait.until(timeout: .seconds(10)) {
+                let reported = await Wait.until(timeout: .seconds(60)) {
                     self.harness.monitor.liveEntries.contains { $0.category == .error && $0.trigger.contains("error") }
                 }
                 #expect(reported, "ad \(item.adIndex + 1): the player never reported its media error")

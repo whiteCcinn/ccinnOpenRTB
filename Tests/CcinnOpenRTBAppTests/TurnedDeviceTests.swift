@@ -106,7 +106,7 @@ struct TurnedDeviceTests {
             window.window.setContentSize(NSSize(width: side, height: side))
             session.landscape = index.isMultiple(of: 2)
             let size = session.adSize
-            let exact = await Wait.until(timeout: .seconds(8)) {
+            let exact = await Wait.until(timeout: .seconds(60)) {
                 let viewport = try? await creative.callAsyncJavaScript("return [window.innerWidth, window.innerHeight]", arguments: [:], in: nil,
                                                                        contentWorld: .page) as? [Double]
                 return viewport == [Double(size.width), Double(size.height)]

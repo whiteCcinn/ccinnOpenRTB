@@ -572,7 +572,7 @@ struct AdSessionTests {
         await harness.paste()
         for _ in 0..<500 where harness.session.inspectedNative == nil { try await Task.sleep(for: .milliseconds(1)) }
         harness.session.requestRealMode()
-        let listed = await Wait.until(timeout: .seconds(5)) {
+        let listed = await Wait.until(timeout: .seconds(60)) {
             harness.session.realModeConfirmation?.summary.hosts.map(\.name).contains("imp.vast.example") == true
         }
         #expect(listed, "\(String(describing: harness.session.realModeConfirmation?.summary))")

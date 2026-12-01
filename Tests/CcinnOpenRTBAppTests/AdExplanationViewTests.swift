@@ -162,27 +162,23 @@ struct AdExplanationViewTests {
         let session = try await self.session("ortb26-vast30-skippable")
         let window = ClickWindow(AdExplanationChip(session: session).defaultAppStorage(defaults), size: CGSize(width: 400, height: 80))
         defer { window.close() }
-        func popoverIsOpen() -> Bool { NSApp.windows.contains { $0.isVisible && $0.className.contains("Popover") } }
-        #expect(!popoverIsOpen())
-        for _ in 0..<40 where !popoverIsOpen() {
-            window.click(x: 200, y: 40)
-            _ = await Wait.until(timeout: .milliseconds(500)) { popoverIsOpen() }
-        }
-        #expect(popoverIsOpen())
-        #expect(defaults.bool(forKey: AdExplanationHint.dismissedKey))
-        // It is as tall as what it says, up to a screenful.
-        // Other suites' popovers may be open too.
+        // Other suites' popovers may be open too, and their clicks close a transient one.
         func contents() -> [NSView] {
             NSApp.windows.filter { $0.isVisible && $0.className.contains("Popover") }.compactMap { $0.contentViewController?.view }
         }
+        // It is as tall as what it says, up to a screenful.
         func content() -> NSView? {
             contents().first { view in
                 let size = view.frame.size
                 return abs(size.width - AdExplanationView.width) < 1 && size.height > 300 && size.height <= AdExplanationView.maxHeight + 120
             }
         }
-        let fits = await Wait.until(timeout: .seconds(60)) { content() != nil }
-        #expect(fits, "\(contents().map(\.frame.size))")
+        for _ in 0..<40 where content() == nil {
+            window.click(x: 200, y: 40)
+            _ = await Wait.until(timeout: .seconds(3)) { content() != nil }
+        }
+        #expect(content() != nil, "\(contents().map(\.frame.size))")
+        #expect(defaults.bool(forKey: AdExplanationHint.dismissedKey))
         if let path = ProcessInfo.processInfo.environment["CCINN_EXPLAIN_SNAPSHOTS"], let view = content(),
            let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
             view.cacheDisplay(in: view.bounds, to: bitmap)

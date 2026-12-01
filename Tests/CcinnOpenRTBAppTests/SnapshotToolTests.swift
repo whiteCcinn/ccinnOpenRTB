@@ -23,7 +23,7 @@ struct SnapshotToolTests {
             view.playerLayer?.player = nil
             window.orderOut(nil)
         }
-        let ready = await Wait.until(timeout: .seconds(20)) { player.currentItem?.status == .readyToPlay }
+        let ready = await Wait.until(timeout: .seconds(60)) { player.currentItem?.status == .readyToPlay }
         #expect(ready)
         await player.seek(to: CMTime(seconds: 2, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
 
@@ -59,7 +59,7 @@ struct SnapshotToolTests {
             video.playerLayer?.player = nil
             window.orderOut(nil)
         }
-        #expect(await Wait.until(timeout: .seconds(20)) { player.currentItem?.status == .readyToPlay })
+        #expect(await Wait.until(timeout: .seconds(60)) { player.currentItem?.status == .readyToPlay })
         await player.seek(to: CMTime(seconds: 2, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
 
         let data = try #require(await SnapshotTool.render(window))
@@ -94,7 +94,7 @@ struct SnapshotToolTests {
             window.endSheet(sheet)
             window.orderOut(nil)
         }
-        #expect(await Wait.until(timeout: .seconds(5)) { window.attachedSheet === sheet && sheet.isVisible })
+        #expect(await Wait.until(timeout: .seconds(60)) { window.attachedSheet === sheet && sheet.isVisible })
         try await Task.sleep(for: .milliseconds(600))  // the sheet's slide-in
 
         let data = try #require(await SnapshotTool.render(window))

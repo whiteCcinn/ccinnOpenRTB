@@ -102,6 +102,7 @@ struct AgentBoardTests {
         let again = AgentBoard(store: store, retentionDays: { 30 })
         again.load()
         #expect(again.questions.map(\.text) == ["Why?"] && again.questions.first?.answer?.references.first?.label == "a.go:3")
+        #expect(again.questions.first?.session == nil, "the S1 of this run is another window")
         #expect(again.ask("Next?", evidence: "", session: nil)?.label == "Q2")
         again.removeAll()
         AgentBoardStore.flush()

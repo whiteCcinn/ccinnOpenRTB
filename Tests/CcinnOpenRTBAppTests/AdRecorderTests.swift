@@ -531,7 +531,7 @@ struct RecordLaunchTests {
         #expect(!LaunchOptions(arguments: ["app", "--record", "/tmp/a.mp4"]).isEmpty, "a recording without a sample is answered, not ignored")
     }
 
-    @Test(arguments: [("wait 2", RecordStep.wait(2)), ("tap 10,20", .tap(CGPoint(x: 10, y: 20))), ("TAP:10,20", .tap(CGPoint(x: 10, y: 20))),
+    @Test(arguments: [("wait 2", RecordStep.wait(2)), ("tap 10,20", .tap(CGPoint(x: 10, y: 20))), ("press 30,4", .press(CGPoint(x: 30, y: 4))), ("TAP:10,20", .tap(CGPoint(x: 10, y: 20))),
                       ("drag 1,2 3,4", .drag(CGPoint(x: 1, y: 2), CGPoint(x: 3, y: 4))), ("rotate", .rotate), ("fold", .fold), ("back", .back),
                       ("render", .render), ("close", .close), ("scroll -200", .scroll(-200)), ("visibility 0.5", .visibility(0.5)), ("zoom fit", .zoom(.fit)),
                       ("zoom 1.5", .zoom(.scale(1.5)))])
@@ -539,7 +539,7 @@ struct RecordLaunchTests {
         #expect(RecordStep(text) == step)
     }
 
-    @Test(arguments: ["", "wait", "wait -1", "wait nan", "wait 99999", "tap", "tap 1", "tap 1,", "tap a,b", "tap inf,2", "drag 1,2", "zoom", "zoom -1", "visibility 2", "rotate 3", "device iphone-duo"])
+    @Test(arguments: ["", "wait", "wait -1", "wait nan", "wait 99999", "tap", "tap 1", "tap 1,", "tap a,b", "tap inf,2", "press", "press 5", "press 1,nan", "drag 1,2", "zoom", "zoom -1", "visibility 2", "rotate 3", "device iphone-duo"])
     func notSteps(text: String) {
         #expect(RecordStep(text) == nil)
     }

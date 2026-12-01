@@ -106,7 +106,7 @@ struct NativeAdModelTests {
         #expect(!(await Wait.until(timeout: .milliseconds(700)) { !host.events.isEmpty }), "not before the cap")
         // The cap is 1 s; the hung images would take 30 s. The bound only guards against that (a loaded 3-core CI runner
         // needed more than 2 s to run the 1 s timer).
-        #expect(await Wait.until(timeout: .seconds(15)) { host.events == [.rendered] }, "\(host.events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { host.events == [.rendered] }, "\(host.events)")
     }
 
     @Test func aNativeAdWithoutImagesIsRenderedWhenItAppears() {

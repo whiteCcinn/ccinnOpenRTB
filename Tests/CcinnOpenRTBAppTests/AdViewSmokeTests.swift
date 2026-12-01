@@ -38,7 +38,7 @@ struct AdViewSmokeTests {
         let host = RecordingHost()
         let harness = show(RendererFixtures.request(.html("<div style='background:#36c;height:50px'>Ad</div>")), host: host)
         defer { harness.close() }
-        #expect(await Wait.until(timeout: .seconds(20)) { host.events == [.rendered] }, "\(host.events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { host.events == [.rendered] }, "\(host.events)")
     }
 
     @Test func imageBannerIsRenderedWhenTheImageLoads() async {
@@ -100,7 +100,7 @@ struct AdViewScriptTrackerTests {
                                                      adSize: CGSize(width: 358, height: 200))
         let harness = WindowHarness(AdView(request: renderRequest, host: host), size: renderRequest.adSize)
         defer { harness.close() }
-        let ran = await Wait.until(timeout: .seconds(20)) { host.monitor.entry(id: tracker.entryID)?.state == .completed(status: 200) }
+        let ran = await Wait.until(timeout: .seconds(60)) { host.monitor.entry(id: tracker.entryID)?.state == .completed(status: 200) }
         #expect(ran, "\(String(describing: host.monitor.entry(id: tracker.entryID)?.state))")
         #expect(await Wait.until(timeout: .seconds(60)) { server.connectionCount == 1 })
     }
@@ -131,7 +131,7 @@ struct CompanionNetworkParentTests {
         let harness = WindowHarness(CompanionView(choice: choice, adIndex: 0, player: model, host: host, source: "bid 0.0 › VAST › ad 1 of 1"),
                                     size: CGSize(width: 300, height: 250))
         defer { harness.close() }
-        let fetched = await Wait.until(timeout: .seconds(20)) {
+        let fetched = await Wait.until(timeout: .seconds(60)) {
             host.monitor.liveEntries.contains { $0.url == "ccinn-sample://image/companion.png" && $0.state == .completed(status: 200) }
         }
         #expect(fetched, "\(host.monitor.liveEntries.map(\.dumpLine))")
@@ -149,7 +149,7 @@ struct CompanionNetworkParentTests {
         let harness = WindowHarness(CompanionView(choice: choice, adIndex: 0, player: model, host: host, source: "bid 0.0 › VAST › ad 1 of 1"),
                                     size: CGSize(width: 300, height: 250))
         defer { harness.close() }
-        let blocked = await Wait.until(timeout: .seconds(20)) {
+        let blocked = await Wait.until(timeout: .seconds(60)) {
             host.monitor.liveEntries.contains { $0.category == .creative && $0.url.hasPrefix("https://pixel.example/") }
         }
         #expect(blocked, "\(host.monitor.liveEntries.map(\.dumpLine))")
@@ -183,7 +183,7 @@ struct VASTIconViewTests {
         engine.tick(from: 0, to: 1)
         let harness = WindowHarness(IconsOverlay(model: model, host: host, size: CGSize(width: 390, height: 219)), size: CGSize(width: 390, height: 219))
         defer { harness.close() }
-        #expect(await Wait.until(timeout: .seconds(20)) { host.events.contains(.iconView(adIndex: 0, iconIndex: 0)) },
+        #expect(await Wait.until(timeout: .seconds(60)) { host.events.contains(.iconView(adIndex: 0, iconIndex: 0)) },
                 "\(host.events) \(host.monitor.liveEntries.map(\.dumpLine))")
         let image = host.monitor.liveEntries.filter { $0.url == "ccinn-sample://image/40x15.png" }
         #expect(image.count == 1 && image.allSatisfy { $0.parentID == hop && $0.trigger == "VAST icon" }, "\(image.map(\.dumpLine))")

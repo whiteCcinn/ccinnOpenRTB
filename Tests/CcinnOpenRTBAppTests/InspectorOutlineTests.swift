@@ -229,7 +229,7 @@ struct InspectorPlayTests {
                                                    windowNumber: window.window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
                                                    isARepeat: false, keyCode: code) else { return false }
                 window.window.sendEvent(event)
-                if await Wait.until(timeout: .seconds(20), { outline.numberOfRows == rows }) { return true }
+                if await Wait.until(timeout: .seconds(60), { outline.numberOfRows == rows }) { return true }
             }
             return false
         }

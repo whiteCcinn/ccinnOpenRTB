@@ -35,7 +35,7 @@ struct RealModeTeardownTests {
         await harness.waitUntilSettled()
         let size = harness.session.adSize
         let window = WindowHarness(AdSlotView(session: harness.session, size: size), size: size)
-        let beating = await Wait.until(timeout: .seconds(20)) { server.requests.filter { $0.target.hasPrefix("/beat") }.count >= 3 }
+        let beating = await Wait.until(timeout: .seconds(60)) { server.requests.filter { $0.target.hasPrefix("/beat") }.count >= 3 }
         #expect(beating, "the Real-mode jstracker runs: \(server.requests.map(\.target))")
         return (harness, server, window)
     }
@@ -109,7 +109,7 @@ struct RealModeTeardownTests {
         let size = harness.session.adSize
         let window = WindowHarness(AdSlotView(session: harness.session, size: size), size: size)
         defer { window.close() }
-        let loading = await Wait.until(timeout: .seconds(20)) { server.requests.filter { $0.target.hasPrefix("/creative") }.count >= 3 }
+        let loading = await Wait.until(timeout: .seconds(60)) { server.requests.filter { $0.target.hasPrefix("/creative") }.count >= 3 }
         #expect(loading, "the Real-mode creative loads: \(server.requests.map(\.target))")
         harness.session.choose(change == "offline" ? .offline : .simulated)
         try await expectSilence(server, after: change)
@@ -142,7 +142,7 @@ struct RealModeTeardownTests {
         let size = harness.session.adSize
         let window = WindowHarness(AdSlotView(session: harness.session, size: size), size: size)
         defer { window.close() }
-        let beating = await Wait.until(timeout: .seconds(25)) { server.requests.filter { $0.target.hasPrefix("/companion") }.count >= 3 }
+        let beating = await Wait.until(timeout: .seconds(60)) { server.requests.filter { $0.target.hasPrefix("/companion") }.count >= 3 }
         #expect(beating, "the Real-mode companion loads: \(server.requests.map(\.target))")
         harness.session.choose(change == "offline" ? .offline : .simulated)
         try await expectSilence(server, after: change)

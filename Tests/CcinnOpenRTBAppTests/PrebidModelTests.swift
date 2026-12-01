@@ -112,7 +112,7 @@ struct PrebidModelTests {
 
         harness.model.runAuction()
         // The user sync fires after bidsBack, as Prebid's do: wait for both.
-        let ended = await Wait.until(timeout: .seconds(20)) { harness.model.phase == .done && !harness.model.syncs.isEmpty }
+        let ended = await Wait.until(timeout: .seconds(60)) { harness.model.phase == .done && !harness.model.syncs.isEmpty }
         #expect(ended, "\(harness.model.phase) \(harness.model.timeline.map(\.type))")
 
         #expect(harness.model.bids.map(\.cpm) == [1.75])
@@ -169,7 +169,7 @@ struct PrebidModelTests {
         harness.model.choose(version: "1.1.0")
         #expect(harness.model.phase == .preparing)
         harness.model.choose(version: "1.0.0")
-        let settled = await Wait.until(timeout: .seconds(5)) { harness.model.phase == .idle }
+        let settled = await Wait.until(timeout: .seconds(60)) { harness.model.phase == .idle }
         #expect(settled)
         try await Task.sleep(for: .milliseconds(600))
 

@@ -30,6 +30,8 @@ struct SingleGateAcceptanceTests {
             let size = harness.session.adSize
             window = WindowHarness(AdSlotView(session: harness.session, size: size), size: size)
             try await Task.sleep(for: .seconds(2))
+            // A starved machine is still connecting then, and `lose` would cancel what this test is about.
+            _ = await Wait.until(timeout: .seconds(30)) { !server.requests.isEmpty || !harness.monitor.liveEntries.contains { $0.state == .pending } }
             for action in FireActions.sections(for: harness.session.prepared).flatMap(\.actions) {
                 harness.session.fireManually(action.event)
             }
@@ -50,8 +52,12 @@ struct SingleGateAcceptanceTests {
                     "\(sampleID): \(count)× \(target) on the wire, \(recorded[target] ?? 0) recorded\n\(entries.map(\.dumpLine).joined(separator: "\n"))")
         }
         #expect(server.connectionCount == server.requests.count, "one request per connection: nothing half-sent")
-        // Not vacuous: what the session records as sent reaches this server (media, images, tags of the sample).
-        if !sent.isEmpty { #expect(!server.requests.isEmpty, "\(sampleID): recorded sends never reached the server") }
+        // Not vacuous: what the session records as answered reached this server (media, images, tags of the sample). What
+        // `lose` cancelled before it was on the wire did not.
+        let answered = sent.contains { entry in
+            if case .completed = entry.state { true } else { false }
+        }
+        if answered { #expect(!server.requests.isEmpty, "\(sampleID): recorded sends never reached the server") }
         if sampleID == "ortb30-video" || sampleID.contains("vast4") {
             #expect(server.requests.contains { $0.target.hasPrefix("/sample/media/") }, "\(sampleID): the player's media went through the gate")
         }

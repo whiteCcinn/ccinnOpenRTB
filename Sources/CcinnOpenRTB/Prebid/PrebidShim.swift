@@ -82,7 +82,8 @@ enum PrebidShim {
 
       function headersOf(headers) { var result = {}; headers.forEach(function (value, name) { result[name] = value; }); return result; }
       function bodyOf(request) {
-        if (request.method === 'GET' || request.method === 'HEAD' || !request.body) { return Promise.resolve(null); }
+        // Not `request.body`: asking for it makes a stream of it, which is read in turns of the page's own event loop.
+        if (request.method === 'GET' || request.method === 'HEAD') { return Promise.resolve(null); }
         return request.arrayBuffer().then(function (buffer) { return new Uint8Array(buffer); });
       }
       function post(kind, request, mode) {

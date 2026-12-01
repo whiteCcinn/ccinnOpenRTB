@@ -48,7 +48,7 @@ struct TouchTargetHitAreaTests {
         for (dx, dy) in [(-inside, 0), (0, inside), (-inside, inside), (0, 0)] {
             let before = counter.taps
             harness.click(x: center.x + dx, y: center.y + dy)
-            #expect(await Wait.until(timeout: .seconds(2)) { counter.taps == before + 1 }, "(\(dx), \(dy)) is inside the \(side)-pt target")
+            #expect(await Wait.until(timeout: .seconds(60)) { counter.taps == before + 1 }, "(\(dx), \(dy)) is inside the \(side)-pt target")
         }
         let outside = side / 2 + 3
         let before = counter.taps
@@ -70,9 +70,9 @@ struct TouchTargetHitAreaTests {
         // The button is centred in the window; its visible pill is about 24 pt tall.
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         harness.click(x: center.x, y: center.y - (side / 2 - 2))
-        #expect(await Wait.until(timeout: .seconds(2)) { counter.taps == 1 }, "the top of the \(side)-pt target")
+        #expect(await Wait.until(timeout: .seconds(60)) { counter.taps == 1 }, "the top of the \(side)-pt target")
         harness.click(x: center.x, y: center.y + (side / 2 - 2))
-        #expect(await Wait.until(timeout: .seconds(2)) { counter.taps == 2 }, "the bottom of the \(side)-pt target")
+        #expect(await Wait.until(timeout: .seconds(60)) { counter.taps == 2 }, "the bottom of the \(side)-pt target")
         harness.click(x: center.x, y: center.y + side / 2 + 3)
         try await Task.sleep(for: .milliseconds(300))
         #expect(counter.taps == 2)

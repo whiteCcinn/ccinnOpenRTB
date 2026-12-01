@@ -98,7 +98,7 @@ struct ZoomableCanvasTests {
         #expect(hits.tap == 3, "tap \(hits.tap) of 3 at \(scale)")
         for (x, y) in [(130, 125), (109, 141), (194, 70), (215, 86)] as [(CGFloat, CGFloat)] { await click(x, y) }
         #expect(hits.button == 3 && hits.tap == 3, "a click beside a control is nobody's at \(scale)")
-        for (x, y) in [(290, 290), (255, 255), (325, 325)] as [(CGFloat, CGFloat)] { await click(x, y) }
+        for (x, y) in [(290, 290), (255, 255), (325, 325)] as [(CGFloat, CGFloat)] { await hit(x, y) { probe.clicks.count } }
         let clicks = probe.clicks.map { CGPoint(x: $0.x.rounded(), y: $0.y.rounded()) }
         #expect(clicks == [CGPoint(x: 40, y: 40), CGPoint(x: 5, y: 5), CGPoint(x: 75, y: 75)], "AppKit \(probe.clicks) at \(scale)")
         // The page hears a click later, or not at all from a web process that was not up yet: then it is sent again.

@@ -157,9 +157,10 @@ struct IssueLocatorTests {
         }
     }
 
-    @Test(arguments: [String(repeating: "{\"a\":", count: 2_000_000), "<VAST>" + String(repeating: "<a>", count: 3_000_000), "<VAST " + String(repeating: "a=\"", count: 3_000_000),
-                      "[" + String(repeating: "\"x\",", count: 2_500_000)])
-    func tenMegabytesStayLinear(_ text: String) {
+    /// What is repeated after what, and how often: an argument is printed in the test's log.
+    @Test(arguments: [("", "{\"a\":", 2_000_000), ("<VAST>", "<a>", 3_000_000), ("<VAST ", "a=\"", 3_000_000), ("[", "\"x\",", 2_500_000)])
+    func tenMegabytesStayLinear(start opening: String, part: String, count: Int) {
+        let text = opening + String(repeating: part, count: count)
         let start = ContinuousClock.now
         let bytes = Array(text.utf8)
         _ = bytes.withUnsafeBytes { JSONLocator.locate(["a", "a", "a"] + Array(repeating: "a", count: 500), in: $0) }

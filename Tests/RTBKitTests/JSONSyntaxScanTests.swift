@@ -201,12 +201,13 @@ struct JSONSyntaxScanTests {
         }
     }
 
+    /// What is repeated, how often, and around it: an argument is printed in the test's log.
     @Test(arguments: [
-        String(repeating: "{\"a\":", count: 2_000_000), String(repeating: "[", count: 10_000_000), String(repeating: " ", count: 10_000_000),
-        "\"" + String(repeating: "\\", count: 10_000_000), "[" + String(repeating: "\"\\u00e9\",", count: 1_000_000),
-        "{" + String(repeating: "\"k\":1,", count: 1_600_000) + "}",
+        ("", "{\"a\":", 2_000_000, ""), ("", "[", 10_000_000, ""), ("", " ", 10_000_000, ""), ("\"", "\\", 10_000_000, ""),
+        ("[", "\"\\u00e9\",", 1_000_000, ""), ("{", "\"k\":1,", 1_600_000, "}"),
     ])
-    func tenMegabytesStayLinear(_ text: String) {
+    func tenMegabytesStayLinear(start opening: String, part: String, count: Int, end: String) {
+        let text = opening + String(repeating: part, count: count) + end
         let start = ContinuousClock.now
         _ = JSONSyntaxScan.run(text)
         #expect(ContinuousClock.now - start < .seconds(60))

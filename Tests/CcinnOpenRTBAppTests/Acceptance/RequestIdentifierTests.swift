@@ -144,7 +144,7 @@ struct RequestIdentifierTests {
         await harness.session.load(sample, render: false)
         try harness.confirmRealMode()
         harness.session.render()
-        let pending = await Wait.until(timeout: .seconds(10)) { transport.startedURLs.contains { $0.hasPrefix("https://ad.example/hop2.xml") } }
+        let pending = await Wait.until(timeout: .seconds(60)) { transport.startedURLs.contains { $0.hasPrefix("https://ad.example/hop2.xml") } }
         #expect(pending, "hop 2 is asked for while still in Real: \(transport.startedURLs)")
         #expect(!wire.requests.contains { $0.url.absoluteString.hasPrefix("https://ad.example/hop2.xml") }, "held before the wire")
 

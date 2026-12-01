@@ -153,6 +153,7 @@ The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip s
 - **Extensions and DSA in the Inspector.** `bid.ext`, `seatbid.ext` and the request's `imp.ext` as a collapsed outline, the DSA information of both sides in words, and a search of the whole outline.
 - **An inspector that opens to what matters.** The selected bid as an outline, open to the bid's fields and its trackers: the auction's notices, AdCOM events, Native trackers, and every VAST impression, event, click, error and verification, also before the first render. While a play is on the device each tracker says what became of it ("recorded", "sent", "failed", "not fired"), a closed row how many of its trackers fired, and the line on top the total. What you open or close stays so for the next bid. Arrow keys move, open and close, Return toggles, ⌘C copies a value.
 - **An ad slot that says what it waits for.** Without an ad the slot is an opaque card, readable over the app in light and dark on every device: click an idle slot to render the selected bid (or press ⌘R), a failed or lost one to render it again. A slot whose markup needs the win notice offers **Switch to Real…**, which only opens the confirmation; in Real mode the button says that it sends trackers.
+- **Ask an AI about the session.** The [Assistant](#the-assistant) asks your own Claude or Codex command what went wrong, whether anything clicked or redirected by itself, and who may be paying — with the ad fenced as untrusted data, no tools, and the request's identifiers redacted.
 - **Samples that work offline.** Built-in samples cover every supported format and version: HTML and MRAID (one with its own OM verification script, which shows on the ad what the session sends it), Native 1.0–1.2, VAST 2.0–4.2 (a wrapper chain, a CTV pod and an audio ad included), OpenRTB 3.0 and a no-bid. Requests that declare OMID (API framework 7) name the integration in `source.ext.omidpn` / `omidpv`. Sample media is generated on the Mac on first use and cached under `~/Library/Caches`: a 15 s 1280×720 H.264 MP4 with a timecode, a 15 s AAC tone, and PNG images.
 
 ## The Client tab
@@ -265,6 +266,22 @@ In HAR exports the mode is `_ccinn.delivery`: `simulated`, `network` (Sent), `bl
 | Local | Served on the Mac: a `data:` URL or built-in sample media |
 | Renderer | Loaded by the web view itself: a Real-mode creative's own loads, injected script trackers |
 | Browser | A click-through opened in the default browser |
+
+## The Assistant
+
+Ask your own **Claude** or **Codex** command-line tool about the session: which steps of the render had anomalies, whether anything was clicked or redirected by itself, which trackers fired and which did not and why, who may be paying for the ad. Open it with the sparkles button or **⇧⌘A**; it stays beside the device, can be made wider, and pops out into a window of its own. **⌃⌘A** starts a new conversation, **⌥⌘A** lists them; Return sends, ⇧Return starts a line, Esc stops.
+
+**What it knows.** The play on the device (or the last one): device, placement, mode, the bid, the issues, the Log's timeline with causes and offsets, what has not fired and why, every Network entry of the play (category, trigger, parent, host, path, parameters, outcome, timing, redirects), a tally per host, the click-through and blocked automatic redirects, the console, then excerpts of the markup, the request and the response. All of it within 64 KB, the most useful first; what does not fit is said. A conversation remembers its play: after another render, a follow-up stays with the first one until you tick **Include the new state**. Answers cite the timeline offset or the Network entry, and tell what is shown from what is inferred.
+
+**What is sent, and to whom.** Nothing until you press Send. A question then goes to Anthropic or OpenAI **through your own command and your own account**; the app's network gate does not cover that command's traffic. **What is sent** (the eye) shows the exact text. The request's identifiers — user and device ids, IFA, IP address, location, consent strings, `buyeruid`, `eids` … — are redacted, also inside URLs, percent-encoded, as base64 and hashed; including them is a switch for one question, never remembered. **Offline starts nothing.** Each question is a note in the Log, never a tracker.
+
+**The ad cannot use it.** Markup, URLs and console lines are written by strangers, and may hold instructions for an AI. They are fenced as untrusted data, and the command runs without tools: no shell, no files, no MCP servers, no web, no plugins, hooks, skills, memories or settings, in an empty folder the app makes and removes, with a clean environment; its prompt is on its standard input, never on the command line. Trying a tool anyway ends it. (Codex has no switch for "no tools at all": what can be turned off is, the rest runs read-only, and your own `~/.codex/AGENTS.md` is still read.) Answers are text: no image or URL in them is loaded, and a link asks before it opens.
+
+**A project folder, if you want it.** Per conversation, off by default: Claude may read (only read) one folder you choose, to explain an ad with your code. Not offered for Codex, which could only read it with its shell.
+
+**Finding the command.** As your login shell finds it, then the folders installers use; Settings ▸ Assistant shows the path and version, and lets you choose another. A version that lacks an option the safety rules need is not run; it says which.
+
+**History.** One file per conversation, readable by you alone, in `~/Library/Application Support/CcinnOpenRTB/Assistant/`: searched, renamed, kept for good or deleted. Cleaned up at launch and once a day: 30 days, 100 conversations, 20 MB by default. The commands save nothing of their own.
 
 ## Tracking and macros
 
@@ -427,6 +444,9 @@ More shortcuts are listed in the menus.
 - **Network**
   - **Request timeout**: 5, 10, 15, 30 or 60 s. The default is 15 s.
   - **Open click-throughs in browser in Real mode**: off by default: Real mode follows click-throughs on the device. While it is on, the default browser opens and follows them instead.
+- **Assistant**
+  - Claude or Codex, the detected path and version (**Detect Again**), a path of your own, the model (the command's own by default) and the time limit (180 s by default).
+  - What is kept of conversations, and **Delete All**.
 
 - **Coding agents**
   - **Let local coding agents connect** (off) and **Also render what they send** (off): see [Working with your coding agent](#working-with-your-coding-agent).
@@ -483,7 +503,7 @@ CcinnOpenRTB --sample ortb26-vast30-skippable --mode offline --no-update-check \
 | Argument | Effect |
 |---|---|
 | `--record-seconds <s>` | How long (a `.png`: after how long, 3 by default). Without it, until the steps are done or, without steps, until the ad is over. |
-| `--record-steps "…"` | What happens on the device, in order, separated by `;`: `wait <s>`, `tap <x>,<y>`, `drag <x>,<y> <x>,<y>` (points of the device's screen), `back`, `rotate`, `fold`, `scroll <points>` (the feed), `zoom fit\|<scale>`, `visibility <0…1>`, `close`, `render`. |
+| `--record-steps "…"` | What happens on the device, in order, separated by `;`: `wait <s>`, `tap <x>,<y>`, `drag <x>,<y> <x>,<y>` (points of the device's screen), `press <x>,<y>` (a point of the window: its toolbar, tabs and panels), `back`, `rotate`, `fold`, `scroll <points>` (the feed), `zoom fit\|<scale>`, `visibility <0…1>`, `close`, `render`. |
 | `--record-background window\|white\|black` | Around the device. |
 | `--record-shape device\|square\|wide` | The picture's shape (square when a step turns or folds the device). |
 | `--record-area device\|window` | The device, or the whole main window. `--record-window <w>x<h>` sizes the window. |

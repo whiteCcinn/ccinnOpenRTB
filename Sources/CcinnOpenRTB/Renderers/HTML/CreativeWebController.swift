@@ -298,7 +298,7 @@ final class CreativeWebController: NSObject {
     }
 
     private static let layoutCheckInterval = 0.5
-    private static let layoutChecks = 8
+    private static let layoutChecks = 16
 
     /// The device turned, folded or spanned: `screen`, its orientation and `orientationchange`.
     func updateScreen(_ next: CreativeScreen) {
