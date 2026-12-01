@@ -83,7 +83,7 @@ enum BidRequestReader {
                 formats.insert(.native)
                 nativeHints = nativeRequestHints(native, log: &log)
             }
-            let videoPlacement = video.flatMap { videoPlacement(plcmt: $0.int("plcmt", log: &log), subtype: $0.int("placement", log: &log)) }
+            let videoPlacement = video.flatMap { placementOfVideo(plcmt: $0.int("plcmt", log: &log), subtype: $0.int("placement", log: &log)) }
             // `rwdd` is 2.6, older requests carry the reward in an extension.
             let interstitial = (imp.flag("instl", log: &log) ?? false) || videoPlacement == .interstitial
             let rewarded = (imp.flag("rwdd", log: &log) ?? false) || rewardedExtension(of: imp)
@@ -118,7 +118,7 @@ enum BidRequestReader {
     /// `plcmt` (2.6 List: Plcmt Subtypes – Video: 1 Instream, 2 Accompanying Content, 3 Interstitial, 4 No
     /// Content/Standalone) wins; `subtype` is the deprecated `video.placement` or AdCOM `ptype` (1 In-Stream, 2 In-Banner,
     /// 3 In-Article, 4 In-Feed, 5 Interstitial/Slider/Floating).
-    private static func videoPlacement(plcmt: Int?, subtype: Int?) -> BidRequestSummary.Impression.VideoPlacement? {
+    private static func placementOfVideo(plcmt: Int?, subtype: Int?) -> BidRequestSummary.Impression.VideoPlacement? {
         switch plcmt {
         case 1: return .instream
         case 2, 4: return .inPage
@@ -208,7 +208,7 @@ enum BidRequestReader {
                 formats.insert(.video)
                 size = size ?? adSize(video, log: &log)
             }
-            let videoPlacement = video.flatMap { videoPlacement(plcmt: nil, subtype: $0.int("ptype", log: &log)) }
+            let videoPlacement = video.flatMap { placementOfVideo(plcmt: nil, subtype: $0.int("ptype", log: &log)) }
             if placement?.has("audio") == true { formats.insert(.audio) }
             var impression = BidRequestSummary.Impression(id: itemID, formats: formats, size: size,
                                                           secure: placement?.flag("secure", log: &log) ?? false, nativeHints: nativeHints,
