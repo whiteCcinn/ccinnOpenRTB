@@ -64,6 +64,11 @@ final class ControllerEvents {
     }
 
     var loaded: Bool { events.contains(.loaded) }
+
+    /// The page reported `state` at `size`, wherever it is.
+    func reported(_ state: String, _ size: MRAIDSize) -> Bool {
+        events.contains { if case .mraidState(state, _, size, _) = $0 { true } else { false } }
+    }
 }
 
 @MainActor
@@ -141,9 +146,9 @@ struct CreativeWebViewTests {
         _ = try await harness.evaluate("mraid.close(); mraid.close()")
         #expect(try await harness.evaluate("return mraid.getState()") as? String == "hidden")
 
-        let reachedHidden = await Wait.until { harness.events.events.contains { if case .mraidState("hidden", _, _) = $0 { true } else { false } } }
+        let reachedHidden = await Wait.until { harness.events.events.contains { if case .mraidState("hidden", _, _, _) = $0 { true } else { false } } }
         #expect(reachedHidden)
-        #expect(harness.events.events.contains(.mraidState("resized", customClose: false, size: MRAIDSize(width: 320, height: 250))))
+        #expect(harness.events.reported("resized", MRAIDSize(width: 320, height: 250)))
         #expect(harness.host.logs.contains { $0.level == .warning && $0.message.contains("setResizeProperties() must be called") })
     }
 
@@ -153,7 +158,7 @@ struct CreativeWebViewTests {
         #expect(try await harness.evaluate("return mraid.getPlacementType()") as? String == "interstitial")
         _ = try await harness.evaluate("mraid.expand(); mraid.useCustomClose(true)")
         #expect(try await harness.evaluate("return mraid.getState()") as? String != "expanded")
-        let custom = await Wait.until { harness.events.events.contains { if case .mraidState(_, true, _) = $0 { true } else { false } } }
+        let custom = await Wait.until { harness.events.events.contains { if case .mraidState(_, true, _, _) = $0 { true } else { false } } }
         #expect(custom)
     }
 
@@ -214,7 +219,7 @@ struct CreativeWebViewTests {
         let turned = geometry(adSize: CGSize(width: 320, height: 50))
         harness.controller.updateGeometry(turned)
         let shown = await Wait.until(timeout: .seconds(60)) {
-            harness.events.events.contains(.mraidState("expanded", customClose: false, size: turned.maxSize))
+            harness.events.reported("expanded", turned.maxSize)
         }
         #expect(shown, "\(harness.events.events)")
         #expect(try await harness.evaluate("return mraid.getState()") as? String == "expanded")
@@ -231,7 +236,7 @@ struct CreativeWebViewTests {
         let turnedMax = geometry(adSize: CGSize(width: 320, height: 50)).maxSize
         let clamped = MRAIDSize(width: 300, height: min(600, turnedMax.height))
         let shown = await Wait.until(timeout: .seconds(60)) {
-            harness.events.events.contains(.mraidState("expanded", customClose: false, size: clamped))
+            harness.events.reported("expanded", clamped)
         }
         #expect(shown, "\(harness.events.events)")
     }

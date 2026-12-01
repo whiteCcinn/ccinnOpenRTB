@@ -31,12 +31,18 @@ final class HTMLAdModel {
     private(set) var status: Status = .loading
     private(set) var mraidState = "loading"
     private(set) var customClose = false
-    /// The creative's size while `resized` (drawn inside the slot).
-    private(set) var resizedSize: MRAIDSize?
-    private(set) var isExpanded = false
+    /// Where the creative is drawn.
+    enum Presentation: Equatable {
+        case slot
+        /// Over the app, where it asked to be; relative to the max-size area, as MRAID's positions are.
+        case resized(MRAIDRect)
+        /// Over the whole app, at the expanded size (the max size, or the expand properties').
+        case expanded(MRAIDRect)
+    }
+
+    private(set) var presentation: Presentation = .slot
+    var isExpanded: Bool { if case .expanded = presentation { true } else { false } }
     private(set) var isClosed = false
-    /// Set by MRAID `expand()`: the expanded size (the max size, or the expand properties').
-    private(set) var expandedSize: MRAIDSize?
 
     @ObservationIgnored let controller: CreativeWebController
     @ObservationIgnored private weak var host: (any AdRenderingHost)?
@@ -75,9 +81,7 @@ final class HTMLAdModel {
         status = .loading
         mraidState = "loading"
         customClose = false
-        resizedSize = nil
-        isExpanded = false
-        expandedSize = nil
+        presentation = .slot
         if reload { log(.info, "Reloading the creative (markup, sandbox or placement changed)") }
         if blocksNetwork {
             log(.info, "Simulated mode: the creative's own network is blocked; attempts are recorded as blocked")
@@ -135,8 +139,8 @@ final class HTMLAdModel {
             clickThrough(url, trigger: "HTML \(trigger)")
         case let .mraidOpen(url):
             clickThrough(url, trigger: "mraid.open")
-        case let .mraidState(state, custom, size):
-            apply(state: state, customClose: custom, size: size)
+        case let .mraidState(state, custom, size, origin):
+            apply(state: state, customClose: custom, size: size, origin: origin)
         case let .mraidCommand(command):
             perform(command)
         case let .openMeasurement(report):
@@ -153,28 +157,25 @@ final class HTMLAdModel {
         host?.navigate(to: url, trigger: trigger, source: source)
     }
 
-    private func apply(state: String, customClose custom: Bool, size: MRAIDSize?) {
+    private func apply(state: String, customClose custom: Bool, size: MRAIDSize?, origin: MRAIDPoint?) {
         let previous = mraidState
         mraidState = state
         customClose = custom
+        let size = size ?? MRAIDSize(width: 320, height: 480), origin = origin ?? MRAIDPoint(x: 0, y: 0)
+        let frame = MRAIDRect(x: origin.x, y: origin.y, width: size.width, height: size.height)
         switch state {
         case "expanded":
-            isExpanded = true
-            expandedSize = size
-            resizedSize = nil
+            presentation = .expanded(frame)
         case "resized":
-            isExpanded = false
-            resizedSize = size
-            if previous != "resized", let size {
-                log(.info, "Resized to \(Int(size.width))×\(Int(size.height)); the simulator draws it inside the ad slot")
+            presentation = .resized(frame)
+            if previous != "resized" {
+                log(.info, "Resized to \(Int(size.width))×\(Int(size.height))")
             }
         case "hidden":
-            isExpanded = false
-            resizedSize = nil
+            presentation = .slot
             markClosed()
         default:
-            isExpanded = false
-            resizedSize = nil
+            presentation = .slot
         }
     }
 

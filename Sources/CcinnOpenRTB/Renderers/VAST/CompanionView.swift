@@ -83,7 +83,7 @@ private struct CompanionWeb: View {
         let blocksNetwork = HTMLAdModel.blocksNetwork(host.monitor)
         ZStack {
             if let controller {
-                CreativeWebViewHost(webView: controller.webView, isActive: true)
+                CreativeWebViewHost(webView: controller.webView) { true }
             }
         }
         .task(id: LoadKey(companionIndex: choice.companionIndex, blocksNetwork: blocksNetwork)) { start(blocksNetwork: blocksNetwork) }

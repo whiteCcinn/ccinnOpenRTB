@@ -39,7 +39,8 @@ enum BridgeMessage: Equatable, Sendable {
     case mraidError(message: String, action: String)
     /// The shim changed state (`loading` / `default` / `expanded` / `resized` / `hidden`) or custom close, with the ad's
     /// current size.
-    case mraidState(String, customClose: Bool, size: MRAIDSize?)
+    /// `origin`: the ad's, relative to the max-size area.
+    case mraidState(String, customClose: Bool, size: MRAIDSize?, origin: MRAIDPoint? = nil)
     /// A request the creative made or tried to make.
     case network(CreativeNetworkMessage)
     /// `window.open(url)` (overridden: never opens a window).
@@ -69,7 +70,9 @@ enum BridgeMessage: Equatable, Sendable {
             guard let state = string(object["state"]), validStates.contains(state) else { return nil }
             var size: MRAIDSize?
             if let width = dimension(object["width"]), let height = dimension(object["height"]) { size = MRAIDSize(width: width, height: height) }
-            return .mraidState(state, customClose: object["customClose"] as? Bool ?? false, size: size)
+            var origin: MRAIDPoint?
+            if let x = coordinate(object["x"]), let y = coordinate(object["y"]) { origin = MRAIDPoint(x: x, y: y) }
+            return .mraidState(state, customClose: object["customClose"] as? Bool ?? false, size: size, origin: origin)
         case "net":
             return network(object).map(BridgeMessage.network)
         case "open":
@@ -136,6 +139,13 @@ enum BridgeMessage: Equatable, Sendable {
         let double = number.doubleValue
         guard double.isFinite, double >= 0, double <= 100_000 else { return nil }
         return double
+    }
+
+    /// A position: negative off the screen.
+    private static func coordinate(_ value: Any?) -> Double? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        let double = number.doubleValue
+        return double.isFinite && abs(double) <= 100_000 ? double : nil
     }
 
     /// A non-negative whole number that fits an `Int` (JS numbers arrive as `NSNumber`; strings and NaN are rejected).

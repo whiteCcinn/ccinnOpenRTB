@@ -115,7 +115,7 @@ struct MRAIDEnvironmentTests {
         #expect(environment.exposedPercentage == 45.6)
         #expect(environment.disableScroll)
         #expect(environment.supports["inlineVideo"] == true)
-        #expect(environment.supports["sms"] == false)
+        #expect(environment.supports["sms"] == true)
     }
 
     /// AdTech review: MRAID 3.0 §3.2 `MRAID_ENV.appId` is the PUBLISHER's app (the request's `app.bundle`), else the

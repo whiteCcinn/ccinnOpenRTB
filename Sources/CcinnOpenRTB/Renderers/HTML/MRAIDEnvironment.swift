@@ -7,6 +7,13 @@ struct MRAIDRect: Equatable, Codable, Sendable {
     var y: Double
     var width: Double
     var height: Double
+
+    var size: MRAIDSize { MRAIDSize(width: width, height: height) }
+}
+
+struct MRAIDPoint: Equatable, Sendable {
+    var x: Double
+    var y: Double
 }
 
 struct MRAIDSize: Equatable, Codable, Sendable {
@@ -38,7 +45,8 @@ struct MRAIDEnvironment: Equatable, Codable, Sendable {
     var placementType: String
     var screenSize: MRAIDSize
     var maxSize: MRAIDSize
-    /// Relative to the max-size area: an inline ad at its top, centred horizontally; an interstitial centred.
+    /// Relative to the max-size area (the safe area): where the ad is on the screen; without one, an inline ad at the top,
+    /// an interstitial centred.
     var defaultPosition: MRAIDRect
     /// 0…100.
     var exposedPercentage: Double
@@ -69,8 +77,9 @@ struct MRAIDEnvironment: Equatable, Codable, Sendable {
         let adWidth = Self.clean(request.adSize.width)
         let adHeight = Self.clean(request.adSize.height)
         // MRAID positions are offsets from the top-left corner of the getMaxSize() area (the safe area).
-        let x = max(0, (maxSize.width - adWidth) / 2)
-        let y = interstitial ? max(0, (maxSize.height - adHeight) / 2) : 0
+        let frame = request.adFrame.flatMap { $0.minX.isFinite && $0.minY.isFinite ? $0 : nil }
+        let x = frame.map { Double($0.minX) - insets.leading } ?? max(0, (maxSize.width - adWidth) / 2)
+        let y = frame.map { Double($0.minY) - insets.top } ?? (interstitial ? max(0, (maxSize.height - adHeight) / 2) : 0)
         placementType = interstitial ? "interstitial" : "inline"
         screenSize = screen
         self.maxSize = maxSize

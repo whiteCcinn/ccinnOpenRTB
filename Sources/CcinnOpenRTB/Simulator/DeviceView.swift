@@ -140,6 +140,7 @@ private struct ScreensView: View {
     let session: AdSession
     let layout: ScreenLayout
     let style: DeviceFrameStyle
+    @State private var overlay = AdOverlayPresenter()
 
     var body: some View {
         let content = layout.contentFrame
@@ -160,6 +161,8 @@ private struct ScreensView: View {
                 .frame(width: content.width, height: content.height)
                 .coordinateSpace(name: SimulatorTextLayout.screenSpace)
                 .offset(x: content.minX, y: content.minY)
+                .environment(\.adOverlay, overlay)
+            AdOverlayLayer(presenter: overlay, layout: layout, device: session.device)
             AppJumpLayer(session: session, layout: layout)
             if let hinge = layout.hinge {
                 Rectangle().fill(Color(white: 0.04))
@@ -169,7 +172,8 @@ private struct ScreensView: View {
             ForEach(Array(layout.panes.enumerated()), id: \.offset) { index, pane in
                 let inContent = content.intersects(pane.frame.insetBy(dx: 1, dy: 1))
                 let covered = fullScreenAd && inContent && session.foreground == nil
-                SystemChrome(layout: layout, pane: pane.frame, showsStatusBar: !covered, isFirstPane: index == 0, lightContent: covered,
+                SystemChrome(layout: layout, pane: pane.frame, showsStatusBar: !covered, isFirstPane: index == 0,
+                             lightContent: covered || (overlay.isExpanded && inContent && session.foreground == nil),
                              hidesTime: index == 0 && showsBreadcrumb)
                     .offset(x: pane.frame.minX, y: pane.frame.minY)
             }

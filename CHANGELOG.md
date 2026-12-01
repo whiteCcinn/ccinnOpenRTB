@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Closing a full-screen ad gives the publisher app back** instead of a black "Ad closed" screen.
 - **No impression for an ad nobody sees.** An inline display or Native ad that loads out of view keeps its `.rendered` trackers (`burl`, impressions) until the first of it is in view; the log says that it waits. Viewability timers start then, too.
 - **The video's placement is the request's.** `video.plcmt` and `placement` (AdCOM `ptype`) decide between in-feed and interstitial; without them a video no larger than 300×250 is in-feed. Every video was an interstitial.
+- **MRAID `expand` and `resize` are drawn on the device**: an expanded ad fills the simulated screen (it opened a sheet on the Mac) and a resized one lies over the app where its properties put it (it was cut to its slot), in the same document, under whatever a click opens. `getDefaultPosition` and `getCurrentPosition` are where the ad really is (an inline ad was always at the top).
+- The Real-mode confirmation's list of content hosts missed those contacted after the Network log was cleared.
 - An HTML creative's viewport is exactly the ad's size after a turn, at every zoom (it could be a point short).
 - The log put an effect before its cause: "Opens in the in-app browser" came before the click that opened it. A row is now made before its requests are dispatched.
 - "rendered (billing, impressions)" named what it might send, and "—" meant both a note and an event without a tracker. A row now says what went out ("billing: 1 recorded"), an event without a tracker "sends nothing", and a note claims nothing.

@@ -421,7 +421,7 @@ enum CreativeScripts {
         fire('error', message, action);
       }
       function announce() {
-        post({ channel: 'state', state: state, customClose: customClose, width: position.width, height: position.height });
+        post({ channel: 'state', state: state, customClose: customClose, x: position.x, y: position.y, width: position.width, height: position.height });
       }
       function setState(next) {
         if (state === next) { return; }
@@ -455,7 +455,8 @@ enum CreativeScripts {
         fire('exposureChange', exposure, rect, null);
       }
       function expandedPosition() {
-        return { x: 0, y: 0, width: Math.min(expandProperties.width, env.maxSize.width), height: Math.min(expandProperties.height, env.maxSize.height) };
+        var width = Math.min(expandProperties.width, env.maxSize.width), height = Math.min(expandProperties.height, env.maxSize.height);
+        return { x: Math.round((env.maxSize.width - width) / 2), y: Math.round((env.maxSize.height - height) / 2), width: width, height: height };
       }
       // Where resize() puts the ad; null when it may not leave the screen and does not fit it.
       function resizedPosition() {
@@ -483,11 +484,11 @@ enum CreativeScripts {
           if (resized) { position = resized; } else { backToDefault(); return; }
         } else if (state === 'expanded') {
           position = expandedPosition();
-          announce();
         } else {
           position = copy(env.defaultPosition);
         }
         if (state === 'loading' || state === 'hidden') { return; }
+        if (state !== 'default') { announce(); }
         if (position.width === width && position.height === height) { return; }
         afterLayout(position.width, position.height, function () {
           fire('sizeChange', position.width, position.height);
@@ -555,7 +556,7 @@ enum CreativeScripts {
           var next = resizedPosition();
           if (!next) { error('The resized ad does not fit the max size', 'resize'); return; }
           setPosition(next);
-          setState('resized');
+          if (state === 'resized') { announce(); } else { setState('resized'); }
         },
         getResizeProperties: function () { return getter('getResizeProperties', copy(resizeProperties)); },
         setResizeProperties: function (properties) {

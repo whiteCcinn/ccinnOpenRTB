@@ -62,7 +62,7 @@ final class CreativeWebController: NSObject {
         /// A user click-through (`trigger`: `navigation`, `target=_blank`, `window.open`).
         case click(url: String, trigger: String)
         case mraidOpen(url: String)
-        case mraidState(String, customClose: Bool, size: MRAIDSize?)
+        case mraidState(String, customClose: Bool, size: MRAIDSize?, origin: MRAIDPoint? = nil)
         case mraidCommand(MRAIDCommand)
         /// The page's OM service reported a registration, its verification script's outcome or a note (`ready` is handled
         /// here: it releases the events published so far).
@@ -266,8 +266,10 @@ final class CreativeWebController: NSObject {
     /// The device turned, folded or spanned: MRAID's sizes and positions, `sizeChange` when the ad's own size changed.
     func updateGeometry(_ next: MRAIDGeometry) {
         guard !controllerName.isEmpty, next != geometry else { return }
+        let resizes = geometry.map { $0.defaultPosition.size != next.defaultPosition.size || $0.maxSize != next.maxSize } ?? true
         geometry = next
         callController("setGeometry(geometry)", arguments: ["geometry": next.argument])
+        guard resizes else { return }
         // The page waits for its viewport; this ends the wait of one that gets another size (or none, off screen). On the
         // main queue, so that it comes after the app's own layout however busy it is.
         let token = loadToken
@@ -383,9 +385,9 @@ final class CreativeWebController: NSObject {
         case let .mraidError(message, action):
             guard isMainFrame else { return }
             log(.mraid, .warning, "error event: \(message)" + (action.isEmpty ? "" : " (\(action))"))
-        case let .mraidState(state, customClose, size):
+        case let .mraidState(state, customClose, size, origin):
             guard isMainFrame else { return }
-            onEvent?(.mraidState(state, customClose: customClose, size: size))
+            onEvent?(.mraidState(state, customClose: customClose, size: size, origin: origin))
         case let .network(network):
             handle(network)
         case let .windowOpen(url):

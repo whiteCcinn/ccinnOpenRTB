@@ -115,8 +115,8 @@ final class AdSession: AdRenderingHost {
     /// Which replay of its auction the current play is (0: the first play, or nothing played); see `AuctionReplays`.
     private(set) var replay = 0
     @ObservationIgnored private var replays = AuctionReplays()
-    /// The monitor's last sequence number when the current render started: later entries are this render's.
-    @ObservationIgnored private var renderStartSequence = 0
+    /// The monitor's last entry when the current render started: later ones are this render's.
+    @ObservationIgnored private var renderStartEntryID: UUID?
     /// The auction of the current play (its `AuctionReplays` key).
     @ObservationIgnored private var playedAuction: String?
     /// Issues found while rendering (VAST resolution), appended to the input's issues.
@@ -271,7 +271,7 @@ final class AdSession: AdRenderingHost {
         return RenderRequest(candidate: candidate, native: prepared.native, vast: prepared.vast, device: device, placement: placement,
                              landscape: landscape, spanned: spanned, folded: folded, adSize: adSize, visibleFraction: exposedFraction,
                              covered: foreground != nil, generation: generation, markupRequestID: prepared.markupEntryID,
-                             publisherAppBundle: renderInput.request?.appBundle,
+                             publisherAppBundle: renderInput.request?.appBundle, adFrame: OMGeometryReader.adFrame(omGeometryInputs),
                              videoSkip: Self.requestImpression(for: candidate, in: renderInput)?.videoSkip, replay: replay)
     }
 
@@ -537,7 +537,7 @@ final class AdSession: AdRenderingHost {
         // monitor prepared for it (media routes, data: media files) is released before the next render prepares its own.
         monitor.cancelInFlightTrackers(reason: Self.playEndedCancellation)
         monitor.endRender()
-        renderStartSequence = monitor.liveEntries.last?.sequence ?? 0
+        renderStartEntryID = monitor.liveEntries.last?.id
         generation &+= 1
         prepared = nil
         renderIssues = []
@@ -1494,7 +1494,10 @@ final class AdSession: AdRenderingHost {
     /// The content hosts the current render contacted (the VAST tag and wrappers, images, media, markup by reference):
     /// they see the device's requests in Simulated mode too.
     var contactedContentHosts: [TrackerHosts.Host] {
-        TrackerHosts.contentHosts(monitor.liveEntries.filter { $0.sequence > renderStartSequence })
+        let entries = monitor.liveEntries
+        // A log cleared or trimmed past the render's start has only what came after it.
+        let start = renderStartEntryID.flatMap { id in entries.lastIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+        return TrackerHosts.contentHosts(Array(entries[start...]))
     }
 
     /// The toolbar's mode: Offline, Simulated or Real.
@@ -1561,9 +1564,12 @@ final class AdSession: AdRenderingHost {
 
     /// The ad's OM geometry now: the simulator's own exposed fraction, where the placement draws the ad, what hides it.
     var openMeasurementGeometry: OMGeometry {
-        OMGeometryReader.geometry(OMGeometryReader.Inputs(placement: placement, layout: layout, adSize: adSize, bannerPosition: bannerPosition,
-                                                          feed: feedGeometry, feedOffset: feedOffset, exposedFraction: exposedFraction,
-                                                          foreground: foreground))
+        OMGeometryReader.geometry(omGeometryInputs)
+    }
+
+    private var omGeometryInputs: OMGeometryReader.Inputs {
+        OMGeometryReader.Inputs(placement: placement, layout: layout, adSize: adSize, bannerPosition: bannerPosition, feed: feedGeometry,
+                                feedOffset: feedOffset, exposedFraction: exposedFraction, foreground: foreground)
     }
 
     /// The OM side of a render that just became ready: VAST (a session per pod ad), Native, HTML; none for an image banner

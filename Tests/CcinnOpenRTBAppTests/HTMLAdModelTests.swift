@@ -113,7 +113,7 @@ struct HTMLAdModelTests {
         defer { model.teardown() }
         _ = try await evaluate(model, "mraid.expand()")
         #expect(await Wait.until { model.isExpanded })
-        #expect(model.expandedSize == MRAIDSize(width: 390, height: 763))
+        #expect(model.presentation == .expanded(MRAIDRect(x: 0, y: 0, width: 390, height: 763)))
         model.containerClose(fullscreen: false)
         #expect(await Wait.until { !model.isExpanded && model.mraidState == "default" })
         #expect(!model.isClosed)
