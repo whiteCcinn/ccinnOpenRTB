@@ -176,7 +176,7 @@ struct LinkDetails: View {
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    static let parameterLimit = 30
+    nonisolated static let parameterLimit = 30
 
     nonisolated static func parameters(_ parameters: [LinkParameter]) -> [(label: String, value: String)] {
         var rows = parameters.prefix(parameterLimit).map { (label: $0.name, value: $0.value) }
