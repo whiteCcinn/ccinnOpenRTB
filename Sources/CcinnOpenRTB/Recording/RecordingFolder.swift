@@ -21,12 +21,25 @@ struct RecordingFolder: Sendable {
     /// A new file's place; the folder is made when needed, readable by the user only.
     func file(named name: String, extension type: String) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let base = Self.fileName(name)
-        var url = folder.appendingPathComponent(base).appendingPathExtension(type)
-        for number in 2..<1_000 where FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appendingPathComponent("\(base) \(number)").appendingPathExtension(type)
+        return Self.free(folder.appendingPathComponent(Self.fileName(name)).appendingPathExtension(type))
+    }
+
+    /// `file`, or the same with a number, that neither a file nor a movie in the making has.
+    static func free(_ file: URL) -> URL {
+        func isTaken(_ url: URL) -> Bool {
+            [url, workspace(of: url)].contains { FileManager.default.fileExists(atPath: $0.path) }
         }
-        return url
+        func numbered(_ number: String) -> URL {
+            file.deletingLastPathComponent()
+                .appendingPathComponent("\(file.deletingPathExtension().lastPathComponent) \(number)").appendingPathExtension(file.pathExtension)
+        }
+        guard isTaken(file) else { return file }
+        return (2..<1_000).lazy.map { numbered(String($0)) }.first { !isTaken($0) } ?? numbered(UUID().uuidString)
+    }
+
+    /// Where a movie is while it is written.
+    static func workspace(of file: URL) -> URL {
+        file.deletingPathExtension().appendingPathExtension("partial")
     }
 
     /// Removes what apps that no longer run left, and what an earlier process with this one's number left.

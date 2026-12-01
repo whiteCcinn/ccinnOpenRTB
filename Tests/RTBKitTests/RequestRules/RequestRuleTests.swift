@@ -40,6 +40,12 @@ struct RequestRuleAuctionTests {
         .keeps(.belowPodFloor, "15 s at 0.1 per second", bid: video(#""dur":15"#), imp: #""video":{"mincpmpersec":0.1}"#),
         .keeps(.belowPodFloor, "no dur", bid: video(), imp: #""video":{"mincpmpersec":9}"#),
         .keeps(.belowPodFloor, "another currency", bid: video(#""dur":15"#), imp: #""video":{"mincpmpersec":0.2},"bidfloorcur":"EUR""#),
+        .drops(.belowPodFloor, "a deal it does not answer", bid: video(#""dur":15"#),
+               imp: #""video":{"mincpmpersec":0.2},"pmp":{"deals":[{"id":"d1","bidfloor":1}]}"#, at: at("price"), source: "/imp/0/video/mincpmpersec"),
+        .keeps(.belowPodFloor, "its deal's floor counts, not the pod's", bid: video(#""dur":15,"dealid":"d1""#),
+               imp: #""video":{"mincpmpersec":0.2},"pmp":{"deals":[{"id":"d1","bidfloor":1}]}"#),
+        .keeps(.belowPodFloor, "its deal has no floor", bid: video(#""dur":15,"dealid":"d1""#),
+               imp: #""video":{"mincpmpersec":0.2},"pmp":{"deals":[{"id":"d1"}]}"#),
     ]
 
     private static func pmp(_ deal: String, isPrivate: Int = 0, more: String = "") -> String {
@@ -115,6 +121,17 @@ struct RequestRuleAuctionTests {
         #expect(!InputParser.parse(response).issues.contains { RequestRule(issue: $0) != nil })
         let other = InputParser.parse(response, request: #"{"id":"r","imp":[{"id":"9","bidfloor":9,"banner":{"w":1,"h":1}}]}"#)
         #expect(other.issues.compactMap(RequestRule.init(issue:)) == [.impressionUnknown])
+    }
+
+    /// 8 for 15 s is below the pod's 1 per second, and above the 5 of the deal it answers.
+    @Test func aDealsBidDoesNotAnswerThePodsFloor() {
+        func dropped(_ deal: String) -> [RequestRule] {
+            let response = #"{"id":"r","seatbid":[{"bid":[{"id":"b","impid":"1","price":8,"dur":15,\#(Case.vast)\#(deal)}]}]}"#
+            let parsed = InputParser.parse(response, request: Case.request(#""video":{"mincpmpersec":1},"pmp":{"deals":[{"id":"d1","bidfloor":5}]}"#))
+            return parsed.issues.filter { $0.severity == .warning }.compactMap(RequestRule.init(issue:))
+        }
+        #expect(dropped(#","dealid":"d1""#).isEmpty)
+        #expect(dropped("") == [.belowPodFloor])
     }
 
     @Test func aPriceThatIsNoPriceIsNotComparedWithTheFloor() {

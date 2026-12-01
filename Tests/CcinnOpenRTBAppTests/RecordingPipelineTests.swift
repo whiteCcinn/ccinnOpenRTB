@@ -128,6 +128,25 @@ struct RecordingPipelineTests {
         #expect(folder.files.isEmpty, "a late beat changes nothing")
     }
 
+    /// Two windows' recordings of the same second are given the same name: nothing is on the disk until the first picture.
+    @Test func recordingsOfTheSameSecondAreBothKept() async throws {
+        let folder = RecordingTestFolder()
+        let wanted = try folder.folder.file(named: "test", extension: "mp4")
+        let pipelines = (0..<2).map { _ in RecordingPipeline(file: wanted, options: Self.options()) }
+        for pipeline in pipelines {
+            pipeline.place(RecordingPictures.geometry(), at: 0)
+            pipeline.captured(RecordingPictures.frame(time: 1))
+        }
+        for index in 0..<10 {
+            for (number, pipeline) in pipelines.enumerated() where index < 5 || number == 1 { try await Self.beat(pipeline, at: 1 + Double(index) / 30) }
+        }
+        #expect(folder.files == ["test 2.partial", "test.partial"], "\(folder.files)")
+        let first = try await pipelines[0].finish(), second = try await pipelines[1].finish()
+        #expect(folder.files == ["test 2.mp4", "test.mp4"], "\(folder.files)")
+        #expect(try await MovieFacts(first).times.count == 5)
+        #expect(try await MovieFacts(second).times.count == 10)
+    }
+
     @MainActor
     @Test func theTimerBeatsOnItsOwn() async throws {
         let folder = RecordingTestFolder()
@@ -247,6 +266,22 @@ struct RecordingPipelineTests {
         let facts = try await MovieFacts(file)
         #expect(facts.times.count == 120)
         #expect(abs(facts.duration - 4) < 0.05, "\(facts.duration)")
+    }
+
+    /// Pictures wait for the sound between them: an encoder without room for one may be waiting for a sound that never comes.
+    @Test func aSilentTrackIsClosedWhenThereIsNoRoomForPictures() throws {
+        let folder = RecordingTestFolder()
+        let start = CMTime(seconds: 100, preferredTimescale: 1_000_000)
+        func later(_ seconds: Double) -> CMTime { start + CMTime(seconds: seconds, preferredTimescale: 1_000_000) }
+        let writer = try MovieWriter(file: try folder.folder.file(named: "test", extension: "mp4"), size: PixelSize(fitting: CGSize(width: 64, height: 64)), framesPerSecond: 30,
+                                     sound: true, start: start)
+        defer { writer.cancel() }
+        var held: [CVPixelBuffer] = []
+        while held.count < 100, let buffer = writer.nextBuffer(at: later(1)) { held.append(buffer) }
+        #expect(writer.dropped == 1 && writer.frames == 0, "there is no room: \(held.count)")
+        #expect(writer.hasOpenSound)
+        #expect(writer.nextBuffer(at: later(3)) == nil)
+        #expect(!writer.hasOpenSound)
     }
 
     // MARK: Cutting

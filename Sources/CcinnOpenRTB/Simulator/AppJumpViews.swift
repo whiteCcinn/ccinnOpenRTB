@@ -176,7 +176,7 @@ struct LinkDetails: View {
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    static let parameterLimit = 30
+    nonisolated static let parameterLimit = 30
 
     nonisolated static func parameters(_ parameters: [LinkParameter]) -> [(label: String, value: String)] {
         var rows = parameters.prefix(parameterLimit).map { (label: $0.name, value: $0.value) }
@@ -306,6 +306,7 @@ private struct InAppBrowserScreen: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
                 .help("Close the browser and return to the ad")
+                .accessibilityLabel("Close the browser")
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
                     Image(systemName: secure ? "lock.fill" : "exclamationmark.triangle.fill").font(.system(size: 10))
@@ -448,6 +449,7 @@ struct ClickThroughNoticeView: View {
             Button(action: onDismiss) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                 .buttonStyle(.plain)
                 .help("Dismiss")
+                .accessibilityLabel("Dismiss")
         }
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

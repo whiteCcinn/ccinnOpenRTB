@@ -65,10 +65,10 @@ extension RequestRules {
                           at: bid.places.price)
             }
         }
-        checkPodFloor(bid, impression: impression, log: &log)
+        if deal == nil { checkPodFloor(bid, impression: impression, log: &log) }
     }
 
-    /// OpenRTB 2.6 `mincpmpersec`: "Minimum CPM per second", in the impression's floor currency.
+    /// OpenRTB 2.6 `mincpmpersec`: "Minimum CPM per second", in the impression's floor currency; a deal has its own floor.
     private func checkPodFloor(_ bid: BidUnderTest, impression: BidRequestSummary.Impression, log: inout IssueLog) {
         guard let rate = impression.terms.stream(for: bid.candidate.format)?.minimumCPMPerSecond, let seconds = bid.candidate.declared.duration,
               seconds > 0, impression.terms.floorCurrency == bid.candidate.currency.uppercased() else { return }
