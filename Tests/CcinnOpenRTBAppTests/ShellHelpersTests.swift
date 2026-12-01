@@ -19,7 +19,7 @@ struct InputSummaryTests {
         let noBid = ParsedInput(kind: .bidResponse(.v2("2.x")), noBidReason: 2)
         #expect(InputSummary.status(of: noBid, issues: [], isParsing: false) == "OpenRTB 2.x · no bid (nbr 2) · no issues")
         #expect(InputSummary.status(of: ParsedInput(kind: .vastMarkup, candidates: [bids[0]]), issues: [], isParsing: false)
-            == "VAST markup · 1 bid · no issues")
+            == "VAST document on its own: no bid, so no price and no win, billing or loss notice · no issues")
         #expect(InputSummary.status(of: ParsedInput(kind: .empty), issues: [], isParsing: false) == "Paste a bid response, Native, VAST or HTML")
         #expect(InputSummary.status(of: ParsedInput(kind: .invalid("Unexpected token")), issues: [error], isParsing: false)
             == "Not recognised: Unexpected token · 1 issue")

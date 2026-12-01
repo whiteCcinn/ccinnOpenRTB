@@ -43,6 +43,14 @@ public struct InputRecovery: Sendable, Hashable, Identifiable {
         }
     }
 
+    /// "a bid response".
+    public var phrase: String {
+        switch content {
+        case .native, .html: noun
+        default: "a " + noun
+        }
+    }
+
     /// The offer's button: "Use the response found at /data".
     public var actionTitle: String {
         let found = place.isEmpty ? "" : " found at \(place)"
