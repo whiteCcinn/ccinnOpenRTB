@@ -22,11 +22,13 @@ struct BidVerdictRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: verdict.reasons.isEmpty ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                .foregroundStyle(verdict.reasons.isEmpty ? Color.green : Color.red)
-                .frame(width: 14)
+            Image(systemName: symbol).foregroundStyle(color).frame(width: 14)
             VStack(alignment: .leading, spacing: 3) {
-                heading
+                HStack(alignment: .firstTextBaseline) {
+                    heading
+                    Spacer(minLength: 8)
+                    copyButton
+                }
                 if !verdict.reasons.isEmpty {
                     Text(Self.summary(of: verdict.reasons)).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
@@ -43,12 +45,22 @@ struct BidVerdictRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 0)
-            copyButton
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .padding(.vertical, 4)
         .help("Compared with the pasted bid request only; an exchange has rules of its own")
         .accessibilityElement(children: .contain)
+    }
+
+    /// No green before everything is checked.
+    private var symbol: String {
+        if !verdict.reasons.isEmpty { return "xmark.octagon.fill" }
+        return verdict.awaitsVAST ? "questionmark.circle.fill" : "checkmark.circle.fill"
+    }
+
+    private var color: Color {
+        if !verdict.reasons.isEmpty { return .red }
+        return verdict.awaitsVAST ? .secondary : .green
     }
 
     private var heading: some View {

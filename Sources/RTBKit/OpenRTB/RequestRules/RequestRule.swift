@@ -157,7 +157,7 @@ public enum RequestRule: String, Sendable, Hashable, CaseIterable {
         case .nativeDCOURL: ("Dynamic creative URL not supported", 204)
         case .dsaMissing: ("DSA information missing", 200)
         case .dsaUnexpected: ("DSA information not asked for", nil)
-        case .dsaRendering: ("Nobody, or both, render the DSA information", 200)
+        case .dsaRendering: ("DSA information shown by nobody, or twice", 200)
         case .dsaTextLength: ("DSA text too long", 200)
         case .dsaIncomplete: ("DSA information incomplete", nil)
         case .dsaTransparency: ("DSA transparency", nil)

@@ -79,6 +79,7 @@ struct BidVerdictTests {
         let before = try #require(BidVerdict(candidate: candidate, issues: parsed.issues, parsed: parsed, isVASTChecked: false))
         #expect(before.awaitsVAST)
         #expect(before.reasons.isEmpty)
+        #expect(before.answer == "Not ruled out so far")
         #expect(before.text.contains("not resolved yet"))
         guard case let .vast(source) = candidate.markup else { Issue.record("VAST"); return }
         let vast = await VASTResolver(fetcher: FakeVASTFetcher()).resolve(source)

@@ -40,13 +40,11 @@ public struct BidVerdict: Sendable, Hashable {
 
     // MARK: Words
 
-    /// "No: 2 reasons", "Nothing in the request rules it out".
+    /// "No: 2 reasons", "Not ruled out so far", "Nothing in the request rules it out".
     public var answer: String {
-        switch (reasons.count, notes.count) {
-        case (0, 0): "Nothing in the request rules it out"
-        case let (0, notes): "Nothing in the request rules it out; \(notes) to look at"
-        case let (count, _): "No: \(count) reason" + (count == 1 ? "" : "s")
-        }
+        if !reasons.isEmpty { return "No: \(reasons.count) reason" + (reasons.count == 1 ? "" : "s") }
+        let nothing = awaitsVAST ? "Not ruled out so far" : "Nothing in the request rules it out"
+        return notes.isEmpty ? nothing : nothing + "; \(notes.count) to look at"
     }
 
     /// The whole, to paste into a ticket or a chat.

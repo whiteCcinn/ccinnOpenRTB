@@ -18,7 +18,7 @@ struct ResponsePane: View {
                 if isEmpty {
                     beginning
                 } else if showsFindings {
-                    findings.frame(minHeight: 64, idealHeight: 190, maxHeight: session.showsIssues ? 340 : 120, alignment: .top)
+                    findings.frame(minHeight: 64, idealHeight: 190, maxHeight: session.issues.isEmpty ? 120 : 340, alignment: .top)
                 }
             }
         }

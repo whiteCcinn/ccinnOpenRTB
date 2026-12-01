@@ -70,7 +70,7 @@ struct InspectorPane: View {
         let nodes = InspectorTree.build(candidate: rendered?.candidate ?? candidate, native: rendered?.native ?? session.inspectedNative,
                                         vastDocument: session.inspectedVAST, resolved: rendered?.vast, request: session.parsed.request)
         return VSplitView {
-            rows(nodes).frame(minHeight: 160, maxHeight: .infinity)
+            InspectorOutline(nodes: nodes, search: search).frame(minHeight: 160, maxHeight: .infinity)
             let contentHosts = session.contactedContentHosts
             if !contentHosts.isEmpty {
                 ScrollView {
@@ -83,30 +83,13 @@ struct InspectorPane: View {
                     InputNotices(session: session, workspace: workspace)
                     if session.showsIssues { IssuesList(session: session, workspace: workspace) }
                 }
-                .frame(minHeight: 64, idealHeight: 180, maxHeight: session.showsIssues ? 360 : 120, alignment: .top)
+                .frame(minHeight: 64, idealHeight: 180, maxHeight: session.issues.isEmpty ? 120 : 360, alignment: .top)
             }
         }
     }
 }
 
-extension InspectorPane {
-    /// The outline, or what the search finds in it.
-    @ViewBuilder
-    private func rows(_ nodes: [InspectorNode]) -> some View {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        if query.isEmpty {
-            List(nodes, children: \.children) { InspectorRow(node: $0) }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
-        } else {
-            let found = InspectorSearch.matches(query, in: nodes)
-            List(found) { InspectorRow(node: $0.node, parents: $0.parents) }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
-                .overlay { if found.isEmpty { ContentUnavailableView.search(text: query) } }
-        }
-    }
-}
-
-private struct InspectorRow: View {
+struct InspectorRow: View {
     let node: InspectorNode
     /// "Bid 0.0 › ext", of a search result.
     var parents = ""

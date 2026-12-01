@@ -41,6 +41,29 @@ enum InspectorSearch {
     }
 }
 
+/// The outline, or what the search finds in it.
+struct InspectorOutline: View {
+    let nodes: [InspectorNode]
+    let search: String
+
+    var body: some View {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        if query.isEmpty {
+            List(nodes, children: \.children) { InspectorRow(node: $0) }
+                .listStyle(.inset(alternatesRowBackgrounds: true))
+        } else {
+            results(of: query)
+        }
+    }
+
+    private func results(of query: String) -> some View {
+        let found = InspectorSearch.matches(query, in: nodes)
+        return List(found) { InspectorRow(node: $0.node, parents: $0.parents) }
+            .listStyle(.inset(alternatesRowBackgrounds: true))
+            .overlay { if found.isEmpty { ContentUnavailableView.search(text: query) } }
+    }
+}
+
 /// The Inspector's search: plain, so it is no window-wide search field.
 struct InspectorSearchField: View {
     @Binding var text: String
