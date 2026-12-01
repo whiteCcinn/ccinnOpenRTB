@@ -8,7 +8,8 @@ import RTBKit
 enum AgentNetwork {
     private static let bodyCharacters = 4_000
 
-    static func matches(_ entry: NetworkEntry, filter: String, text: String) -> Bool {
+    /// - Parameter text: looked for in what the agent may read: what it does not get, it cannot guess either.
+    static func matches(_ entry: NetworkEntry, filter: String, text: String, _ writer: AgentWriter) -> Bool {
         switch filter {
         case "trackers": guard entry.category.isTracker else { return false }
         case "content": guard entry.category == .content || entry.category == .creative else { return false }
@@ -17,7 +18,9 @@ enum AgentNetwork {
         default: break
         }
         guard !text.isEmpty else { return true }
-        return [entry.url, entry.trigger, entry.source, entry.template].contains { $0.range(of: text, options: .caseInsensitive) != nil }
+        return [entry.url, entry.trigger, entry.source, entry.template].contains { field in
+            field.range(of: text, options: .caseInsensitive) != nil && writer.redactor.redact(field).range(of: text, options: .caseInsensitive) != nil
+        }
     }
 
     static func lines(_ entries: [NetworkEntry], all: [NetworkEntry], start: Date?, _ writer: AgentWriter) -> [String] {

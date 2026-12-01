@@ -13,8 +13,13 @@ final class AdExplanationModel {
     func refresh(_ session: AdSession) async {
         if generation != session.generation {
             generation = session.generation
-            // A text newer than what was parsed is not what was rendered: nothing is quoted from it.
-            texts = session.isParsing ? .init() : .init(response: session.responseText, request: session.requestText)
+            if let explained = session.explainedTexts, explained.generation == session.generation {
+                texts = explained.texts
+            } else {
+                // A text newer than what was parsed is not what was rendered: nothing is quoted from it.
+                texts = session.isParsing ? .init() : .init(response: session.responseText, request: session.requestText)
+                session.explainedTexts = (session.generation, texts)
+            }
         }
         let input = AdExplanationSource.input(session, texts: texts)
         let explained = await Task.detached(priority: .userInitiated) { AdExplainer.explain(input) }.value

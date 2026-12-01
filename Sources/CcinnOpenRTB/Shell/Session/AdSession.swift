@@ -156,6 +156,18 @@ final class AdSession: AdRenderingHost {
     @ObservationIgnored private var lastReportedFraction: Double?
     /// The input as it was when the current render started (auction id, request) — edits do not change its macros.
     @ObservationIgnored private(set) var renderInput = ParsedInput(kind: .empty)
+    /// The request texts of the plays so far.
+    @ObservationIgnored private var playedRequests = PlayedRequests()
+    /// The request text `parsed` was made from.
+    @ObservationIgnored private var parsedRequest = ""
+    /// Every request whose identifiers may be in what this session recorded: those of its plays, and the one in the editor.
+    var requestTexts: [String] {
+        var played = playedRequests
+        played.add(requestText)
+        return played.texts
+    }
+    /// The texts of the current generation's input, as its first explanation took them (`AdExplanationModel`).
+    @ObservationIgnored var explainedTexts: (generation: Int, texts: AdExplanationSource.Texts)?
     @ObservationIgnored private var inputRevision = 0
     @ObservationIgnored private var parseTask: Task<Void, Never>?
     @ObservationIgnored private var inspectionTask: Task<Void, Never>?
@@ -381,6 +393,7 @@ final class AdSession: AdRenderingHost {
         guard revision == inputRevision else { return }
         isParsing = false
         parsed = result
+        parsedRequest = request ?? ""
         if let selectedCandidateID, result.candidates.contains(where: { $0.id == selectedCandidateID }) {
             candidateSelectionChanged()
         } else {
@@ -658,6 +671,8 @@ final class AdSession: AdRenderingHost {
         let auction = auctionKey(candidate, input: input).key
         playedAuction = auction
         replay = replays.play(auction)
+        playedRequests.add(parsedRequest)
+        playedRequests.add(requestText)
         beginTimelinePlay(kind, candidateID: candidate.id)
     }
 

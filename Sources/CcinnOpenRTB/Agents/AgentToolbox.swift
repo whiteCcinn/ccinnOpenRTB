@@ -11,10 +11,8 @@ final class AgentToolbox {
     private let access: @MainActor () -> AgentAccess
     private let includesIdentifiers: @MainActor () -> Bool
     private let services: AdKitServices
-    /// The identifiers of the requests seen in this run, newest last: a play keeps its request's values after the request is
-    /// edited or cleared.
-    private var seenRequests: [(text: String, identifiers: [RequestIdentifier])] = []
-    private static let seenRequestLimit = 32
+    /// The identifiers read so far, by request: those of the open windows, and nothing an agent sent.
+    private var readRequests: [String: [RequestIdentifier]] = [:]
 
     init(sessions: AgentSessions, board: AgentBoard, services: AdKitServices = .live, access: @escaping @MainActor () -> AgentAccess,
          includesIdentifiers: @escaping @MainActor () -> Bool) {
@@ -71,17 +69,19 @@ final class AgentToolbox {
     /// Replaces the identifiers of every request in the app, and of `documents`; nothing when the user includes them.
     private func redactor(also documents: [String]) async -> IdentifierRedactor {
         guard !includesIdentifiers() else { return IdentifierRedactor(nil) }
-        let texts = Set(sessions.entries.compactMap { $0.session?.requestText } + documents).filter { !$0.isEmpty }
-        let unread = texts.filter { text in !seenRequests.contains { $0.text == text } }
-        if !unread.isEmpty {
+        var sent: [RequestIdentifier] = []
+        let texts = Set(sessions.entries.flatMap { $0.session?.requestTexts ?? [] })
+        let unread = Array(texts.filter { readRequests[$0] == nil })
+        if !unread.isEmpty || !documents.isEmpty {
             // Off the main actor: a request is as large as it was pasted.
-            let found = await Task.detached(priority: .userInitiated) { unread.map { ($0, RequestIdentifiers.read($0)) } }.value
-            seenRequests += found.map { (text: $0.0, identifiers: $0.1) }
-            let excess = seenRequests.count - Self.seenRequestLimit
-            // What is pasted now always stays.
-            if excess > 0 { seenRequests = seenRequests.enumerated().filter { $0.offset >= excess || texts.contains($0.element.text) }.map(\.element) }
+            let found = await Task.detached(priority: .userInitiated) {
+                (windows: unread.map { ($0, RequestIdentifiers.read($0)) }, sent: RequestIdentifiers.read(documents))
+            }.value
+            for (text, identifiers) in found.windows { readRequests[text] = identifiers }
+            sent = found.sent
         }
-        var identifiers = seenRequests.flatMap(\.identifiers)
+        readRequests = readRequests.filter { texts.contains($0.key) || unread.contains($0.key) }
+        var identifiers = texts.sorted().flatMap { readRequests[$0] ?? [] } + sent
         for entry in sessions.entries {
             guard let session = entry.session else { continue }
             if let candidate = session.prepared?.candidate ?? session.selectedCandidate {
@@ -400,7 +400,7 @@ final class AgentToolbox {
         let all = session.monitor.liveEntries.filter { $0.feature == .ad }
         let filter = arguments["filter"]?.stringValue ?? "all"
         let text = arguments["contains"]?.stringValue ?? ""
-        let matching = all.filter { AgentNetwork.matches($0, filter: filter, text: text) }
+        let matching = all.filter { AgentNetwork.matches($0, filter: filter, text: text, writer) }
         let limit = arguments["limit"]?.intValue.flatMap { Int(exactly: $0) } ?? 60
         let shown = matching.suffix(limit)
         var lines = ["\(matching.count) of \(all.count) entries of \(report.entry.id)" + (shown.count < matching.count ? ", the newest \(shown.count)" : "")]

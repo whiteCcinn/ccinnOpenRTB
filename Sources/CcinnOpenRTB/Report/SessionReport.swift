@@ -92,15 +92,29 @@ struct SessionReport: Equatable {
     }
 }
 
+/// The requests a session's plays were made with, and the macro values in use: what a report leaves out.
+struct WithheldIdentifiers: Sendable {
+    var requests: [String]
+    var macros: MacroContext?
+
+    /// Not on the main thread: a request is as large as it was pasted.
+    func replaced(in report: SessionReport) -> SessionReport {
+        var identifiers = RequestIdentifiers.read(requests)
+        if let macros { identifiers = RequestIdentifiers.adding(macros: macros, to: identifiers) }
+        var copy = report.redacted(IdentifierRedactor(identifiers).redact)
+        copy.includesIdentifiers = false
+        return copy
+    }
+}
+
 /// Reads a session into a report.
 @MainActor
 enum SessionReportSource {
     /// - Parameters:
     ///   - explanation: what the ad is (`AdExplainer`).
     ///   - picture: the device, as a PNG.
-    ///   - includesIdentifiers: leave the pasted request's identifiers as they are.
-    static func report(of session: AdSession, explanation: AdExplanation, picture: Data?, includesIdentifiers: Bool, now: Date = Date(),
-                       appVersion: String = AppInfo.version) -> SessionReport {
+    /// - Returns: the report with everything as it was recorded; it is to be handed on only through `WithheldIdentifiers`.
+    static func draft(of session: AdSession, explanation: AdExplanation, picture: Data?, now: Date = Date(), appVersion: String = AppInfo.version) -> SessionReport {
         let section = session.timelineSections(opens: { _ in true }).last { $0.play != nil }
         var report = SessionReport(title: explanation.title, summary: explanation.summary, createdAt: now, appVersion: appVersion,
                                    facts: facts(of: session, play: section?.play),
@@ -123,17 +137,22 @@ enum SessionReportSource {
         }
         report.omittedRequests = max(0, entries.count - SessionReport.requestLimit)
         report.picture = picture
-        report.includesIdentifiers = includesIdentifiers
-        guard !includesIdentifiers else { return report }
-        let redactor = IdentifierRedactor(identifiers(of: session))
-        return report.redacted(redactor.redact)
+        report.includesIdentifiers = true
+        return report
     }
 
-    /// The pasted request's, and the ones the macros are filled with.
-    static func identifiers(of session: AdSession) -> [RequestIdentifier] {
-        let read = RequestIdentifiers.read(session.requestText)
-        guard let candidate = session.prepared?.candidate ?? session.selectedCandidate else { return read }
-        return RequestIdentifiers.adding(macros: session.macroContext(for: candidate, input: session.renderInput, adIndex: nil), to: read)
+    /// - Parameter includesIdentifiers: leave the pasted request's identifiers as they are.
+    static func report(of session: AdSession, explanation: AdExplanation, picture: Data?, includesIdentifiers: Bool, now: Date = Date(),
+                       appVersion: String = AppInfo.version) -> SessionReport {
+        let report = draft(of: session, explanation: explanation, picture: picture, now: now, appVersion: appVersion)
+        return includesIdentifiers ? report : withheld(of: session).replaced(in: report)
+    }
+
+    /// What identifies a person in what `session` recorded.
+    static func withheld(of session: AdSession) -> WithheldIdentifiers {
+        let candidate = session.prepared?.candidate ?? session.selectedCandidate
+        return WithheldIdentifiers(requests: session.requestTexts,
+                                   macros: candidate.map { session.macroContext(for: $0, input: session.renderInput, adIndex: nil) })
     }
 
     private static func facts(of session: AdSession, play: TimelinePlay?) -> [SessionReport.Fact] {
@@ -159,9 +178,9 @@ enum SessionReportSource {
                      isSeparator: entry.isSeparator, isProblem: entry.reason != nil)
     }
 
-    /// This play's requests: what came after its start.
+    /// This play's requests: the ad's, after its start; none of what the Client, Sync and Prebid tabs send.
     private static func requests(of session: AdSession, since play: TimelinePlay?) -> [NetworkEntry] {
-        guard let play else { return session.monitor.liveEntries }
-        return session.monitor.liveEntries.filter { $0.startedAt >= play.startedAt.addingTimeInterval(-0.05) }
+        guard let play else { return [] }
+        return session.monitor.liveEntries.filter { $0.feature == .ad && $0.startedAt >= play.startedAt.addingTimeInterval(-0.05) }
     }
 }

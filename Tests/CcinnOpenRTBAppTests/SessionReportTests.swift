@@ -106,6 +106,53 @@ struct SessionReportTests {
         #expect(html(true).contains("203.0.113.77") && html(true).contains("are in this report"))
     }
 
+    /// What was recorded holds the identifiers of the request it was rendered with, also when that is edited or gone.
+    @Test func theRequestOfTheRenderCountsNotTheOneInTheEditor() async throws {
+        let harness = SessionHarness(Fixtures.input([Fixtures.candidate(.html("<div>ad</div>"), winURL: "https://win.dsp.example/w?u=buyer-77421")]))
+        harness.session.requestText = #"{"id":"r","imp":[{"id":"1"}],"user":{"buyeruid":"buyer-77421"}}"#
+        await harness.paste()
+        await harness.renderAndWait()
+        for edited in ["", #"{"id":"r","imp":[{"id":"1"}],"user":{"buyeruid":"somebody-else"}}"#] {
+            harness.session.requestText = edited
+            await harness.session.parseNow()
+            let report = SessionReportSource.report(of: harness.session, explanation: AdExplanation(kind: .banner, title: "Banner", summary: ""), picture: nil,
+                                                    includesIdentifiers: false)
+            let html = SessionReportHTML.document(report)
+            #expect(html.contains("win.dsp.example") && !html.contains("buyer-77421"), "\(edited)")
+            #expect(!(await harness.session.assistantSnapshot().identifiers.filter { $0.value == "buyer-77421" }.isEmpty), "the assistant withholds it, too")
+        }
+    }
+
+    /// The ad's requests; not what the Client tab sends, whose body no report knows.
+    @Test func otherTabsTrafficIsNotInIt() async throws {
+        let harness = SessionHarness(Fixtures.input([Fixtures.candidate(.html("<div>ad</div>"))]))
+        func report() -> SessionReport {
+            SessionReportSource.report(of: harness.session, explanation: AdExplanation(kind: .nothing, title: "No ad yet", summary: ""), picture: nil, includesIdentifiers: true)
+        }
+        func send(_ url: String) async {
+            let request = ComposedRequest(url: url, method: "POST", headers: [:], body: nil, redirects: .none, purpose: .bidRequest, trigger: "bid request", source: "client")
+            _ = try? await harness.session.monitor.send(request, userAgent: "UA")
+        }
+        await send("https://dsp.example/bid?token=BEFORE")
+        #expect(report().requests.isEmpty, "nothing was rendered")
+        await harness.paste()
+        await harness.renderAndWait()
+        await send("https://dsp.example/bid?token=SECRET")
+        #expect(harness.session.monitor.liveEntries.contains { $0.url.contains("SECRET") })
+        #expect(!report().requests.isEmpty && !report().requests.contains { $0.url.contains("dsp.example/bid") })
+    }
+
+    @Test func theNewestRequestsAreKept() {
+        var played = PlayedRequests()
+        for text in ["", "  \n", "a", "b", "a"] { played.add(text) }
+        #expect(played.texts == ["b", "a"])
+        for index in 0..<100 { played.add("request \(index)") }
+        #expect(played.texts.count == PlayedRequests.limit && played.texts.last == "request 99")
+        let large = String(repeating: "x", count: PlayedRequests.byteLimit / 2 + 10)
+        for name in ["1", "2", "3"] { played.add(large + name) }
+        #expect(played.texts == [large + "3"])
+    }
+
     @Test func aLongListOfRequestsIsCut() {
         var report = sample()
         report.omittedRequests = 12

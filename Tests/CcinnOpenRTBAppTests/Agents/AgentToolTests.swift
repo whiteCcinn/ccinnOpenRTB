@@ -282,6 +282,30 @@ struct AgentToolTests {
         #expect(await !stage.call("get_markup").text.contains("user-4711-secret"))
     }
 
+    /// Also when no tool was called before it was cleared, and whatever requests the agent sends afterwards.
+    @Test func identifiersOfARequestNoAgentSawStayIn() async throws {
+        let stage = AgentStage()
+        let session = await stage.userSession(response: AgentStage.response(adm: "<div>user-4711-secret</div>"), request: AgentStage.request())
+        session.requestText = #"{"id":"other","imp":[{"id":"1"}]}"#
+        await session.parseNow()
+        for index in 0..<40 { _ = await stage.call("validate", ["response": "{}", "request": .string(#"{"id":"n\#(index)","user":{"id":"flood-\#(index)"}}"#)]) }
+        let markup = await stage.call("get_markup").text
+        #expect(!markup.contains("user-4711-secret") && markup.contains("[redacted:"), "\(markup)")
+    }
+
+    /// A search tells nothing of what it may not show: a value cannot be guessed by its beginnings.
+    @Test func aSearchFindsNoIdentifier() async throws {
+        let stage = AgentStage()
+        let session = await stage.userSession(request: AgentStage.request())
+        _ = session.monitor.dispatch(TrackerRequest(category: .event, trigger: "e", source: "bid 0.0", template: "t", url: "https://e.example/?w=" + AgentStage.ifa), userAgent: "UA")
+        func found(_ text: String) async -> JSONValue? { await stage.call("get_network", ["contains": .string(text)]).structured?["total"] }
+        #expect(await found("e.example") == .int(1))
+        for length in [1, 4, 12, 36] {
+            let total = await found("w=" + AgentStage.ifa.prefix(length))
+            #expect(total == .int(0), "\(length): \(String(describing: total))")
+        }
+    }
+
     /// An identifier at the edge of what is cut off is not left in half, and ids in the data are replaced too.
     @Test func noHalfOfAnIdentifierIsLeft() async throws {
         let stage = AgentStage()

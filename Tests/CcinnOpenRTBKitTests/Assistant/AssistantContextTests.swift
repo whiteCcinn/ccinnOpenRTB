@@ -169,6 +169,14 @@ struct IdentifierRedactionTests {
         }
     }
 
+    /// A user's many segments leave the ids, the consent and the place where they are found.
+    @Test func noListCrowdsAnIdentifierOut() {
+        let segments = (0..<9_000).map { #"{"id":"seg-\#($0)","value":"v\#($0)","x":"y\#($0)"}"# }.joined(separator: ",")
+        let found = RequestIdentifiers.read(#"{"id":"r","user":{"id":"u-93847","data":[{"segment":[\#(segments)]}],"eids":[{"uids":[{"id":"eid-5512"}]}],"geo":{"lat":3.139003},"consent":"CPconsentstring"}}"#)
+        for value in ["u-93847", "eid-5512", "CPconsentstring", "3.139003"] { #expect(found.contains { $0.value == value }, "\(value)") }
+        #expect(found.count <= RequestIdentifiers.maxNamed + RequestIdentifiers.maxOther)
+    }
+
     /// `+3.14 s` is when something happened, also where the device is at latitude 3.139; a coordinate is gone however it is
     /// written.
     @Test func anOffsetIsNoCoordinate() {

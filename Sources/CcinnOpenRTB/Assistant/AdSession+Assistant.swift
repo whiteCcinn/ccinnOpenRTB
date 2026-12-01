@@ -19,7 +19,7 @@ extension AdSession {
         let entries = monitor.liveEntries.filter { entry in play.map { entry.startedAt >= $0.startedAt } ?? true }.suffix(Self.assistantEntryLimit)
         let section = timelineSections { $0.id == play?.id }.last { $0.play?.id == play?.id }
         let candidate = prepared?.candidate ?? selectedCandidate
-        return AssistantSnapshot(
+        var snapshot = AssistantSnapshot(
             setup: assistantSetup(play: play), candidate: candidate, issues: issues,
             timeline: (section?.rows ?? timeline.entries.filter { $0.playID == play?.id }).map { assistantRow($0, podSize: section?.podSize ?? 0) },
             summary: section.flatMap { $0.summary.expected > 0 ? TimelineText.summary($0.summary, hasEnded: play?.endedAfter != nil) : nil },
@@ -29,6 +29,8 @@ extension AdSession {
             console: console.suffix(400).map { AssistantSnapshot.ConsoleLine(level: $0.entry.level.rawValue, origin: $0.entry.origin, message: String($0.entry.message.prefix(2_000))) },
             response: String(responseText.prefix(Self.assistantExcerptLimit)), request: requestText, vastChain: assistantVAST,
             macros: candidate.map { macroContext(for: $0, input: prepared == nil ? parsed : renderInput, adIndex: nil) })
+        snapshot.earlierRequests = requestTexts.filter { $0 != requestText }
+        return snapshot
     }
 
     /// What a conversation is about: this play. `key` tells this session's plays from any other's.

@@ -69,6 +69,8 @@ public struct AssistantSnapshot: Sendable {
     public var console: [ConsoleLine]
     public var response: String
     public var request: String
+    /// The requests of earlier plays, and of this one if it was edited since: their identifiers may be in what was recorded.
+    public var earlierRequests: [String] = []
     /// The VAST documents the resolution went through, outermost first.
     public var vastChain: [String]
     /// The macro values in use (some identify a person).
@@ -96,7 +98,7 @@ public struct AssistantSnapshot: Sendable {
 
     /// The identifiers of the request it holds.
     public var identifiers: [RequestIdentifier] {
-        let read = RequestIdentifiers.read(request)
+        let read = RequestIdentifiers.read([request] + earlierRequests)
         return macros.map { RequestIdentifiers.adding(macros: $0, to: read) } ?? read
     }
 

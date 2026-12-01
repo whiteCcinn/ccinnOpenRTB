@@ -29,8 +29,10 @@ public struct RequestIdentifier: Sendable, Hashable {
 /// User-Agent and location, the consent strings, and anything elsewhere in the request whose name says it is one. What the
 /// macros already treat as identifiers (`MacroContext.requestIdentifierMacros`) is added by `adding(macros:)`.
 public enum RequestIdentifiers {
-    /// More values than any request has.
-    static let maxValues = 600
+    /// More values than any request has. What a name says is an identifier has a limit of its own: no list of other values,
+    /// however long, crowds it out.
+    static let maxNamed = 5_000
+    static let maxOther = 1_000
 
     /// Names that say what they hold, wherever they are.
     static let identifierNames: Set<String> = [
@@ -47,11 +49,18 @@ public enum RequestIdentifiers {
     private static let coordinateNames: Set<String> = ["lat", "lon", "lng", "latitude", "longitude"]
 
     /// The identifiers of `request` (the pasted text).
-    public static func read(_ request: String) -> [RequestIdentifier] {
-        guard let value = parse(request) else { return [] }
-        var collector = Collector()
-        collector.visit(value, name: "", place: .elsewhere, depth: 0)
-        return collector.found
+    public static func read(_ request: String) -> [RequestIdentifier] { read([request]) }
+
+    /// The identifiers of all of `requests`, each once.
+    public static func read(_ requests: [String]) -> [RequestIdentifier] {
+        var seen: Set<RequestIdentifier> = []
+        return requests.flatMap { request -> [RequestIdentifier] in
+            guard let value = parse(request) else { return [] }
+            var collector = Collector()
+            collector.visit(value, name: "", place: .elsewhere, depth: 0)
+            return collector.named + collector.other
+        }
+        .filter { seen.insert($0).inserted }
     }
 
     /// The pasted request as JSON; `nil`: it is none.
@@ -80,13 +89,17 @@ public enum RequestIdentifiers {
         parse(request).map { Collector.redacting($0, name: "", place: .elsewhere, depth: 0).serialized() }
     }
 
-    private enum Place { case elsewhere, user, device, regs, geo }
+    private enum Place { case elsewhere, user, device, regs, geo, data }
 
     private struct Collector {
-        var found: [RequestIdentifier] = []
+        /// What a name says is one, and a user's own id.
+        var named: [RequestIdentifier] = []
+        var other: [RequestIdentifier] = []
+        private var seen: Set<String> = []
 
         mutating func visit(_ value: JSONValue, name: String, place: Place, depth: Int) {
-            guard depth <= JSONValue.maxNestingDepth, found.count < RequestIdentifiers.maxValues else { return }
+            guard depth <= JSONValue.maxNestingDepth,
+                  named.count < RequestIdentifiers.maxNamed || other.count < RequestIdentifiers.maxOther else { return }
             switch value {
             case let .object(members):
                 let inside = Self.place(of: name, in: place)
@@ -95,7 +108,14 @@ public enum RequestIdentifiers {
                 for element in values { visit(element, name: name, place: place, depth: depth + 1) }
             case .string, .int, .double:
                 guard let strength = Self.strength(name: name, value: value, place: place), let text = Self.text(value), !text.isEmpty else { return }
-                found.append(RequestIdentifier(label: name.lowercased(), value: text, strength: strength))
+                let label = name.lowercased()
+                guard seen.insert(label + "=" + text).inserted else { return }
+                let identifier = RequestIdentifier(label: label, value: text, strength: strength)
+                if RequestIdentifiers.identifierNames.contains(label) || strength == .coordinate || (place == .user && label == "id") {
+                    if named.count < RequestIdentifiers.maxNamed { named.append(identifier) }
+                } else if other.count < RequestIdentifiers.maxOther {
+                    other.append(identifier)
+                }
             case .bool, .null:
                 break
             }
@@ -122,6 +142,8 @@ public enum RequestIdentifiers {
             case "device": .device
             case "regs": .regs
             case "geo": .geo
+            // A user's segments are many, and their ids are not the user's.
+            case "data", "segment": place == .user ? .data : place
             default: place
             }
         }
@@ -144,7 +166,7 @@ public enum RequestIdentifiers {
             switch place {
             case .geo:
                 return .weak
-            case .user:
+            case .user, .data:
                 if notIdentifying.contains(name) { return nil }
                 if weakNames.contains(name) { return .weak }
                 return isText || identifierNames.contains(name) || name == "id" ? .strong : .weak
