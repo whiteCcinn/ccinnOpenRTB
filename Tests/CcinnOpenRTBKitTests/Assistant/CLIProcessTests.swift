@@ -147,6 +147,18 @@ struct CLIProcessTests {
         }
     }
 
+    @Test func quittingEndsWhatRuns() async throws {
+        let path = try fake.script("stubborn", "trap '' TERM; echo $$ > \"\(fake.path("leader"))\"; while :; do sleep 1; done")
+        let commands = CLIRunningCommands()
+        let process = CLIProcess(CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(600)), running: commands) { _ in }
+        async let running = process.run()
+        let fake = fake
+        #expect(await settles { fake.read("leader")?.isEmpty == false })
+        commands.endAll()
+        #expect(await running.end == .signalled(SIGKILL))
+        commands.endAll()
+    }
+
     @Test func manyRunsAtOnceAllEnd() async throws {
         let path = try fake.script("echo", "cat")
         let ended = await withTaskGroup(of: Bool.self) { group in

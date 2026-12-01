@@ -106,6 +106,7 @@ struct AssistantHistoryList: View {
             newTitle = conversation.title
             renamed = conversation
         }
+        Button("Copy as Markdown") { Pasteboard.copy(conversation.transcript) }
         Button(conversation.isPinned ? "Do Not Keep for Good" : "Keep") { model.setPinned(conversation.id, !conversation.isPinned) }
         Divider()
         Button("Delete…", role: .destructive) { deleted = conversation }

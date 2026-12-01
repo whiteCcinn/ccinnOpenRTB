@@ -1,4 +1,5 @@
 import AppKit
+import CcinnOpenRTBKit
 import SwiftUI
 
 /// The assistant beside a main window's content: a panel that opens and closes (⇧⌘A), can be made wider, and can be popped
@@ -12,7 +13,11 @@ struct AssistantDock: ViewModifier {
     @AppStorage("assistant.panelWidth") private var width = 380.0
 
     init(session: AdSession) {
-        _model = State(initialValue: AssistantModel(session: session))
+        self.init(model: AssistantModel(session: session))
+    }
+
+    init(model: AssistantModel) {
+        _model = State(initialValue: model)
     }
 
     func body(content: Content) -> some View {
@@ -34,7 +39,10 @@ struct AssistantDock: ViewModifier {
         }
         .onAppear {
             AssistantRegistry.shared.add(model)
-            AssistantLibrary.shared.startCleaning()
+            model.library.startCleaning()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            CLIRunningCommands.shared.endAll()
         }
         .onDisappear {
             AssistantRegistry.shared.remove(model)

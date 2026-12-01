@@ -226,6 +226,19 @@ struct AssistantContextTests {
         #expect(titles.contains { $0.hasPrefix("The ad's markup") })
     }
 
+    /// Of more requests than fit, the ones that went wrong are there.
+    @Test func whatWentWrongIsNotCutFirst() {
+        var entries = (1...3_000).map { entry($0, .event, "https://h.example/path/\($0)") }
+        entries[2_900] = entry(2_901, .impression, "https://broken.example/i", state: .failed("timed out"))
+        let clock = ContinuousClock()
+        let started = clock.now
+        let context = AssistantContext(AssistantSnapshot(entries: entries))
+        #expect(context.text.contains("#2901 |"))
+        #expect(context.cuts.contains { $0.hasPrefix("Network entries") })
+        // Only what fits is written.
+        #expect(clock.now - started < .seconds(60))
+    }
+
     @Test func anEmptySessionSaysLittle() {
         let context = AssistantContext(AssistantSnapshot())
         #expect(context.sections.isEmpty)

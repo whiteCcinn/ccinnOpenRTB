@@ -262,7 +262,8 @@ struct AssistantStreamTests {
         #expect(parser.consume(Data("[1,2]".utf8)).isEmpty)
         #expect(parser.consume(Data(#"{"type":"something_new","x":{"y":[]}}"#.utf8)).isEmpty)
         #expect(parser.consume(Data(String(repeating: "[", count: 100_000).utf8)).isEmpty)
-        #expect(parser.consume(Data(#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"a\ud800b"}}}"#.utf8)).text.contains("b") != nil)
+        // Half a surrogate pair: read or not, it is no crash.
+        _ = parser.consume(Data(#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"a\ud800b"}}}"#.utf8))
     }
 
     @Test func aVersionThatDoesNotStreamSaysItsMessagesWhole() {

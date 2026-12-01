@@ -373,12 +373,4 @@ final class AssistantModel {
         target.append(turn)
         keep(target)
     }
-
-    /// The conversation as text, for the pasteboard.
-    var transcript: String {
-        turns.map { turn in
-            let who = AssistantProvider(rawValue: turn.provider)?.title ?? turn.provider
-            return "Q: \(turn.question)\n\n\(who): \(turn.answer)" + (turn.failure.map { "\n(\($0))" } ?? "")
-        }.joined(separator: "\n\n---\n\n")
-    }
 }

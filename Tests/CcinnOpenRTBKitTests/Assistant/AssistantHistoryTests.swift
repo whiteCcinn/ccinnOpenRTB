@@ -129,6 +129,7 @@ struct AssistantHistoryTests {
         #expect(item.matches("WHO brand"))
         #expect(item.matches("預算"))
         #expect(!item.matches("who nobody"))
+        #expect(item.transcript == "# Who pays?\n\n**You:** why?\n\n**Claude:** Maybe brand.example, 預算\n")
         #expect(AssistantConversation.title(for: "\n  first\nsecond \u{1B}[31m") == "first second")
         #expect(AssistantConversation.title(for: " \n") == "New conversation")
         for number in 0..<300 { item.append(AssistantConversation.Turn(askedAt: now, question: "q\(number)", provider: "claude")) }

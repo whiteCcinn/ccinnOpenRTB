@@ -52,11 +52,21 @@ struct CLIDetectorTests {
         #expect(shell.variables["CLAUDE_CODE_SESSION_ID"] == nil)
     }
 
+    /// One command on the login shell's PATH, the other only on the interactive shell's.
     @Test func aPathSetOnlyForInteractiveShellsIsFoundToo() async throws {
         let claude = try fake.claude("")
-        try Data("export PATH=\"\(fake.folder.path):$PATH\"\n".utf8).write(to: fake.root.appendingPathComponent(".zshrc"))
+        let other = fake.root.appendingPathComponent("other", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let codex = other.appendingPathComponent("codex").path
+        try FileManager.default.moveItem(atPath: try fake.codex(""), toPath: codex)
+        try Data("export PATH=\"\(fake.folder.path):$PATH\"; export ONLY_LOGIN=1\n".utf8).write(to: fake.root.appendingPathComponent(".zprofile"))
+        try Data("export PATH=\"\(other.path):$PATH\"; export ONLY_INTERACTIVE=1\n".utf8).write(to: fake.root.appendingPathComponent(".zshrc"))
+        // A codex where every login shell looks would be found first.
+        try #require(!["/usr/local/bin/codex", "/usr/bin/codex"].contains { FileManager.default.fileExists(atPath: $0) })
         let shell = await detector(app: ["HOME": fake.root.path]).loginShell()
-        #expect(shell.commands["claude"] == claude)
+        #expect(shell.commands == ["claude": claude, "codex": codex])
+        #expect(shell.path.contains(fake.folder.path) && shell.path.contains(other.path))
+        #expect(shell.variables["ONLY_LOGIN"] == "1" && shell.variables["ONLY_INTERACTIVE"] == "1")
     }
 
     @Test func aShellThatHangsOrIsMissingIsSurvived() async throws {

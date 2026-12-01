@@ -135,6 +135,16 @@ public struct AssistantConversation: Sendable, Hashable, Codable, Identifiable {
         }
     }
 
+    /// All of it as Markdown, for the pasteboard.
+    public var transcript: String {
+        (["# " + title] + (subject.map { ["About: " + $0.title] } ?? []) + turns.map { turn in
+            let who = AssistantProvider(rawValue: turn.provider)?.title ?? turn.provider
+            let references = turn.references.map { "- " + $0.file + ($0.line.map { ":\($0)" } ?? "") + ($0.note.map { " — " + $0 } ?? "") }
+            return (["**You:** " + turn.question, "**\(who):** " + turn.answer, turn.failure.map { "(\($0))" } ?? "", references.joined(separator: "\n")].filter { !$0.isEmpty })
+                .joined(separator: "\n\n")
+        }).joined(separator: "\n\n") + "\n"
+    }
+
     public mutating func append(_ turn: Turn) {
         turns.append(turn)
         if turns.count > Self.maxTurns { turns.removeFirst(turns.count - Self.maxTurns) }

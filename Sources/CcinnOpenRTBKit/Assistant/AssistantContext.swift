@@ -27,16 +27,21 @@ public struct AssistantContext: Sendable, Hashable {
             var section = Section(title: part.title, lines: [], omitted: 0)
             // A part never takes the room of everything after it.
             var room = min(part.limit, remaining)
-            for line in part.lines() {
-                let line = redactor.redact(Self.clean(line))
-                let cost = line.utf8.count + 1
-                if section.omitted > 0 || cost > room {
+            for write in part.lines() {
+                // After the first that does not fit, none is written: a play can have thousands of requests.
+                guard section.omitted == 0 else {
                     section.omitted += 1
-                } else {
-                    section.lines.append(line)
-                    room -= cost
-                    remaining -= cost
+                    continue
                 }
+                let line = redactor.redact(Self.clean(write()))
+                let cost = line.utf8.count + 1
+                guard cost <= room else {
+                    section.omitted += 1
+                    continue
+                }
+                section.lines.append(line)
+                room -= cost
+                remaining -= cost
             }
             if !section.lines.isEmpty || section.omitted > 0 { sections.append(section) }
         }
@@ -76,7 +81,18 @@ struct AssistantContextWriter {
         var title: String
         /// The most bytes it takes.
         var limit: Int
-        var lines: () -> [String]
+        /// Each written when its turn comes.
+        var lines: () -> [() -> String]
+
+        init(title: String, limit: Int, lines: @escaping () -> [() -> String]) {
+            self.title = title
+            self.limit = limit
+            self.lines = lines
+        }
+
+        init(title: String, limit: Int, text: @escaping () -> [String]) {
+            self.init(title: title, limit: limit) { text().map(AssistantContextWriter.ready) }
+        }
     }
 
     let snapshot: AssistantSnapshot
@@ -87,20 +103,20 @@ struct AssistantContextWriter {
 
     var parts: [Part] {
         [
-            Part(title: "Setup", limit: 4 << 10) { snapshot.setup.map { "\($0.name): \($0.value)" } },
-            Part(title: "The bid", limit: 4 << 10) { candidateLines },
-            Part(title: "Clicks, navigations and redirects", limit: 10 << 10) { navigationLines },
-            Part(title: "Issues found in the input and while rendering", limit: 8 << 10) { issueLines },
-            Part(title: "Timeline of this play (offset since its render, what, why, what it produced)", limit: 14 << 10) { timelineLines },
-            Part(title: "Events that have not fired, and why", limit: 8 << 10) { expectedLines },
-            Part(title: "Hosts", limit: 10 << 10) { HostTally.lines(snapshot.entries) },
-            Part(title: "Console of the creative and the players", limit: 6 << 10) { consoleLines },
-            Part(title: "Network entries of this play", limit: 26 << 10) { networkLines },
-            Part(title: "Earlier plays", limit: 2 << 10) { snapshot.earlierPlays },
-            Part(title: "VAST documents", limit: 2 << 10) { snapshot.vastChain },
-            Part(title: "The bid request (excerpt)", limit: 8 << 10) { requestLines },
-            Part(title: "The ad's markup (excerpt)", limit: 10 << 10) { markupLines },
-            Part(title: "The bid response (excerpt)", limit: 8 << 10) { responseLines },
+            Part(title: "Setup", limit: 4 << 10, text: { snapshot.setup.map { "\($0.name): \($0.value)" } }),
+            Part(title: "The bid", limit: 4 << 10, text: { candidateLines }),
+            Part(title: "Clicks, navigations and redirects", limit: 10 << 10, lines: { navigationLines }),
+            Part(title: "Issues found in the input and while rendering", limit: 8 << 10, lines: { issueLines }),
+            Part(title: "Timeline of this play (offset since its render, what, why, what it produced)", limit: 14 << 10, lines: { timelineLines }),
+            Part(title: "Events that have not fired, and why", limit: 8 << 10, text: { expectedLines }),
+            Part(title: "Hosts", limit: 10 << 10, text: { HostTally.lines(snapshot.entries) }),
+            Part(title: "Console of the creative and the players", limit: 6 << 10, text: { consoleLines }),
+            Part(title: "Network entries of this play", limit: 26 << 10, lines: { networkLines }),
+            Part(title: "Earlier plays", limit: 2 << 10, text: { snapshot.earlierPlays }),
+            Part(title: "VAST documents", limit: 2 << 10, text: { snapshot.vastChain }),
+            Part(title: "The bid request (excerpt)", limit: 8 << 10, text: { requestLines }),
+            Part(title: "The ad's markup (excerpt)", limit: 10 << 10, text: { markupLines }),
+            Part(title: "The bid response (excerpt)", limit: 8 << 10, text: { responseLines }),
         ]
     }
 
@@ -135,14 +151,23 @@ struct AssistantContextWriter {
         }
     }
 
-    private var issueLines: [String] {
-        snapshot.issues.map { "\($0.severity.rawValue): \($0.code) at \($0.path): \(cut($0.message, 400))" }
+    static func ready(_ line: String) -> () -> String {
+        return { line }
     }
 
-    private var timelineLines: [String] {
-        (snapshot.summary.map { [$0] } ?? []) + snapshot.timeline.map { row in
-            "\(row.time) \(cut(row.text, 500))" + (row.entries.isEmpty ? "" : " [entries " + row.entries.prefix(20).map { "#\($0)" }.joined(separator: " ") + "]")
+    private var issueLines: [() -> String] {
+        snapshot.issues.map { issue -> () -> String in
+            return { "\(issue.severity.rawValue): \(issue.code) at \(issue.path): \(cut(issue.message, 400))" }
         }
+    }
+
+    private var timelineLines: [() -> String] {
+        var lines: [() -> String] = []
+        if let summary = snapshot.summary { lines.append(Self.ready(summary)) }
+        lines += snapshot.timeline.map { row -> () -> String in
+            return { "\(row.time) \(cut(row.text, 500))" + (row.entries.isEmpty ? "" : " [entries " + row.entries.prefix(20).map { "#\($0)" }.joined(separator: " ") + "]") }
+        }
+        return lines
     }
 
     private var expectedLines: [String] {
@@ -158,9 +183,15 @@ struct AssistantContextWriter {
 
     // MARK: Network
 
-    private var networkLines: [String] {
+    /// More entries than a part shows: the ones that went wrong first, then the rest, each in order.
+    private static let manyEntries = 120
+
+    private var networkLines: [() -> String] {
         let numbers = Dictionary(snapshot.entries.map { ($0.id, $0.sequence) }, uniquingKeysWith: { first, _ in first })
-        return snapshot.entries.map { line($0, numbers: numbers) }
+        func wentWrong(_ entry: NetworkEntry) -> Bool { entry.isFailure || !entry.unknownMacros.isEmpty }
+        let entries = snapshot.entries.count > Self.manyEntries
+            ? snapshot.entries.filter(wentWrong) + snapshot.entries.filter { !wentWrong($0) } : snapshot.entries
+        return entries.map { entry -> () -> String in return { line(entry, numbers: numbers) } }
     }
 
     private func line(_ entry: NetworkEntry, numbers: [UUID: Int]) -> String {
@@ -209,15 +240,16 @@ struct AssistantContextWriter {
     }
 
     /// The click-through chain: what started it (a press in the ad, or the page by itself), and where it went.
-    private var navigationLines: [String] {
+    private var navigationLines: [() -> String] {
         let automatic = snapshot.entries.filter { $0.trigger.hasPrefix(Self.automaticTrigger) }
         let clicks = snapshot.entries.filter { $0.category == .click }
         let navigations = snapshot.entries.filter { $0.category == .navigation && !$0.trigger.hasPrefix(Self.automaticTrigger) }
         let numbers = Dictionary(snapshot.entries.map { ($0.id, $0.sequence) }, uniquingKeysWith: { first, _ in first })
-        var lines = ["Counted: \(clicks.count) click trackers, \(navigations.count) navigations a press in the ad started, \(automatic.count) automatic redirects "
-                     + "the ad tried without a press (blocked)."]
-        lines += (automatic + navigations + clicks).map { (automatic.contains($0) ? "AUTOMATIC " : "") + line($0, numbers: numbers) }
-        lines += snapshot.foreground
+        let counted = "Counted: \(clicks.count) click trackers, \(navigations.count) navigations not blocked, \(automatic.count) automatic redirects the ad tried "
+            + "without a press (blocked)."
+        var lines = ([counted] + snapshot.foreground).map(Self.ready)
+        lines += automatic.map { entry -> () -> String in return { "AUTOMATIC " + line(entry, numbers: numbers) } }
+        lines += (navigations + clicks).map { entry -> () -> String in return { line(entry, numbers: numbers) } }
         return snapshot.entries.isEmpty && snapshot.foreground.isEmpty ? [] : lines
     }
 

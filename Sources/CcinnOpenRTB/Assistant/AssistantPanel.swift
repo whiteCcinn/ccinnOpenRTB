@@ -69,7 +69,7 @@ private struct AssistantHeader: View {
             Image(systemName: "sparkles").foregroundStyle(Theme.accent).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.headline).lineLimit(1)
-                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             .help(subtitle ?? title)
             Spacer(minLength: 4)

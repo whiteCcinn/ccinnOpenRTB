@@ -67,6 +67,24 @@ public struct CLIOutcome: Sendable, Equatable {
     }
 }
 
+/// The commands that run: ended together when the app quits (a process group of its own outlives the app otherwise).
+public final class CLIRunningCommands: @unchecked Sendable {
+    public static let shared = CLIRunningCommands()
+
+    private let lock = NSLock()
+    private var running: [ObjectIdentifier: CLIProcess] = [:]
+
+    public init() {}
+
+    func add(_ process: CLIProcess) { lock.withLock { running[ObjectIdentifier(process)] = process } }
+    func remove(_ process: CLIProcess) { lock.withLock { running[ObjectIdentifier(process)] = nil } }
+
+    /// Ends every command and its group, now.
+    public func endAll() {
+        for process in lock.withLock({ Array(running.values) }) { process.kill() }
+    }
+}
+
 /// Runs one program in a process group of its own, so `stop()` ends it and everything it started.
 ///
 /// - Nothing blocks a caller: output is read and input written on a private queue without blocking; one short-lived thread
@@ -81,6 +99,7 @@ public final class CLIProcess: @unchecked Sendable {
     private let command: CLICommand
     private let limits: CLILimits
     private let onOutput: @Sendable (Data) -> Void
+    private let running: CLIRunningCommands
     private let queue = DispatchQueue(label: "ccinn.assistant.cli")
     /// Guards `pid` and `isReaped` (the waiting thread and the queue).
     private let lock = NSLock()
@@ -100,9 +119,11 @@ public final class CLIProcess: @unchecked Sendable {
     private var timers: [any DispatchSourceTimer] = []
 
     /// - Parameter onOutput: standard output as it comes, in order, on a private queue.
-    public init(_ command: CLICommand, limits: CLILimits = CLILimits(), onOutput: @escaping @Sendable (Data) -> Void) {
+    public init(_ command: CLICommand, limits: CLILimits = CLILimits(), running: CLIRunningCommands = .shared,
+                onOutput: @escaping @Sendable (Data) -> Void) {
         self.command = command
         self.limits = limits
+        self.running = running
         self.onOutput = onOutput
     }
 
@@ -156,6 +177,7 @@ public final class CLIProcess: @unchecked Sendable {
             return
         }
         lock.withLock { pid = child }
+        running.add(self)
         read(pipes.output, isError: false)
         read(pipes.error, isError: true)
         write(to: pipes.input)
@@ -287,6 +309,9 @@ public final class CLIProcess: @unchecked Sendable {
         after(limits.grace) { [weak self] in self?.signal(SIGKILL) }
     }
 
+    /// Ends the group without asking it first.
+    func kill() { signal(SIGKILL) }
+
     private func signal(_ number: Int32) {
         lock.withLock {
             guard pid > 0, !isReaped else { return }
@@ -334,6 +359,7 @@ public final class CLIProcess: @unchecked Sendable {
     private func finish(_ end: CLIOutcome.End) {
         guard let completion else { return }
         self.completion = nil
+        running.remove(self)
         for timer in timers { timer.cancel() }
         timers = []
         endInput()

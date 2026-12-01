@@ -66,12 +66,15 @@ public struct CLIDetector: Sendable {
     // MARK: The login shell
 
     /// What the login shell exports and finds. A shell that keeps its PATH in the interactive start-up file is asked again as
-    /// an interactive one when it found nothing.
+    /// an interactive one for what it did not find.
     public func loginShell() async -> LoginShellEnvironment {
-        let first = await ask(interactive: false)
-        if let first, AssistantProvider.allCases.contains(where: { path(of: $0, in: first) != nil }) { return first }
-        guard let second = await ask(interactive: true) else { return first ?? LoginShellEnvironment() }
-        return second
+        let first = await ask(interactive: false) ?? LoginShellEnvironment()
+        if AssistantProvider.allCases.allSatisfy({ path(of: $0, in: first) != nil }) { return first }
+        guard let second = await ask(interactive: true) else { return first }
+        // What both say, the first counts.
+        return LoginShellEnvironment(path: first.path + second.path.filter { !first.path.contains($0) },
+                                     variables: first.variables.merging(second.variables) { first, _ in first },
+                                     commands: first.commands.merging(second.commands) { first, _ in first })
     }
 
     private func ask(interactive: Bool) async -> LoginShellEnvironment? {

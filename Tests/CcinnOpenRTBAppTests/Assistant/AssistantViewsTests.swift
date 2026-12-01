@@ -103,6 +103,33 @@ struct AssistantViewsTests {
         #expect(AssistantDock.clamped(400) == 400)
     }
 
+    /// Beside the window's content: it opens and closes, the content stays the same view, and Offline reaches it.
+    @Test func theDockOpensBesideTheContent() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render("ortb25-banner-html")
+        var made = 0
+        let window = WindowHarness(DockedContent { made += 1 }.modifier(AssistantDock(model: harness.model)), size: CGSize(width: 1_000, height: 600))
+        defer { window.close() }
+        func widths() -> [CGFloat] { markers(in: window.hosting).map(\.frame.width) }
+        #expect(await Wait.until(timeout: .seconds(60)) { widths() == [1_000] })
+        harness.model.isOpen = true
+        #expect(await Wait.until(timeout: .seconds(60)) { (widths().first ?? 0) < 1_000 - AssistantDock.minimumWidth + 1 && self.questionField(in: window.hosting) != nil })
+        harness.session.useOfflineMode()
+        #expect(await Wait.until(timeout: .seconds(60)) { self.questionField(in: window.hosting)?.isEditable == false })
+        harness.model.isOpen = false
+        #expect(await Wait.until(timeout: .seconds(60)) { widths() == [1_000] && self.questionField(in: window.hosting) == nil })
+        #expect(made == 1, "the content is not made anew")
+    }
+
+    private func questionField(in view: NSView) -> NSTextView? {
+        (view as? AssistantQuestionField.PlaceholderTextView) ?? view.subviews.lazy.compactMap { self.questionField(in: $0) }.first
+    }
+
+    private func markers(in view: NSView) -> [NSView] {
+        view is MarkerView ? [view] : view.subviews.flatMap { markers(in: $0) }
+    }
+
     /// The preview sheet shows the exact prompt, and its switch is the model's.
     @Test func thePreviewShowsThePromptOfTheDraft() async throws {
         let harness = try AssistantHarness()
@@ -167,6 +194,25 @@ struct AssistantViewsTests {
         missing.settings.setManualPath("/nowhere/claude", for: .claude)
         await missing.engine.pathChanged(.claude)
         try await write(AssistantPanel(model: missing.model, detach: {}), "not-runnable", height: 720)
+        let docked = try AssistantHarness()
+        defer { docked.end() }
+        try await conversation(docked)
+        docked.model.isOpen = true
+        try await write(SimulatorPane(session: docked.session).modifier(AssistantDock(model: docked.model)), "docked", width: 1_100, height: 820)
         try await write(AssistantSettingsView(settings: harness.settings, engine: harness.engine, library: harness.library), "settings", width: 560, height: 1_060)
     }
+}
+
+private final class MarkerView: NSView {}
+
+/// Content whose view is counted.
+private struct DockedContent: NSViewRepresentable {
+    let made: () -> Void
+
+    func makeNSView(context: Context) -> MarkerView {
+        made()
+        return MarkerView()
+    }
+
+    func updateNSView(_ view: MarkerView, context: Context) {}
 }
