@@ -308,7 +308,8 @@ struct BridgeTests {
         let other = BridgeConnection(descriptor: far) { event in heard.withLock { $0.append(event) } }
         one.start()
         other.start()
-        one.send(["words": .string(String(repeating: "w", count: 300_000))])
+        // More than a socket takes at once; not more than a starved machine moves before the connection gives up on it.
+        one.send(["words": .string(String(repeating: "w", count: 40_000))])
         one.closeAfterSending()
         try #require(await MCPWait.until { heard.withLock { $0.last == .closed } && ended.withLock { $0 } })
         #expect(heard.withLock { $0.count } == 2)

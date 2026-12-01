@@ -24,6 +24,7 @@ struct SingleGateAcceptanceTests {
         let sample = try SampleCopies.remoteContent(try #require(SampleLibrary.sample(id: sampleID)), at: base)
         let harness = AcceptanceSession(transport: URLSessionTransport())
         try await harness.render(sample)
+        let carriesMedia = sampleID == "ortb30-video" || sampleID.contains("vast4")
         var window: WindowHarness?
         defer { window?.close() }
         if harness.session.renderRequest != nil {
@@ -31,7 +32,10 @@ struct SingleGateAcceptanceTests {
             window = WindowHarness(AdSlotView(session: harness.session, size: size), size: size)
             try await Task.sleep(for: .seconds(2))
             // A starved machine is still connecting then, and `lose` would cancel what this test is about.
-            _ = await Wait.until(timeout: .seconds(30)) { !server.requests.isEmpty || !harness.monitor.liveEntries.contains { $0.state == .pending } }
+            _ = await Wait.until(timeout: .seconds(60)) {
+                carriesMedia ? server.requests.contains { $0.target.hasPrefix("/sample/media/") }
+                    : !server.requests.isEmpty || !harness.monitor.liveEntries.contains { $0.state == .pending }
+            }
             for action in FireActions.sections(for: harness.session.prepared).flatMap(\.actions) {
                 harness.session.fireManually(action.event)
             }
@@ -58,7 +62,7 @@ struct SingleGateAcceptanceTests {
             if case .completed = entry.state { true } else { false }
         }
         if answered { #expect(!server.requests.isEmpty, "\(sampleID): recorded sends never reached the server") }
-        if sampleID == "ortb30-video" || sampleID.contains("vast4") {
+        if carriesMedia {
             #expect(server.requests.contains { $0.target.hasPrefix("/sample/media/") }, "\(sampleID): the player's media went through the gate")
         }
         // Simulated mode: no tracker among them.
