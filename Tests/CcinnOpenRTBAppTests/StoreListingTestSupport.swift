@@ -107,15 +107,28 @@ enum StoreAnswers {
     static func appStoreShot(_ index: Int) -> String { "https://is1-ssl.mzstatic.com/phone\(index).jpg/640x960bb.jpg" }
     static func appStoreTabletShot(_ index: Int) -> String { "https://is1-ssl.mzstatic.com/pad\(index).jpg/720x960bb.jpg" }
 
-    /// A picture of its own colour.
+    /// A picture of its own colour, drawn once.
     static func picture(_ size: CGSize = CGSize(width: 60, height: 60), hue: CGFloat = 0.5) -> StoreTransport.Answer {
-        let image = NSImage(size: size, flipped: false) { rect in
-            NSGradient(starting: NSColor(hue: hue, saturation: 0.65, brightness: 0.95, alpha: 1),
-                       ending: NSColor(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.6, alpha: 1))?.draw(in: rect, angle: -60)
-            return true
-        }
-        let png = image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .png, properties: [:])
-        return StoreTransport.Answer(type: "image/png", body: png ?? Data())
+        let key = "\(size) \(hue)"
+        if let drawn = pictures.withLock({ $0[key] }) { return StoreTransport.Answer(type: "image/png", body: drawn) }
+        let png = draw(size, hue: hue)
+        pictures.withLock { $0[key] = png }
+        return StoreTransport.Answer(type: "image/png", body: png)
+    }
+
+    private static let pictures = OSAllocatedUnfairLock(initialState: [String: Data]())
+
+    private static func draw(_ size: CGSize, hue: CGFloat) -> Data {
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return Data() }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        NSGradient(starting: NSColor(hue: hue, saturation: 0.65, brightness: 0.95, alpha: 1),
+                   ending: NSColor(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.6, alpha: 1))?
+            .draw(in: NSRect(origin: .zero, size: size), angle: -60)
+        return bitmap.representation(using: .png, properties: [:]) ?? Data()
     }
 
     /// Both stores, every picture of the app.
@@ -126,14 +139,14 @@ enum StoreAnswers {
             transport.answer(url, answer)
         }
         put(playListing, playPage(shots: 5))
-        put(playIcon, picture(CGSize(width: 240, height: 240), hue: 0.55))
+        put(playIcon, picture(CGSize(width: 64, height: 64), hue: 0.55))
         put(appStoreListing, lookup(shots: 5))
-        put(appStoreIcon, picture(CGSize(width: 512, height: 512), hue: 0.55))
+        put(appStoreIcon, picture(CGSize(width: 64, height: 64), hue: 0.55))
         for index in 0..<5 {
             let hue = CGFloat(index) * 0.17 + 0.02
-            put(playShot(index), picture(CGSize(width: 304, height: 540), hue: hue))
-            put(appStoreShot(index), picture(CGSize(width: 441, height: 960), hue: hue))
-            put(appStoreTabletShot(index), picture(CGSize(width: 720, height: 960), hue: hue))
+            put(playShot(index), picture(CGSize(width: 54, height: 96), hue: hue))
+            put(appStoreShot(index), picture(CGSize(width: 46, height: 100), hue: hue))
+            put(appStoreTabletShot(index), picture(CGSize(width: 75, height: 100), hue: hue))
         }
     }
 

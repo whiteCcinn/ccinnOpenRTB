@@ -819,7 +819,7 @@ final class AdSession: AdRenderingHost {
                                                   markupRequestID: prepared.markupEntryID, runsOMIDVerifications: openMeasurement)
                 let requests = services.trackingRequests(event, prepared.candidate, prepared.native, vast(for: event), context, options)
                 // What a click-through may be requested as in Simulated mode (if the user asks): the same plan without the
-                // pasted request's identifiers, made only then.
+                // pasted request's identifiers, made only then (and for a store's page: does its app id hold any?).
                 let withheld = { [services, native = prepared.native, vast = vast(for: event), candidate = prepared.candidate] in
                     services.trackingRequests(event, candidate, native, vast, context.withoutRequestIdentifiers(), options)
                         .first { $0.category == .navigation }

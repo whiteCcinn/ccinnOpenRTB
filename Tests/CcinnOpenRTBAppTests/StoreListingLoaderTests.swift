@@ -340,7 +340,7 @@ struct StoreListingLoaderTests {
         let stage = Stage()
         stage.transport.answer(StoreAnswers.playListing, StoreAnswers.playPage(shots: 30))
         for index in 0..<30 { stage.transport.answer(StoreAnswers.playShot(index), StoreAnswers.picture()) }
-        stage.transport.answer(StoreAnswers.playShot(0), StoreAnswers.picture(CGSize(width: 3000, height: 1500)))
+        stage.transport.answer(StoreAnswers.playShot(0), StoreAnswers.picture(CGSize(width: 2000, height: 1000)))
         stage.transport.answer(StoreAnswers.playIcon, StoreAnswers.picture())
         stage.open()
         try #require(await stage.settled())

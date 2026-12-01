@@ -303,10 +303,10 @@ struct StorePageViewsTests {
                 stage.transport.answer(appStore, StoreTransport.Answer(type: "text/javascript", body: lookup))
                 let listings = [GooglePlayListingParser.parse(play), AppStoreListingParser.parse(lookup, id: String(number))].compactMap { $0 }
                 for listing in listings {
-                    if let icon = listing.icon { stage.transport.answer(icon, StoreAnswers.picture(CGSize(width: 512, height: 512), hue: 0.08)) }
-                    for (index, url) in listing.screenshots.enumerated() { stage.transport.answer(url, StoreAnswers.picture(CGSize(width: 441, height: 900), hue: CGFloat(index) * 0.13)) }
+                    if let icon = listing.icon { stage.transport.answer(icon, StoreAnswers.picture(hue: 0.08)) }
+                    for (index, url) in listing.screenshots.enumerated() { stage.transport.answer(url, StoreAnswers.picture(CGSize(width: 46, height: 100), hue: CGFloat(index) * 0.13)) }
                     for (index, url) in listing.tabletScreenshots.enumerated() {
-                        stage.transport.answer(url, StoreAnswers.picture(CGSize(width: 720, height: 960), hue: CGFloat(index) * 0.13))
+                        stage.transport.answer(url, StoreAnswers.picture(CGSize(width: 75, height: 100), hue: CGFloat(index) * 0.13))
                     }
                 }
                 try await stage.open(url, on: device)
