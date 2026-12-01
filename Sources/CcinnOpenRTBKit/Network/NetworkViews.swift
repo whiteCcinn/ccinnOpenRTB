@@ -20,28 +20,69 @@ public struct NetworkFilter: Sendable, Hashable {
         !categories.isEmpty || !deliveries.isEmpty || !words.isEmpty || failuresOnly
     }
 
-    private var words: [String] {
-        text.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+    private var words: [SearchWord] {
+        text.lowercased().split(whereSeparator: \.isWhitespace).map { SearchWord(lowercased: String($0)) }
     }
 
     public func apply(_ entries: [NetworkEntry]) -> [NetworkEntry] {
-        guard isActive else { return entries }
-        let words = words
-        return entries.filter { matches($0, words: words) }
+        entries.filter(predicate())
     }
 
     public func matches(_ entry: NetworkEntry) -> Bool {
         matches(entry, words: words)
     }
 
-    private func matches(_ entry: NetworkEntry, words: [String]) -> Bool {
+    /// `matches` for many entries: the text is split once.
+    func predicate() -> (NetworkEntry) -> Bool {
+        guard isActive else { return { _ in true } }
+        let words = words
+        return { matches($0, words: words) }
+    }
+
+    private func matches(_ entry: NetworkEntry, words: [SearchWord]) -> Bool {
         if !categories.isEmpty, !categories.contains(entry.category) { return false }
         if !deliveries.isEmpty, !deliveries.contains(entry.delivery) { return false }
         if failuresOnly, !entry.isFailure { return false }
-        guard !words.isEmpty else { return true }
-        let haystack = [entry.url, entry.template, entry.trigger, entry.source, entry.category.rawValue, entry.note ?? "",
-                        entry.status.map(String.init) ?? "", entry.mimeType ?? ""].joined(separator: "\n").lowercased()
-        return words.allSatisfy { haystack.contains($0) }
+        // A word has no whitespace: it is in one field or in none.
+        return words.allSatisfy { word in
+            word.isIn(entry.url) || word.isIn(entry.trigger) || word.isIn(entry.source) || word.isIn(entry.template)
+                || word.isIn(entry.category.rawValue) || entry.note.map(word.isIn) ?? false || entry.mimeType.map(word.isIn) ?? false
+                || entry.status.map { word.isIn(String($0)) } ?? false
+        }
+    }
+}
+
+/// One word of a search, found in any case. A live log of thousands of entries is searched with every publish: an ASCII
+/// word (nearly all of them) is compared byte by byte, without lowercasing what it is looked for in.
+struct SearchWord: Sendable {
+    private let word: String
+    private let ascii: [UInt8]?
+
+    init(lowercased word: String) {
+        self.word = word
+        ascii = word.utf8.allSatisfy { $0 < 0x80 } ? Array(word.utf8) : nil
+    }
+
+    func isIn(_ text: String) -> Bool {
+        guard let ascii else { return text.lowercased().contains(word) }
+        // Strings from JSON or Foundation may not be contiguous UTF-8: then the copy is.
+        return text.utf8.withContiguousStorageIfAvailable { Self.contains(ascii, in: $0) }
+            ?? Array(text.utf8).withUnsafeBufferPointer { Self.contains(ascii, in: $0) }
+    }
+
+    private static func contains(_ word: [UInt8], in text: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard let first = word.first else { return true }
+        guard text.count >= word.count else { return false }
+        for start in 0...(text.count - word.count) where lowered(text[start]) == first {
+            var index = 1
+            while index < word.count, lowered(text[start + index]) == word[index] { index += 1 }
+            if index == word.count { return true }
+        }
+        return false
+    }
+
+    private static func lowered(_ byte: UInt8) -> UInt8 {
+        byte >= 0x41 && byte <= 0x5A ? byte | 0x20 : byte
     }
 }
 

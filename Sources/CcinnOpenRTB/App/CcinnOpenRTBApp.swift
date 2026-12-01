@@ -15,6 +15,7 @@ struct CcinnOpenRTBApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             AppCommands()
+            NetworkCommands()
             UpdateCommands()
         }
 

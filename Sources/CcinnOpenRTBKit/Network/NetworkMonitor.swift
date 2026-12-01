@@ -40,16 +40,24 @@ public final class NetworkMonitor {
     /// The published (coalesced) entries, in sequence order.
     public private(set) var entries: [NetworkEntry] = []
 
+    /// Where plays start and the mode changes, oldest first; published with `entries`.
+    public private(set) var marks: [NetworkMark] = []
+
+    /// Changes with every publish.
+    public private(set) var revision = 0
+
     /// Whether trackers are sent. Leaving `.real` cancels every tracker in flight; choosing `.real` leaves Offline.
     public var mode: TrackingMode {
         get { trackingMode }
         set {
+            let before = modeLabel
             trackingMode = newValue
             if newValue == .real {
                 isOffline = false
             } else {
                 cancelInFlightTrackers(reason: Self.simulatedCancellation)
             }
+            markModeChange(from: before)
         }
     }
 
@@ -59,10 +67,13 @@ public final class NetworkMonitor {
         get { isOffline }
         set {
             guard newValue != isOffline else { return }
+            let before = modeLabel
             isOffline = newValue
-            guard newValue else { return }
-            trackingMode = .simulated
-            cancelLoads(reason: Self.offlineCancellation) { _, _ in true }
+            if newValue {
+                trackingMode = .simulated
+                cancelLoads(reason: Self.offlineCancellation) { _, _ in true }
+            }
+            markModeChange(from: before)
         }
     }
     /// Seconds allowed for each request hop (Settings ▸ Network ▸ Request timeout); used clamped to 0.1…300.
@@ -75,6 +86,7 @@ public final class NetworkMonitor {
     private var isOffline = false
 
     @ObservationIgnored private var log: NetworkLog
+    @ObservationIgnored private var markLog = NetworkMarkLog()
     @ObservationIgnored private var bodies = BodyStore()
     /// Request bodies of composed requests (a POST from the Client tab), per hop that sent one.
     @ObservationIgnored private var requestBodies = BodyStore()
@@ -141,6 +153,8 @@ public final class NetworkMonitor {
         guard dirty else { return }
         dirty = false
         entries = log.entries
+        if marks != markLog.marks { marks = markLog.marks }
+        revision &+= 1
     }
 
     /// Waits until every request in flight has finished (tests, export).
@@ -149,6 +163,22 @@ public final class NetworkMonitor {
             _ = await load.task.value
             if activeLoads[id]?.task == load.task { activeLoads[id] = nil }
         }
+    }
+
+    // MARK: Marks
+
+    /// Marks where a play starts (Render, Reset, Lose); mode changes are marked by the monitor itself.
+    public func mark(_ kind: NetworkMark.Kind, label: String) {
+        markLog.append(kind, label: label, date: clock.now(), after: log.lastSequence)
+        if let oldest = log.oldestSequence { markLog.prune(before: oldest) }
+        didChange()
+    }
+
+    private var modeLabel: String { isOffline ? "Offline" : trackingMode == .real ? "Real mode" : "Simulated mode" }
+
+    private func markModeChange(from before: String) {
+        let label = modeLabel
+        if label != before { mark(.mode, label: label) }
     }
 
     // MARK: Trackers
@@ -356,6 +386,7 @@ public final class NetworkMonitor {
             }
             entry.delivery = .network
             entry.note = MediaRouter.mediaNote
+            entry.isMedia = true
             let stored = append(entry)
             guard let remote = URLText.requestURL(url) else {
                 let failure = NetworkMonitorError.invalidURL(url)
@@ -401,8 +432,15 @@ public final class NetworkMonitor {
             let task = startLoad(stored, permit: permit,
                                  spec: LoadSpec(userAgent: part.userAgent, headers: headers, maxBodyBytes: part.maxBodyBytes, failOnTruncation: false))
             let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            if Task.isCancelled { markPlayerCancelled(stored.id) }
             return (stored.id, result)
         }
+    }
+
+    /// The player dropped a media request: the request, or the redirect hop it had reached, did not fail on its own.
+    private func markPlayerCancelled(_ id: UUID) {
+        guard let last = log.children(of: id).last(where: \.isRedirectHop) ?? log.entry(id), case .failed = last.state else { return }
+        update(last.id) { $0.isPlayerCancelled = true }
     }
 
     /// Changes the trigger of a media request once its response says what it is (an HLS playlist).
@@ -542,6 +580,7 @@ public final class NetworkMonitor {
         cancelledLoads.removeAll()
         rendererLoads.removeAll()
         log.removeAll()
+        markLog.clear()
         bodies.removeAll()
         requestBodies.removeAll()
         dirty = true

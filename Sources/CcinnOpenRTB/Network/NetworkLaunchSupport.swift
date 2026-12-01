@@ -8,12 +8,22 @@ import SwiftUI
 /// - `--demo-network`: fill a demo session with synthetic requests (nothing goes on the network) and open the window;
 /// - `--snapshot-network <file.png>` (with `--snapshot-delay <s>`, `--quit-after-snapshot`): render the Network window
 ///   to a PNG without screen-recording permission;
-/// - `--network-layout list|tree|waterfall`, `--network-select <sequence>`: what the snapshot shows.
+/// - `--network-layout list|tree|waterfall`, `--network-select <sequence>`: what the snapshot shows;
+/// - `--network off|bottom|right|window`: where the log shows, for this run only.
 struct NetworkLaunchSupport: ViewModifier {
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-        content.task { await NetworkDemo.runIfRequested { openWindow(id: NetworkWindowScene.windowID) } }
+        content.task {
+            if let surface = NetworkDemo.requestedSurface {
+                NetworkPanelSettings.shared.override(surface)
+                if surface == .window { openWindow.openNetworkWindow() }
+            }
+            await NetworkDemo.runIfRequested {
+                NetworkPanelSettings.shared.override(.window)
+                openWindow.openNetworkWindow()
+            }
+        }
     }
 }
 
@@ -25,11 +35,13 @@ extension View {
 @MainActor
 enum NetworkDemo {
     private static var started = false
-    /// Kept alive for the whole process (the registry only holds monitors weakly).
-    private(set) static var monitor: NetworkMonitor?
-    static var requestedLayout: NetworkWindowModel.Layout? {
-        argument("--network-layout").flatMap { value in NetworkWindowModel.Layout.allCases.first { $0.rawValue.lowercased() == value.lowercased() } }
+    /// Kept alive for the whole process (the registry only holds logs weakly).
+    private(set) static var log: NetworkLogModel?
+    static var requestedLayout: NetworkLogModel.Layout? {
+        argument("--network-layout").flatMap { value in NetworkLogModel.Layout.allCases.first { $0.rawValue.lowercased() == value.lowercased() } }
     }
+
+    static var requestedSurface: NetworkSurface? { argument("--network").flatMap { NetworkSurface(rawValue: $0.lowercased()) } }
 
     static var requestedSelection: Int? { argument("--network-select").flatMap(Int.init) }
 
@@ -39,8 +51,9 @@ enum NetworkDemo {
         started = true
         if arguments.contains("--demo-network") {
             let demo = NetworkMonitor(transport: DemoTransport(), samples: SampleMedia.shared, publishInterval: .milliseconds(50))
-            monitor = demo
-            NetworkRegistry.shared.activate(demo)
+            let log = NetworkLogModel(monitor: demo)
+            self.log = log
+            NetworkRegistry.shared.activate(log)
             openWindow()
             await populate(demo)
         } else {

@@ -19,29 +19,11 @@ struct SimulatorControls: View {
                 Spacer(minLength: 8)
                 ViewabilityReadout(session: session)
             }
-            HStack(spacing: 8) {
-                Button {
-                    session.render()
-                } label: {
-                    Label("Render", systemImage: "play.fill")
-                }
-                .help("Render the selected bid from scratch (⌘R)")
-                .disabled(!canRender)
-                Button {
-                    session.reset()
-                } label: {
-                    Label("Reset", systemImage: "arrow.counterclockwise")
-                }
-                .help("Remove the ad and stop its timers (⌘⇧R)")
-                .disabled(session.phase == .idle)
-                Divider().frame(height: 18)
-                FireMenu(session: session)
-                LoseMenu(session: session)
-                ErrorMenu(session: session)
-                AppsMenu(session: session)
-                OpenMeasurementMenu(session: session)
-                Spacer(minLength: 8)
-                PhaseBadge(phase: session.phase, rendered: session.hasFired(.rendered), stale: session.renderIsStale)
+            // One row while everything fits; beside the Network log the pane can be narrow.
+            ViewThatFits(in: .horizontal) {
+                oneRow
+                twoRows
+                twoRows.labelStyle(.iconOnly)
             }
             .labelStyle(.titleAndIcon)
             .controlSize(.regular)
@@ -49,6 +31,60 @@ struct SimulatorControls: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(.bar)
+    }
+
+    private var oneRow: some View {
+        HStack(spacing: 8) {
+            playButtons
+            Divider().frame(height: 18)
+            menus
+            Spacer(minLength: 8)
+            phase
+        }
+    }
+
+    private var twoRows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                playButtons
+                    .labelStyle(.titleAndIcon)
+                Spacer(minLength: 8)
+                phase
+            }
+            HStack(spacing: 8) { menus }
+        }
+    }
+
+    private var playButtons: some View {
+        HStack(spacing: 8) {
+            Button {
+                session.render()
+            } label: {
+                Label("Render", systemImage: "play.fill")
+            }
+            .help("Render the selected bid from scratch (⌘R)")
+            .disabled(!canRender)
+            Button {
+                session.reset()
+            } label: {
+                Label("Reset", systemImage: "arrow.counterclockwise")
+            }
+            .help("Remove the ad and stop its timers (⌘⇧R)")
+            .disabled(session.phase == .idle)
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var menus: some View {
+        FireMenu(session: session)
+        LoseMenu(session: session)
+        ErrorMenu(session: session)
+        AppsMenu(session: session)
+        OpenMeasurementMenu(session: session)
+    }
+
+    private var phase: some View {
+        PhaseBadge(phase: session.phase, rendered: session.hasFired(.rendered), stale: session.renderIsStale)
     }
 }
 
@@ -66,7 +102,7 @@ private struct VisibilityControl: View {
                 .frame(width: 18)
             Text("In view").foregroundStyle(.secondary)
             Slider(value: Binding(get: { session.visibleFraction }, set: { session.setVisibleFraction($0) }), in: 0...1)
-                .frame(minWidth: 120, maxWidth: 220)
+                .frame(minWidth: 70, maxWidth: 220)
                 .accessibilityLabel("Fraction of the ad in view")
             Text(fraction.formatted(.percent.precision(.fractionLength(0))))
                 .monospacedDigit()

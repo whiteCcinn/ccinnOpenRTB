@@ -16,44 +16,45 @@ private struct UnreachableTransport: HTTPTransport {
 @MainActor
 @Suite("Network registry")
 struct NetworkRegistryTests {
-    private func monitor() -> NetworkMonitor {
-        NetworkMonitor(transport: UnreachableTransport(), publishInterval: .zero)
+    private func log() -> NetworkLogModel {
+        NetworkLogModel(monitor: NetworkMonitor(transport: UnreachableTransport(), publishInterval: .zero))
     }
 
     @Test func theMostRecentlyFocusedWindowWins() {
         let registry = NetworkRegistry()
-        let first = monitor()
-        let second = monitor()
-        #expect(registry.activeMonitor == nil)
+        let first = log()
+        let second = log()
+        #expect(registry.activeLog == nil)
         registry.activate(first)
         registry.activate(second)
-        #expect(registry.activeMonitor === second)
+        #expect(registry.activeLog === second)
         registry.activate(first)
-        #expect(registry.activeMonitor === first)
+        #expect(registry.activeLog === first)
+        #expect(registry.activeMonitor === first.monitor)
         #expect(registry.registered.map(ObjectIdentifier.init) == [ObjectIdentifier(first), ObjectIdentifier(second)])
     }
 
     @Test func closingTheActiveWindowFallsBackToThePreviousOne() {
         let registry = NetworkRegistry()
-        let first = monitor()
-        let second = monitor()
+        let first = log()
+        let second = log()
         registry.activate(first)
         registry.activate(second)
         registry.unregister(second)
-        #expect(registry.activeMonitor === first)
+        #expect(registry.activeLog === first)
         registry.unregister(first)
-        #expect(registry.activeMonitor == nil)
+        #expect(registry.activeLog == nil)
         #expect(registry.registered.isEmpty)
     }
 
-    @Test func monitorsAreNotKeptAliveByTheHistory() {
+    @Test func logsAreNotKeptAliveByTheHistory() {
         let registry = NetworkRegistry()
-        weak var released: NetworkMonitor?
+        weak var released: NetworkLogModel?
         do {
-            let transient = monitor()
+            let transient = log()
             released = transient
             registry.activate(transient)
-            registry.activate(monitor())
+            registry.activate(log())
         }
         // Only the active monitor is held strongly; the earlier one is gone.
         #expect(released == nil)
@@ -138,16 +139,17 @@ struct NetworkPresentationTests {
                      requestHeaders: headers, delivery: delivery, requestHeadersAsSent: asSent)
     }
 
-    /// Content is fetched to render the ad (in both modes): it carries its own badge, never one that looks like a tracker's.
-    @Test func contentHasItsOwnBadgeTrackersKeepTheirCategory() {
+    /// One badge for every category, told apart by label, icon and colour; content, fetched in both modes, says it is no
+    /// tracker.
+    @Test func everyCategoryHasItsOwnBadge() {
+        let badges = TrackerCategory.allCases.map { NetworkPresentation.categoryBadge(for: entry($0)) }
+        #expect(Set(badges.map(\.text)).count == TrackerCategory.allCases.count)
+        #expect(Set(badges.map(\.systemImage)).count == TrackerCategory.allCases.count)
+        #expect(Set(TrackerCategory.allCases.map { Theme.color(for: $0) }).count == TrackerCategory.allCases.count)
+        #expect(badges.allSatisfy { $0.text.first?.isUppercase == true && $0.text != $0.text.uppercased() }, "\(badges.map(\.text))")
         let content = NetworkPresentation.categoryBadge(for: entry(.content))
-        #expect(content.text == "CONTENT")
-        #expect(content.isContent)
-        for category in TrackerCategory.allCases where category != .content {
-            let badge = NetworkPresentation.categoryBadge(for: entry(category))
-            #expect(!badge.isContent)
-            #expect(badge.text != "CONTENT")
-        }
+        #expect(content.text == "Content" && content.help.contains("not a tracker"))
+        #expect(NetworkPresentation.categoryBadge(for: entry(.impression)).help.contains("only in Real mode"))
     }
 
     @Test func theSessionStateNamesOffline() {

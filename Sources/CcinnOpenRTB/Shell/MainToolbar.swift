@@ -23,7 +23,7 @@ struct MainToolbar: ToolbarContent {
                 Label("Render", systemImage: "play.fill")
             }
             .help("Render the selected bid (⌘R)")
-            NetworkWindowButton()
+            NetworkToolbarButton()
         }
     }
 }

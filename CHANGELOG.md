@@ -16,12 +16,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **The Log tab is a timeline.** One section per play (replay number, device, placement, mode) with how many of the expected events fired; each row has its time since the render, the event, why it happened and what it produced, and opens to every request (template → value, macros left as they are, "recorded, not sent" or the HTTP status, a button to the Network log). Filter by trackers or problems, search, copy a row, a play or the whole timeline as text. It says how many rows its limit of 500 dropped.
 - **What has not happened yet.** Computed from the tracking plan for the ad, the device and the placement: the events still to come and when, the ones held back and by what (not enough in view, paused, covered, skipped, needs Real mode), and the ones that cannot happen here and why. What has not happened is never called a failure.
 - **A render that fails or waits is a row of the log**, with the reason: no bid, invalid or empty input, no markup, markup that does not load, a win notice that needs Real mode, unreadable Native, a VAST without a playable ad, an image, Native assets or a creative that does not load, Real mode ended before the ad was ready.
+- **The Network log next to the ad.** It can be docked in the main window, at the bottom or at the right, or stay in its own window. The toolbar's **Network** button (⌃⌘N) shows it where it was last, or hides it; its menu moves it, and the selection and the filter go with it. The dock is resizable and collapsible, remembered for the app, and shows its own window's session; the device re-fits and the ad is never reloaded. The Network button opened the window before: choose **Separate Window** once to keep that.
+- **Keep on Top** (⌃⌘T, and a pin in the window's toolbar): the Network window stays above the other windows, also over a full-screen main window, and steps behind a window that shows a sheet (the Real-mode confirmation, an alert).
+- **This render** (on in the dock): only the ad's requests since the last Render, Reset or Lose, without the Client, Sync and Prebid tabs'. One-click **category chips** with live counts, a **Problems** chip, and a one-line summary ("23 sent · 2 failed · 1 unknown macro").
+- `--network off|bottom|right|window`: where the log shows, for one run.
 
 ### Changed
 
 - **Companions are end cards in full screen.** A companion shrank the player to a 16:9 band and was viewed (`creativeView`) at the start, also under a portrait video. The video now fills the screen and one companion follows, the one that fits the screen as it is held, scaled to fill it, with its close control after 3 s. `renderingMode="concurrent"` still shows one beside the video.
 - **Close and reward timers stand still while something covers the ad** and start when it is shown, not when its view is created.
 - **The mode switch carries its own colour**: the selected segment is red in Real mode and grey Offline. The REAL and OFFLINE badges beside it, which did not fit the toolbar, are gone; the red ribbon over the device stays.
+- **The Network list reads live.** Media byte ranges (and HLS playlists, keys and segments) fold under their media file, with their number, bytes and least good outcome; nothing is lost: search, totals, the tree and the HAR see every request. Each Render, Reset, Lose and mode change is a separator. Time is counted from Render (`+7.23 s`, `+34:42`, the exact milliseconds in the tooltip). Failures, trackers not sent in Real mode, chains that end on a redirect and unknown macros stand out. The list follows the newest request until you scroll up; **Jump to Latest** resumes.
+- A byte range the player dropped on its own reads **dropped**, not failed.
+- One quieter badge for every category and mode, at a contrast of 4.5:1 in light and dark; CONTENT is no longer a solid, uppercase badge.
+- Searching a long log no longer slows the window down.
+- The controls under the device go on two rows where the pane is narrow, instead of being cut off.
 
 ### Fixed
 

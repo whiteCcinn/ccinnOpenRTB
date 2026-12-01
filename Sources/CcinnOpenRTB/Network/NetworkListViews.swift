@@ -2,16 +2,17 @@ import CcinnOpenRTBKit
 import RTBKit
 import SwiftUI
 
-/// Cells shared by the list and the tree.
+/// Cells shared by the list, the tree and the waterfall.
 enum NetworkCells {
     static func sequence(_ entry: NetworkEntry) -> some View {
         Text("\(entry.sequence)").monospacedDigit().foregroundStyle(.secondary)
     }
 
-    static func offset(_ entry: NetworkEntry, origin: Date?) -> some View {
-        Text(origin.map { Format.offset(entry.startedAt.timeIntervalSince($0)) } ?? "—")
+    static func time(_ elapsed: NetworkElapsed) -> some View {
+        Text(NetworkPresentation.elapsed(elapsed))
             .monospacedDigit()
             .foregroundStyle(.secondary)
+            .help(NetworkPresentation.exactElapsed(elapsed))
     }
 
     static func url(_ entry: NetworkEntry) -> some View {
@@ -23,7 +24,7 @@ enum NetworkCells {
                 Image(systemName: "curlybraces").foregroundStyle(.secondary).imageScale(.small).help("Script tracker")
             }
             if !entry.unknownMacros.isEmpty {
-                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color(nsColor: .macroUnknown)).imageScale(.small)
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.warning).imageScale(.small)
                     .help("Unknown macros: \(entry.unknownMacros.joined(separator: ", "))")
             }
             Text(URLText.hostAndPath(entry.url))
@@ -33,11 +34,25 @@ enum NetworkCells {
         }
     }
 
-    /// The Mode badge already says "Blocked", so the narrow Status column shows a dash for it.
+    /// The Mode cell already says "Blocked", so the narrow Status column shows a dash for it.
+    static func statusText(_ row: NetworkRequestRow) -> (text: String, color: NSColor) {
+        let state = NetworkPresentation.state(of: row)
+        let isFile = row.media != nil && !row.isExpanded
+        if row.entry.isPlayerCancelled, !isFile { return (Theme.statusText(for: row.entry), .secondaryLabelColor) }
+        if state == .blocked { return ("—", .secondaryLabelColor) }
+        if row.findings.contains(.notSent) { return ("not sent", NSColor(Theme.problem)) }
+        return (Theme.statusText(for: state), NSColor(Theme.color(for: state)))
+    }
+
+    static func status(_ row: NetworkRequestRow) -> some View {
+        let status = statusText(row)
+        return Text(status.text).monospacedDigit().fontWeight(row.findings.isAboutOutcome ? .semibold : .regular).foregroundStyle(Color(nsColor: status.color))
+    }
+
     static func status(_ entry: NetworkEntry) -> some View {
         Text(entry.state == .blocked ? "—" : Theme.statusText(for: entry))
             .monospacedDigit()
-            .foregroundStyle(Theme.color(for: entry.state))
+            .foregroundStyle(entry.isPlayerCancelled ? Color.secondary : Theme.color(for: entry.state))
             .help(failureMessage(entry) ?? entry.note ?? "")
     }
 
@@ -51,9 +66,35 @@ enum NetworkCells {
         if case let .failed(message) = entry.state { return message }
         return nil
     }
+
+    /// A compact row's tooltip: what its columns would show, and what is wrong.
+    static func help(_ row: NetworkRequestRow) -> String {
+        [NetworkPresentation.findings(row), row.entry.url, "#\(row.entry.sequence) · \(row.entry.delivery.label) · \(row.entry.source)",
+         NetworkPresentation.exactElapsed(row.elapsed)].compactMap { $0 }.joined(separator: "\n")
+    }
 }
 
-/// Copy URL / Copy as curl for the selected rows.
+/// What can be copied of the chosen requests. No text: it cannot be copied (the request's body was not kept).
+struct NetworkCopyAction: Identifiable {
+    let title: String
+    let text: String?
+
+    var id: String { title }
+
+    static func actions(for entries: [NetworkEntry], body: (UUID) -> Data?) -> [NetworkCopyAction] {
+        guard !entries.isEmpty else { return [NetworkCopyAction(title: "Copy URL", text: nil)] }
+        let commands = entries.map { NetworkPresentation.curl(for: $0, body: body($0.id)) }
+        var actions = [NetworkCopyAction(title: entries.count > 1 ? "Copy URLs" : "Copy URL", text: entries.map(\.url).joined(separator: "\n")),
+                       NetworkCopyAction(title: "Copy as curl",
+                                         text: commands.contains(nil) ? nil : commands.compactMap { $0 }.joined(separator: "\n"))]
+        if entries.count == 1, let entry = entries.first, entry.template != entry.url {
+            actions.append(NetworkCopyAction(title: "Copy Template", text: entry.template))
+        }
+        return actions
+    }
+}
+
+/// Copy URL / Copy as curl for the selected rows of the tree and the waterfall.
 @MainActor
 struct NetworkContextMenu: View {
     let ids: Set<UUID>
@@ -61,60 +102,22 @@ struct NetworkContextMenu: View {
     @Environment(\.shownNetworkMonitor) private var monitor
 
     var body: some View {
-        let selected = entries.filter { ids.contains($0.id) }
-        Button(selected.count > 1 ? "Copy URLs" : "Copy URL") { Pasteboard.copy(selected.map(\.url).joined(separator: "\n")) }
-            .disabled(selected.isEmpty)
-        let commands = selected.map { NetworkPresentation.curl(for: $0, body: monitor?.requestBody(for: $0.id)) }
-        Button("Copy as curl") { Pasteboard.copy(commands.compactMap { $0 }.joined(separator: "\n")) }
-            .disabled(selected.isEmpty || commands.contains(nil))
-        if selected.count == 1, let entry = selected.first, entry.template != entry.url {
-            Button("Copy Template") { Pasteboard.copy(entry.template) }
+        ForEach(NetworkCopyAction.actions(for: entries.filter { ids.contains($0.id) }, body: { monitor?.requestBody(for: $0) })) { action in
+            Button(action.title) { action.text.map(Pasteboard.copy) }
+                .disabled(action.text == nil)
         }
     }
 }
 
 extension EnvironmentValues {
-    /// The monitor whose entries the Network window shows (its request bodies, for Copy as curl).
+    /// The monitor whose entries the Network log shows (its request bodies, for Copy as curl).
     @Entry var shownNetworkMonitor: NetworkMonitor?
-}
-
-/// The real-time list.
-struct NetworkTableView: View {
-    let entries: [NetworkEntry]
-    let origin: Date?
-    @Binding var selection: UUID?
-    let followTail: Bool
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            Table(entries, selection: $selection) {
-                TableColumn("#") { NetworkCells.sequence($0) }.width(min: 28, ideal: 36, max: 70)
-                TableColumn("+ms") { NetworkCells.offset($0, origin: origin) }.width(min: 44, ideal: 56, max: 110)
-                TableColumn("Category") { RequestCategoryBadge(entry: $0) }.width(min: 80, ideal: 100, max: 140)
-                TableColumn("Trigger") { Text($0.trigger).lineLimit(1).help($0.source) }.width(min: 70, ideal: 118, max: 260)
-                TableColumn("URL") { NetworkCells.url($0) }.width(min: 100, ideal: 180)
-                TableColumn("Mode") { DeliveryBadge(delivery: $0.delivery) }.width(min: 70, ideal: 88, max: 120)
-                TableColumn("Status") { NetworkCells.status($0) }.width(min: 40, ideal: 52, max: 90)
-                TableColumn("Duration") { NetworkCells.duration($0) }.width(min: 48, ideal: 62, max: 100)
-            }
-            .contextMenu(forSelectionType: UUID.self) { ids in
-                NetworkContextMenu(ids: ids, entries: entries)
-            }
-            .onChange(of: entries.last?.id) { _, last in
-                guard followTail, let last else { return }
-                proxy.scrollTo(last, anchor: .bottom)
-            }
-            .onAppear {
-                if followTail, let last = entries.last?.id { proxy.scrollTo(last, anchor: .bottom) }
-            }
-        }
-    }
 }
 
 /// The relationship tree: wrapper chains, redirects, win-notice markup → creative loads, click → navigation.
 struct NetworkTreeView: View {
     let entries: [NetworkEntry]
-    let origin: Date?
+    let timeline: NetworkTimeline
     @Binding var selection: UUID?
     let followTail: Bool
 
@@ -131,7 +134,7 @@ struct NetworkTreeView: View {
                     .help(node.entry.source)
                 }
                 .width(min: 180, ideal: 250)
-                TableColumn("+ms") { NetworkCells.offset($0.entry, origin: origin) }.width(min: 44, ideal: 56, max: 110)
+                TableColumn("Time") { NetworkCells.time(timeline.elapsed(of: $0.entry)) }.width(min: 52, ideal: 66, max: 110)
                 TableColumn("URL") { NetworkCells.url($0.entry) }.width(min: 100, ideal: 170)
                 TableColumn("Mode") { DeliveryBadge(delivery: $0.entry.delivery) }.width(min: 70, ideal: 88, max: 120)
                 TableColumn("Status") { NetworkCells.status($0.entry) }.width(min: 40, ideal: 52, max: 90)

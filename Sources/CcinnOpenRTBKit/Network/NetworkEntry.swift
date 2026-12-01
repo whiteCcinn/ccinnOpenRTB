@@ -93,6 +93,10 @@ public struct NetworkEntry: Sendable, Hashable, Identifiable {
     /// A request made with a cookie session (a Sync run): the cookies sent and withheld, and what became of each
     /// `Set-Cookie` it received.
     public var cookies: NetworkCookies?
+    /// A player's remote media file: the byte ranges, playlists and segments it takes are recorded under it.
+    public var isMedia = false
+    /// A media request the player no longer needed (it seeks, stops, or has enough): no failure of the ad.
+    public var isPlayerCancelled = false
 
     public init(id: UUID = UUID(), parentID: UUID? = nil, sequence: Int, startedAt: Date = Date(), finishedAt: Date? = nil,
                 category: TrackerCategory, trigger: String, source: String, template: String, url: String, method: String = "GET",

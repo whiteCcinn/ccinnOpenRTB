@@ -6,8 +6,6 @@ import SwiftUI
 @MainActor
 enum NetworkEntryLink {
     static func show(_ id: UUID, in monitor: NetworkMonitor, openWindow: OpenWindowAction) {
-        // The Network window has no call that selects an entry: it shows this session's requests.
-        NetworkRegistry.shared.activate(monitor)
-        openWindow.openNetworkWindow()
+        openWindow.showInNetworkLog(id, of: monitor)
     }
 }

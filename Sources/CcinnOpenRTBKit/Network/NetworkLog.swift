@@ -21,6 +21,9 @@ struct NetworkLog: Sendable {
 
     var count: Int { storage.count - head }
     var isEmpty: Bool { count == 0 }
+    /// The sequence of the newest entry appended since the log was emptied (0: none).
+    var lastSequence: Int { nextSequence - 1 }
+    var oldestSequence: Int? { head < storage.count ? storage[head].sequence : nil }
 
     /// The live entries in sequence order.
     var entries: [NetworkEntry] { Array(storage[head...]) }
