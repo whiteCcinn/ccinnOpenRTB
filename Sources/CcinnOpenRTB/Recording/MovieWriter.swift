@@ -14,6 +14,8 @@ final class MovieWriter: @unchecked Sendable {
 
     let file: URL
     let size: PixelSize
+    /// A folder of its own while the movie is written: the encoder puts files of its own beside it.
+    private let workspace: URL
     private let partial: URL
     private let writer: AVAssetWriter
     private let video: AVAssetWriterInput
@@ -35,8 +37,10 @@ final class MovieWriter: @unchecked Sendable {
         self.start = start
         end = start
         lastSound = start
-        partial = file.deletingPathExtension().appendingPathExtension("partial.mp4")
-        try? FileManager.default.removeItem(at: partial)
+        workspace = file.deletingPathExtension().appendingPathExtension("partial")
+        partial = workspace.appendingPathComponent(file.lastPathComponent)
+        try? FileManager.default.removeItem(at: workspace)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         writer = try AVAssetWriter(outputURL: partial, fileType: .mp4)
         writer.shouldOptimizeForNetworkUse = true
 
@@ -166,6 +170,7 @@ final class MovieWriter: @unchecked Sendable {
         do {
             try? FileManager.default.removeItem(at: file)
             try FileManager.default.moveItem(at: partial, to: file)
+            try? FileManager.default.removeItem(at: workspace)
         } catch {
             discard()
             throw RecordingError.writer(error.localizedDescription)
@@ -181,6 +186,6 @@ final class MovieWriter: @unchecked Sendable {
 
     private func discard() {
         if writer.status == .writing { writer.cancelWriting() }
-        try? FileManager.default.removeItem(at: partial)
+        try? FileManager.default.removeItem(at: workspace)
     }
 }
