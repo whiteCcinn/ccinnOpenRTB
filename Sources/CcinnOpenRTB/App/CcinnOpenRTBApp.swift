@@ -20,9 +20,26 @@ struct CcinnOpenRTBApp: App {
             UpdateCommands()
         }
 
+        AgentWindowScene()
         NetworkWindowScene()
         SettingsScene()
         SoftwareUpdateScene()
+    }
+}
+
+/// The main windows that are opened for coding agents, one for each request: not with ⌘N, which opens the user's own.
+struct AgentWindowScene: Scene {
+    /// With the main windows' beginning: it is one.
+    nonisolated static let windowID = "main-agent"
+
+    var body: some Scene {
+        WindowGroup("CcinnOpenRTB", id: Self.windowID, for: UUID.self) { request in
+            MainWindowContent()
+                .environment(\.agentWindowRequest, request.wrappedValue)
+        }
+        .defaultSize(width: 1500, height: 940)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .commandsRemoved()
     }
 }
 

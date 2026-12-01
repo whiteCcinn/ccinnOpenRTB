@@ -230,7 +230,7 @@ struct AgentBoardTests {
         sessions.register(other)
         #expect(!sessions.agentsMayUse(other), "a mark goes with its window")
         // Nobody opens a window: the wait ends.
-        sessions.openWindow = {}
+        sessions.openWindow = { _ in }
         #expect(await sessions.openAgentWindow(timeout: .milliseconds(30)) == nil)
     }
 
@@ -250,13 +250,18 @@ struct AgentBoardTests {
         #expect(sessions.entries.isEmpty, "a closed one does not come back")
     }
 
-    /// The window the user opens and types into is not taken for the one that was asked for.
-    @Test func aWindowInUseIsNotTaken() async {
+    /// The window the user opens meanwhile, empty as it is, is not taken for the one that was asked for.
+    @Test func theUsersOwnNewWindowIsNotTaken() async {
         let sessions = AgentSessions()
-        let mine = AdSession()
-        mine.responseText = "{}"
-        sessions.openWindow = { sessions.register(mine) }
+        let mine = AdSession(), restored = AdSession(), asked = AdSession()
+        sessions.openWindow = { _ in sessions.register(mine) }
         #expect(await sessions.openAgentWindow(timeout: .milliseconds(30)) == nil)
-        #expect(!sessions.agentsMayUse(mine))
+        sessions.openWindow = { request in
+            sessions.register(restored, for: UUID())
+            sessions.register(asked, for: request)
+        }
+        #expect(await sessions.openAgentWindow()?.session === asked)
+        #expect(sessions.agentsMayUse(asked) && sessions.entry(of: asked)?.isAgentWindow == true)
+        for session in [mine, restored] { #expect(!sessions.agentsMayUse(session) && sessions.entry(of: session)?.isAgentWindow == false) }
     }
 }
