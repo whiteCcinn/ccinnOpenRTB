@@ -87,11 +87,13 @@ enum BidRequestReader {
             // `rwdd` is 2.6, older requests carry the reward in an extension.
             let interstitial = (imp.flag("instl", log: &log) ?? false) || videoPlacement == .interstitial
             let rewarded = (imp.flag("rwdd", log: &log) ?? false) || rewardedExtension(of: imp)
-            impressions.append(BidRequestSummary.Impression(id: impID, formats: formats, size: size, secure: imp.flag("secure", log: &log) ?? false,
-                                                            nativeHints: nativeHints,
-                                                            quantityMultiplier: imp.object("qty", log: &log)?.double("multiplier", log: &log),
-                                                            isInterstitial: interstitial, isRewarded: rewarded,
-                                                            videoPlacement: videoPlacement, videoSkip: video.flatMap { videoSkip($0, log: &log) }))
+            var impression = BidRequestSummary.Impression(id: impID, formats: formats, size: size, secure: imp.flag("secure", log: &log) ?? false,
+                                                          nativeHints: nativeHints,
+                                                          quantityMultiplier: imp.object("qty", log: &log)?.double("multiplier", log: &log),
+                                                          isInterstitial: interstitial, isRewarded: rewarded,
+                                                          videoPlacement: videoPlacement, videoSkip: video.flatMap { videoSkip($0, log: &log) })
+            impression.terms = RequestTermsReader.impression(imp, log: &log)
+            impressions.append(impression)
         }
         let device = request.object("device", log: &log)
         var facts = RequestFacts(id: id, impressions: impressions, log: log)
@@ -108,6 +110,7 @@ enum BidRequestReader {
         facts.readOMIDPartner(source)
         facts.blockedCategories = request.strings("bcat", log: &facts.log) ?? []
         facts.readRegs(request.object("regs", log: &facts.log))
+        facts.terms = RequestTermsReader.request(request, log: &facts.log)
         log = facts.log
         return facts.summary
     }
@@ -207,12 +210,14 @@ enum BidRequestReader {
             }
             let videoPlacement = video.flatMap { videoPlacement(plcmt: nil, subtype: $0.int("ptype", log: &log)) }
             if placement?.has("audio") == true { formats.insert(.audio) }
-            impressions.append(BidRequestSummary.Impression(id: itemID, formats: formats, size: size,
-                                                            secure: placement?.flag("secure", log: &log) ?? false, nativeHints: nativeHints,
-                                                            itemQuantity: itemQuantity(item, log: &log),
-                                                            isInterstitial: interstitial || videoPlacement == .interstitial,
-                                                            isRewarded: placement?.flag("reward", log: &log) ?? false,
-                                                            videoPlacement: videoPlacement, videoSkip: video.flatMap { videoSkip($0, log: &log) }))
+            var impression = BidRequestSummary.Impression(id: itemID, formats: formats, size: size,
+                                                          secure: placement?.flag("secure", log: &log) ?? false, nativeHints: nativeHints,
+                                                          itemQuantity: itemQuantity(item, log: &log),
+                                                          isInterstitial: interstitial || videoPlacement == .interstitial,
+                                                          isRewarded: placement?.flag("reward", log: &log) ?? false,
+                                                          videoPlacement: videoPlacement, videoSkip: video.flatMap { videoSkip($0, log: &log) })
+            impression.terms = RequestTermsReader.item(item, log: &log)
+            impressions.append(impression)
         }
         let context = request.object("context", log: &log)
         let device = context?.object("device", log: &log)
@@ -227,6 +232,7 @@ enum BidRequestReader {
         facts.readOMIDPartner(source)
         facts.blockedCategories = context?.object("restrictions", log: &facts.log)?.strings("bcat", log: &facts.log) ?? []
         facts.readRegs(context?.object("regs", log: &facts.log))
+        facts.terms = RequestTermsReader.request3(request, log: &facts.log)
         log = facts.log
         return facts.summary
     }
@@ -309,6 +315,11 @@ private struct RequestFacts {
     var transactionID: String? {
         get { draft.transactionID }
         set { draft.transactionID = newValue }
+    }
+
+    var terms: RequestTerms {
+        get { draft.terms }
+        set { draft.terms = newValue }
     }
 
     var blockedCategories: [String] {
