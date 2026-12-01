@@ -29,6 +29,10 @@ enum SampleImageRenderer {
         context.setShouldAntialias(true)
         context.interpolationQuality = .high
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        if let art = PaperHarborArt.named(spec.name) {
+            art.draw(in: context, bounds: bounds)
+            return context.makeImage()
+        }
         let palette = palette(for: spec.name)
         drawBackground(context, bounds: bounds, palette: palette)
 
@@ -75,7 +79,7 @@ enum SampleImageRenderer {
         return palettes[Int(hash % UInt32(palettes.count))]
     }
 
-    private static func rgb(_ value: UInt32, alpha: CGFloat = 1) -> CGColor {
+    static func rgb(_ value: UInt32, alpha: CGFloat = 1) -> CGColor {
         CGColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255,
                 alpha: alpha)
     }

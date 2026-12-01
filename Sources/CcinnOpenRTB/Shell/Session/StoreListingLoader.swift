@@ -84,6 +84,8 @@ extension StoreListingPage.State {
 ///   campaign token could attribute an install. It is content: sent in Simulated and Real mode, recorded and not sent when
 ///   Offline, always through the monitor, as a child of the click's entry; its pictures are its children.
 /// - The pictures come from the store's image hosts only, at most `StoreListing.maxScreenshots` and the icon.
+/// - The app-install sample's app has its listing here (`SampleStoreListings`): its store is not asked, in any mode, and its
+///   pictures are drawn on the Mac, children of the click's entry.
 /// - Closing the screen (Back, Render, Reset, another click) cancels it; a late answer changes nothing.
 /// - The last few apps are remembered for the session; a failure is not.
 @MainActor
@@ -108,7 +110,8 @@ final class StoreListingLoader {
 
     private struct Remembered {
         var listing: StoreListing
-        var entryID: UUID
+        /// What its pictures hang under: the listing's entry, or the click's when the listing was not asked for.
+        var parentID: UUID?
         var images: [String: StoreImage] = [:]
     }
 
@@ -146,10 +149,13 @@ final class StoreListingLoader {
             page = StoreListingPage(foregroundID: id, state: .unavailable(.withheld))
             return
         }
+        if let sample = SampleStoreListings.listing(of: source.app) {
+            remember(Remembered(listing: sample, parentID: source.clickEntryID, images: remembered[source.app]?.images ?? [:]), of: source.app)
+        }
         if let known = remembered[source.app] {
             page = StoreListingPage(foregroundID: id, state: .loading)
             show(known, of: source.app, on: device, for: id)
-            task = Task { [weak self] in await self?.loadPictures(of: source.app, entryID: known.entryID, on: device, for: id) }
+            task = Task { [weak self] in await self?.loadPictures(of: source.app, parentID: known.parentID, on: device, for: id) }
             return
         }
         page = StoreListingPage(foregroundID: id, state: .loading)
@@ -178,10 +184,10 @@ final class StoreListingLoader {
                 page?.state = .unavailable(.noListing(app.store))
                 return
             }
-            let loaded = Remembered(listing: listing, entryID: entryID)
+            let loaded = Remembered(listing: listing, parentID: entryID)
             remember(loaded, of: app)
             show(loaded, of: app, on: device, for: id)
-            await loadPictures(of: app, entryID: entryID, on: device, for: id)
+            await loadPictures(of: app, parentID: entryID, on: device, for: id)
         } catch {
             guard isCurrent(id) else { return }
             page?.state = .unavailable(Self.reason(error))
@@ -192,30 +198,30 @@ final class StoreListingLoader {
         let screenshots = known.listing.screenshots(tablet: device.family == .tablet)
         var images: [String: StoreListingPage.Picture] = [:]
         for url in [known.listing.icon].compactMap({ $0 }) + screenshots {
-            images[url] = known.images[url].map { .loaded($0) } ?? (app.servesImage(url) ? .loading : .failed)
+            images[url] = known.images[url].map { .loaded($0) } ?? (Self.mayLoad(url, of: app) ? .loading : .failed)
         }
         page = StoreListingPage(foregroundID: id, state: .loaded(known.listing), screenshots: screenshots, images: images)
     }
 
-    private func loadPictures(of app: StoreApp, entryID: UUID, on device: DeviceProfile, for id: UUID) async {
+    private func loadPictures(of app: StoreApp, parentID: UUID?, on device: DeviceProfile, for id: UUID) async {
         guard isCurrent(id), let page, let listing = page.listing else { return }
         var wanted: [(url: String, label: String)] = listing.icon.map { [($0, "icon")] } ?? []
         wanted += page.screenshots.enumerated().map { ($1, "screenshot \($0 + 1)") }
         await withTaskGroup(of: Void.self) { group in
             for (url, label) in wanted where page.images[url] == .loading {
                 group.addTask { [weak self] in
-                    await self?.loadPicture(url, label: label, of: app, entryID: entryID, userAgent: device.userAgent, for: id)
+                    await self?.loadPicture(url, label: label, of: app, parentID: parentID, userAgent: device.userAgent, for: id)
                 }
             }
         }
     }
 
-    private func loadPicture(_ url: String, label: String, of app: StoreApp, entryID: UUID, userAgent: String, for id: UUID) async {
+    private func loadPicture(_ url: String, label: String, of app: StoreApp, parentID: UUID?, userAgent: String, for id: UUID) async {
         guard isCurrent(id), let shown, mayAsk(shown.source) else { return }
         let image: StoreImage?
         do {
             let data = try await monitor.fetchContent(url, category: .content, trigger: Self.imageTrigger, source: Self.label(app) + " › " + label,
-                                                      parentID: entryID, userAgent: userAgent).data
+                                                      parentID: parentID, userAgent: userAgent).data
             image = await Task.detached(priority: .utility) { StoreImage(data: data) }.value
         } catch {
             image = nil
@@ -223,6 +229,10 @@ final class StoreListingLoader {
         guard isCurrent(id) else { return }
         page?.images[url] = image.map { .loaded($0) } ?? .failed
         remembered[app]?.images[url] = image
+    }
+
+    private static func mayLoad(_ url: String, of app: StoreApp) -> Bool {
+        app.servesImage(url) || SampleStoreListings.servesImage(url, of: app)
     }
 
     private func remember(_ loaded: Remembered, of app: StoreApp) {

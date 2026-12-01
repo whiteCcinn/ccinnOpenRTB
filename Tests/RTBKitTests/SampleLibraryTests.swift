@@ -18,6 +18,7 @@ struct SampleLibraryTests {
     static let shapes: [String: Shape] = [
         "ortb25-banner-html": Shape(kind: .bidResponse(.v2("2.5")), format: .banner, markup: .html),
         "ortb26-mraid-interstitial": Shape(kind: .bidResponse(.v2("2.6")), format: .banner, markup: .html),
+        "ortb26-app-install": Shape(kind: .bidResponse(.v2("2.6")), format: .banner, markup: .html),
         "ortb25-nurl-markup": Shape(kind: .bidResponse(.v2("2.5")), format: .banner, markup: MarkupKind.none),
         "ortb26-html-omid": Shape(kind: .bidResponse(.v2("2.6")), format: .banner, markup: .html),
         "ortb25-native10-wrapped": Shape(kind: .bidResponse(.v2("2.5")), format: .native, markup: .native),
@@ -160,6 +161,15 @@ struct SampleLibraryTests {
         #expect(bid.size == AdSize(width: 300, height: 250))
     }
 
+    /// Its click opens the store of the device it is on; both links are the invented app's, which has its listing here.
+    @Test func theAppInstallSampleOpensTheStores() throws {
+        let bid = try #require(InputParser.parse(try Self.sample("ortb26-app-install").response).candidates.first)
+        guard case let .html(adm) = bid.markup else { Issue.record("html markup"); return }
+        #expect(adm.contains("mraid.open(") && adm.contains("window.open(") && adm.contains("prefers-reduced-motion") && adm.contains("<script src=\"mraid.js\">"))
+        #expect(Self.storeLinks.allSatisfy { adm.contains("\"" + $0 + "\"") })
+        #expect(bid.bundle == "com.example.ccinn.paperharbor" && bid.advertiserDomains == ["advertiser.example"])
+    }
+
     @Test func markupByReferenceSamples() throws {
         let nurl = try Self.sample("ortb25-nurl-markup")
         let input = InputParser.parse(nurl.response, request: nurl.request)
@@ -191,6 +201,10 @@ struct SampleLibraryTests {
         #expect(input.noBidReason == 2)
     }
 
+    /// What the app-install sample's click opens, word for word: the simulated stores, and no request (`SampleStoreListings`).
+    private static let storeLinks = ["https://play.google.com/store/apps/details?id=com.example.ccinn.paperharbor&referrer=utm_source%3Dccinn",
+                                     "https://apps.apple.com/us/app/paper-harbor/id0000000001"]
+
     /// Nothing a sample loads reaches a real host: trackers and landing pages are on reserved `.example` domains (RFC 2606),
     /// over HTTPS, and media are `ccinn-sample://` URLs the app serves locally.
     @Test(arguments: SampleLibrary.all.map(\.id))
@@ -203,7 +217,7 @@ struct SampleLibraryTests {
         for match in pattern.matches(in: withoutNamespaces, range: range) {
             guard let matchRange = Range(match.range, in: withoutNamespaces) else { continue }
             let url = String(withoutNamespaces[matchRange])
-            if url.hasPrefix("ccinn-sample://") { continue }
+            if url.hasPrefix("ccinn-sample://") || (id == "ortb26-app-install" && Self.storeLinks.contains(url)) { continue }
             #expect(url.hasPrefix("https://"), "\(id): \(url)")
             let host = URLComponents(string: url.replacingOccurrences(of: "${", with: "").replacingOccurrences(of: "}", with: ""))?.host ?? ""
             #expect(host == "example" || host.hasSuffix(".example"), "\(id): \(url)")

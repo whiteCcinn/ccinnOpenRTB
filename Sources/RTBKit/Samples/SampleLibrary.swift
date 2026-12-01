@@ -18,9 +18,10 @@ public struct Sample: Sendable, Hashable, Identifiable {
 }
 
 /// Every sample works offline: trackers live on `https://tracker.example/…`, landing pages on
-/// `https://advertiser.example/…` (RFC 2606 reserved names), images and media are `ccinn-sample://` URLs the app serves
-/// locally, and markup by reference (nurl, `display.curl`) is a `data:` URL. Each sample parses without errors or
-/// warnings; requests match their responses (ids, impressions, Native assets).
+/// `https://advertiser.example/…` (RFC 2606 reserved names; the app-install sample's are the store links of an app that does
+/// not exist, `SampleStoreListings`), images and media are `ccinn-sample://` URLs the app serves locally, and markup by
+/// reference (nurl, `display.curl`) is a `data:` URL. Each sample parses without errors or warnings; requests match their
+/// responses (ids, impressions, Native assets).
 public enum SampleLibrary {
     public static let all: [Sample] = [
         // Display
@@ -28,6 +29,8 @@ public enum SampleLibrary {
                response: DisplaySamples.banner25, request: DisplaySamples.banner25Request),
         Sample(id: "ortb26-mraid-interstitial", title: "OpenRTB 2.6 · MRAID interstitial 320×480", group: Group.display,
                response: DisplaySamples.interstitial26, request: DisplaySamples.interstitial26Request),
+        Sample(id: "ortb26-app-install", title: "OpenRTB 2.6 · App install, MRAID interstitial to the store", group: Group.display,
+               response: AppInstallSample.response, request: AppInstallSample.request),
         Sample(id: "ortb25-nurl-markup", title: "OpenRTB 2.5 · Markup from the win notice (nurl)", group: Group.display,
                response: DisplaySamples.nurlMarkup25, request: DisplaySamples.nurlMarkup25Request),
         Sample(id: "ortb26-html-omid", title: "OpenRTB 2.6 · HTML 300×250 with an OM verification script", group: Group.display,
@@ -109,13 +112,14 @@ enum SampleJSON {
     /// The app, device and source members of an OpenRTB 2.x sample request (no trailing comma). `omid`: the impression
     /// declares API framework 7, so `source.ext` names the OM SDK integration (IAB "OpenRTB Advisory for Open Measurement
     /// SDK"): the simulator's own.
-    static func requestContext(deviceType: Int, ctv: Bool = false, omid: Bool = false) -> String {
+    static func requestContext(deviceType: Int, ctv: Bool = false, omid: Bool = false, android: Bool = false) -> String {
         let app = ctv
             ? #""app": {"id": "ccinn-tv-app", "name": "Ccinn TV", "bundle": "com.example.ccinn.tv", "storeurl": "https://apps.example/ccinn-tv", "publisher": {"id": "pub-1"}}"#
             : #""app": {"id": "ccinn-app", "name": "Ccinn News", "bundle": "com.example.ccinn.news", "domain": "news.example", "storeurl": "https://apps.example/ccinn-news", "publisher": {"id": "pub-1"}}"#
+        let phone = android ? #""make": "Google", "model": "Pixel 8", "os": "Android""# : #""make": "Apple", "model": "iPhone", "os": "iOS""#
         let device = ctv
             ? #""device": {"devicetype": \#(deviceType), "make": "Apple", "model": "AppleTV", "os": "tvOS", "ifa": "6D92078A-8246-4BA4-AE5B-76104861E7DC", "lmt": 0, "ip": "192.0.2.10"}"#
-            : #""device": {"devicetype": \#(deviceType), "make": "Apple", "model": "iPhone", "os": "iOS", "ifa": "6D92078A-8246-4BA4-AE5B-76104861E7DC", "lmt": 0, "ip": "192.0.2.10", "geo": {"lat": 3.139, "lon": 101.6869, "type": 2}}"#
+            : #""device": {"devicetype": \#(deviceType), \#(phone), "ifa": "6D92078A-8246-4BA4-AE5B-76104861E7DC", "lmt": 0, "ip": "192.0.2.10", "geo": {"lat": 3.139, "lon": 101.6869, "type": 2}}"#
         let omidSource = #", "ext": {"omidpn": "\#(OMPartner.simulator.name)", "omidpv": "\#(OMPartner.simulator.version)"}"#
         return """
           \(app),

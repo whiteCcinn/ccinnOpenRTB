@@ -380,10 +380,11 @@ final class LifecycleDriver {
         await harness.monitor.waitUntilIdle()
     }
 
-    /// The first `https://advertiser.example/…` (or rewritten) landing URL a creative names, for its own navigation.
+    /// The first `https://advertiser.example/…` (or rewritten) landing URL a creative names, or its App Store link, for its
+    /// own navigation.
     private static func landing(in markup: String) -> String? {
-        guard let range = markup.range(of: #"https?://[^"'\s\\]+/landing[^"'\s\\]*"#, options: .regularExpression) else { return nil }
-        return String(markup[range])
+        let links = [#"https?://[^"'\s\\]+/landing[^"'\s\\]*"#, #"https://apps\.apple\.com/[^"'\s\\]+"#]
+        return links.lazy.compactMap { markup.range(of: $0, options: .regularExpression) }.first.map { String(markup[$0]) }
     }
 }
 
@@ -464,7 +465,7 @@ struct NetworkAudit {
         let vastTemplates = vastTemplatesByHop().keys
         return entries.compactMap { entry in
             guard entry.redirectLocation == nil, entry.id != markupRequestID, !responseTemplates.contains(entry.template),
-                  !Set(vastTemplates).contains(entry.template), !entry.source.contains("VAST"),
+                  entry.trigger != StoreListingLoader.imageTrigger, !Set(vastTemplates).contains(entry.template), !entry.source.contains("VAST"),
                   !(entry.parentID.flatMap { byID[$0] }?.isScript ?? false) else { return nil }
             switch entry.category {
             case .creative, .navigation, .impression, .viewability, .click, .event, .content:
@@ -473,6 +474,14 @@ struct NetworkAudit {
             default:
                 return nil
             }
+        }
+    }
+
+    /// The pictures of the store page a click opened hang under the click (the app-install sample's listing is not asked for).
+    func storePicturesHangUnderTheClick() -> [String] {
+        entries.filter { $0.trigger == StoreListingLoader.imageTrigger }.compactMap { entry in
+            entry.parentID.flatMap { byID[$0] }?.category == .navigation && entry.delivery == .local ? nil
+                : "#\(entry.sequence) \(entry.url) is not a local child of a click"
         }
     }
 
@@ -542,7 +551,7 @@ struct NetworkAudit {
 
     func all(_ actions: [LifecycleDriver.Action]) -> [String] {
         parentsPrecedeChildren() + trackersParentOnlyTheirRedirects() + responseLevelURLsAreRoots() + markupURLsHangUnderTheMarkupRequest()
-            + vastRequestsHangUnderTheirHops() + oneTriggerPerAction(actions) + lifecycleOrder()
+            + storePicturesHangUnderTheClick() + vastRequestsHangUnderTheirHops() + oneTriggerPerAction(actions) + lifecycleOrder()
     }
 }
 

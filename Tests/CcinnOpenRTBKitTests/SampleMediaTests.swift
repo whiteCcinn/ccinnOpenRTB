@@ -71,6 +71,45 @@ struct SampleMediaGenerationTests {
         }
     }
 
+    /// The app-install sample's pictures are the game's own, each a different one, opaque to the corners.
+    @Test(arguments: ["game-icon", "game-1", "game-2", "game-3"])
+    func theGamesPicturesAreDrawn(name: String) throws {
+        let spec = try #require(SampleImageSpec(name: name))
+        #expect(SampleURL.parse(SampleURL.image(name)) == .image(spec))
+        let png = try #require(SampleImageRenderer.png(spec))
+        #expect(PaperHarborArt.named(name) != nil && png.count > 20_000, "more than a placeholder")
+        for other in ["game-icon", "game-1", "game-2", "game-3", "\(spec.width)x\(spec.height)"] where other != name {
+            let otherSpec = try #require(SampleImageSpec(name: other))
+            #expect(SampleImageRenderer.png(otherSpec) != png, "\(other)")
+        }
+        let image = try #require(SampleImageRenderer.render(spec))
+        let bytes = try #require(image.dataProvider?.data as Data?)
+        for (x, y) in [(0, 0), (image.width - 1, 0), (0, image.height - 1), (image.width - 1, image.height - 1), (image.width / 2, image.height / 2)] {
+            #expect(bytes[y * image.bytesPerRow + x * 4 + 3] == 255, "\(x),\(y)")
+        }
+    }
+
+    /// The same pixels on several threads at once: CoreGraphics (macOS 27) mixes up the translucent colours of antialiased
+    /// paths filled at the same time (`PaperHarborArt` fills none).
+    @Test(arguments: ["game-icon", "game-1", "game-2", "game-3"])
+    func theGamesPicturesAreTheSameWhenDrawnAtOnce(name: String) throws {
+        let spec = try #require(SampleImageSpec(name: name))
+        func pixels() -> Data? { SampleImageRenderer.render(spec)?.dataProvider?.data as Data? }
+        let alone = try #require(pixels())
+        let different = OSAllocatedUnfairLock(initialState: 0)
+        DispatchQueue.concurrentPerform(iterations: 24) { _ in
+            if pixels() != alone { different.withLock { $0 += 1 } }
+        }
+        #expect(different.withLock { $0 } == 0)
+    }
+
+    @Test func namesOfNoPictureAreRefused() {
+        for name in ["game-0", "game-4", "game", "game-", "game-icon-2"] {
+            #expect(PaperHarborArt.named(name) == nil && SampleImageSpec(name: name) == nil, "\(name)")
+        }
+        #expect(SampleImageSpec(name: "GAME-1")?.name == "game-1")
+    }
+
     @Test func concurrentRequestsShareOneFile() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
