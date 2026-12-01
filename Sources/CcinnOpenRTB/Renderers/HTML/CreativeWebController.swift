@@ -270,17 +270,26 @@ final class CreativeWebController: NSObject {
         geometry = next
         callController("setGeometry(geometry)", arguments: ["geometry": next.argument])
         guard resizes else { return }
-        // The page waits for its viewport; this ends the wait of one that gets another size (or none, off screen). On the
-        // main queue, so that it comes after the app's own layout however busy it is.
-        let token = loadToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutLimit) { [weak self] in
-            guard let self, self.loadToken == token, self.geometry == next else { return }
-            let size = self.webView.bounds.size
-            self.callController("layoutDone(width, height)", arguments: ["width": size.width, "height": size.height])
+        endLayoutWait(of: next, token: loadToken, checksLeft: Self.layoutChecks)
+    }
+
+    /// The page waits for its viewport; this ends the wait of one that gets another size (or none, off screen). It looks
+    /// at the app's own layout, which a busy app does late, a few times before it gives up on it.
+    private func endLayoutWait(of geometry: MRAIDGeometry, token: Int, checksLeft: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutCheckInterval) { [weak self] in
+            guard let self, self.loadToken == token, self.geometry == geometry, !self.tornDown else { return }
+            let size = self.webView.bounds.size, wanted = geometry.defaultPosition.size
+            let isWanted = abs(Double(size.width) - wanted.width) <= 1 && abs(Double(size.height) - wanted.height) <= 1
+            if !isWanted, self.webView.window != nil, checksLeft > 1 {
+                self.endLayoutWait(of: geometry, token: token, checksLeft: checksLeft - 1)
+            } else {
+                self.callController("layoutDone(width, height)", arguments: ["width": size.width, "height": size.height])
+            }
         }
     }
 
-    private static let layoutLimit = 0.5
+    private static let layoutCheckInterval = 0.5
+    private static let layoutChecks = 8
 
     /// The device turned, folded or spanned: `screen`, its orientation and `orientationchange`.
     func updateScreen(_ next: CreativeScreen) {

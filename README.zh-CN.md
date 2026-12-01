@@ -85,7 +85,11 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 - **像 Postman 一样发送竞价请求**：[Client](#client-标签页) 标签页把你输入的请求发往一个端点，展示响应，并按请求与响应所对应的格式和广告位在设备上渲染。可以把请求连同响应一起保存，日后再打开。
 - **运行官方 Prebid.js**：[Prebid](#prebid-标签页) 标签页在发布方页面上托管任意 Prebid.js 版本，呈现方式与设备浏览器一致，并加载你选择的竞价适配器：它们的请求经由窗口的网络关口发往真实端点，返回的出价在设备上渲染。
 - **调试 Cookie 映射**：[Sync](#sync-标签页) 标签页按设备浏览器的方式运行用户同步链路——iPhone 上的 WebKit 拦截第三方 Cookie，Chrome 需要 `SameSite=None; Secure`——并展示每一跳的 Cookie、传递的 id 以及未替换的占位符。
-- **粘贴 Exchange 返回的任何内容**：OpenRTB 2.x 或 3.0 竞价响应、裸 `adm`（HTML、Native JSON 或 VAST XML），或 VAST 标签 URL。输入类型与版本会被自动识别。解析是宽松的：类型错误会成为校验问题，未知字段会被保留。无出价响应会显示 "No bid"，并给出 `nbr` 原因。从 JSON 字符串里复制出来的标记或响应（日志行、`adm` 字段值：`<VAST version=\"3.0\">`、Go 输出的 `\u003cVAST…`）会先反转义再读取，Issues 列表会注明这一点。
+- **粘贴 Exchange 返回的任何内容**：OpenRTB 2.x 或 3.0 竞价响应、裸 `adm`（HTML、Native JSON 或 VAST XML），或 VAST 标签 URL。输入类型与版本会被自动识别。解析是宽松的：类型错误会成为校验问题，未知字段会被保留。无出价响应会显示 "No bid"，并给出 `nbr` 原因。从 JSON 字符串里复制出来的标记或响应（日志行、`adm` 字段值：`<VAST version=\"3.0\">`、Go 输出的 `\u003cVAST…`）会先反转义再读取，Issues 列表会注明这一点。可以粘贴，也可以打开文件（**File ▸ Open…**，⌘O）或把文件拖到 Response、Request 编辑器上：JSON、XML、HTML 或文本文件，最大 10 MB。编辑器为空时会提供粘贴、打开和三个示例。
+- **无论粘贴了什么，都告诉你怎么继续**：不会替你修改、选择或渲染任何东西，只说明哪里有问题、可以怎么做。
+  - 无法解析的 JSON 会说明位置和原因——"line 3, column 54: expected `,` or `}` after the value, found `https`; a `"` inside the string before it must be written `\"`"——点击即可把光标移到那里。宽松解析器会放过的尾随逗号会报告为警告。
+  - 包在其他内容里的竞价响应——外层封装（`{"data":{…}}`）、数组、存放 JSON 的字符串、日志行——会被找到并供你选择：**Use the response found at /data**。Issues 会记录这一选择，其中的路径会指向你粘贴的文本；一旦编辑文本，该选择即失效。单独的一个出价、`seatbid` 的一个成员、与其他字段放在一起的 VAST 或 Native，以及填错栏位的竞价请求也会这样提供。
+  - 标记明显是 VAST、Native 或 HTML，而 `mtype`、曝光位或 AdCOM 媒体类型却另有说法时，仍按出价所说的方式渲染，旁边提供 **Render as VAST**：只对该出价和这份输入有效，凡显示该出价的地方都会标明已被覆盖。
 - **格式化任意标记**：Response、Request 和 Client 编辑器中的 **Format**（⇧⌘F）可以格式化 JSON（OpenRTB、Native）、VAST XML 和 Banner HTML；从 JSON 字符串里复制出来的文本会先反转义（转义了两次也可以）。格式化只改动空白：
   - JSON 保留键的顺序、数字写法和转义。
   - VAST 每个元素占一行；元素的文本和 CDATA（URL、宏）保持原样，因此每个取值都不变。
@@ -93,7 +97,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 
   检查器的 **Markup** 视图会格式化显示所选出价的标记；替换 Exchange 宏之后设备实际收到的版本也可以查看，并可 **Copy**。Network 窗口和 Client 标签页也会格式化显示 JSON、XML 与 HTML 的请求体和响应体。
 - **也模拟 Exchange 的那一部分**：和 Exchange 一样（OpenRTB 2.6 §4.4），模拟器会在设备拿到出价的内嵌 `adm`（HTML、Native JSON 或 VAST XML）之前，替换其中的 `${AUCTION_*}` / `${OPENRTB_*}` 宏；VAST 的 `[MACROS]` 留给播放器，在每个监测请求触发时才填充。DSP 在竞价成功后返回的素材（`nurl` 响应、`display.curl`）按原样使用。
-- **选择出价**：列出所有 seat 下的全部出价及其格式。也可以同时粘贴竞价请求，用来解析 Native 资源类型、曝光位尺寸与广告位，以及请求侧的宏。出价对应的曝光位决定广告单元：`imp.rwdd`（或 `imp.ext.is_rewarded_inventory`、`imp.ext.prebid.is_rewarded_inventory`；AdCOM `placement.reward`）表示激励，`imp.instl` 或 `video.plcmt` 为 3（AdCOM `display.instl`）表示插屏。
+- **选择出价**：所有 seat 下的全部出价按曝光位分组、按响应中的顺序列出：价格、格式、尺寸、seat，以及表示其最严重问题的圆点。也可以同时粘贴竞价请求，用来解析 Native 资源类型、曝光位尺寸与广告位，以及请求侧的宏。出价对应的曝光位决定广告单元：`imp.rwdd`（或 `imp.ext.is_rewarded_inventory`、`imp.ext.prebid.is_rewarded_inventory`；AdCOM `placement.reward`）表示激励，`imp.instl` 或 `video.plcmt` 为 3（AdCOM `display.instl`）表示插屏。
 - **像设备一样渲染**
   - HTML 与富媒体运行在带 MRAID 3.0 桥接的沙盒 Web 视图中。桥接调用都会被记录；点击和导航只会被记录，不会离开模拟器。`expand` 会铺满模拟屏幕，`resize` 会在应用之上按广告要求的位置绘制。旋转、折叠或跨屏时创意会继续运行：页面随之调整尺寸，MRAID 触发 `sizeChange`。页面看到的是模拟设备而不是 Mac：`screen`、`devicePixelRatio`、`navigator.platform`、语言、Android 上 Chrome 的 `userAgentData`，以及屏幕方向和 `orientationchange`（iOS 始终报告竖直时的屏幕尺寸，Android 会随之旋转）。
   - 像在设备上一样触摸。在手机、折叠屏和平板上，鼠标就是 HTML 创意和 HTML 伴随广告的一根手指，每个 frame 都是如此：它们能看到 `TouchEvent`、`ontouchstart`、值为 5 的 `navigator.maxTouchPoints`，`matchMedia('(pointer: coarse)')` 与 `(hover: none)` 也会给出手机上的结果，因此会走移动端的逻辑。
@@ -125,7 +129,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
   - 渲染失败或等待时用一行说明：无出价、没有标记、标记无法加载、win notice 需要真实模式、Native 无法读取、VAST 没有可播放的广告、图片或创意无法加载。
   - **Not yet** 列出广告还能产生的事件及其时机（"at 7.5 s of 15 s"、"after 1 s with 50 % in view"），以及每个事件会发出的请求。被阻碍的事件会说明原因（可见 30 %、已暂停、被 Google Play 覆盖、win notice 需要真实模式）；**Not applicable** 说明其余事件为什么在这里不会发生（没有监测链接、不可跳过、CTV 播放器不支持点击跳转）。尚未发生的事件绝不会被称为失败。
   - 模式与设备的变化显示为分隔线。可以显示全部、只显示产生了监测请求的行，或只显示问题；可按事件、URL 或来源搜索；可复制一行、一次播放或整条时间线的文本。日志保留最新的 500 行，并说明丢弃了多少行。
-- **规范校验**：检查器会按识别出的 OpenRTB、Native 和 VAST 版本检查响应：必填字段、类型错误、无效 URL、竞价请求要求安全创意时的非 HTTPS 监测链接、被 DSP 转义了两次的 `adm`（`openrtb.bid.adm.escaped`；设备无法读取，因此按收到的原样渲染）、缺少可播放的媒体文件、Wrapper 层数，以及属于其他版本的字段。每个问题都有严重级别、代码、说明和位置（JSON 指针或 VAST 元素路径）。
+- **规范校验**：检查器会按识别出的 OpenRTB、Native 和 VAST 版本检查响应：必填字段、类型错误、无效 URL、竞价请求要求安全创意时的非 HTTPS 监测链接、被 DSP 转义了两次的 `adm`（`openrtb.bid.adm.escaped`；设备无法读取，因此按收到的原样渲染）、缺少可播放的媒体文件、Wrapper 层数，以及属于其他版本的字段。每个问题都有严重级别、代码、说明和位置（JSON 指针或 VAST 元素路径）；点击即可在编辑器中显示该位置，转义的 JSON 和内嵌的 VAST 中也可以；有多个出价时，**This Bid** 只显示与所选出价有关的问题。
 - **离线可用的示例**：内置示例覆盖所有支持的格式和版本：HTML 与 MRAID（其中一个自带 OM 验证脚本，会把会话发给它的内容直接显示在广告上）、Native 1.0–1.2、VAST 2.0–4.2（包括 Wrapper 链、CTV Ad Pod 和音频广告）、OpenRTB 3.0，以及无出价响应。声明支持 OMID（API 框架 7）的请求会在 `source.ext.omidpn` / `omidpv` 中写明集成方。示例媒体在首次使用时于本机生成，并缓存在 `~/Library/Caches` 下：一段带时间码的 15 秒 1280×720 H.264 MP4、一段 15 秒 AAC 提示音，以及若干 PNG 图片。
 
 ## Client 标签页
@@ -339,6 +343,7 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
 | 快捷键 | 作用 |
 |---|---|
 | **⌘↩** | 发送请求（Client 标签页）、运行同步（Sync 标签页）、运行竞价（Prebid 标签页） |
+| **⌘O** | 在 Response 编辑器中打开文件 |
 | **⌘S** | 保存请求及其响应（Client 标签页） |
 | **⌃⌘N** | 在上次的位置显示或隐藏 Network 日志 |
 | **⌥⌘N** | Network 窗口 |

@@ -16,6 +16,7 @@ struct CcinnOpenRTBApp: App {
         .commands {
             AppCommands()
             NetworkCommands()
+            InputCommands()
             UpdateCommands()
         }
 

@@ -93,7 +93,7 @@ enum JSONNestingScan {
     }
 
     /// A member name from its quoted bytes. Escapes (`\/`, `\u00e9`) are decoded by Foundation: a lone string cannot nest.
-    private static func memberName(_ quoted: Slice<UnsafeRawBufferPointer>) -> String {
+    static func memberName(_ quoted: Slice<UnsafeRawBufferPointer>) -> String {
         let unquoted = quoted.dropFirst().dropLast()
         guard unquoted.contains(backslash) else { return String(decoding: unquoted, as: UTF8.self) }
         let decoded = try? JSONSerialization.jsonObject(with: Data(quoted), options: [.fragmentsAllowed])

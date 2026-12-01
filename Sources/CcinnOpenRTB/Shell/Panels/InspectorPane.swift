@@ -9,6 +9,7 @@ struct InspectorPane: View {
     }
 
     let session: AdSession
+    let workspace: InputWorkspace
     @SceneStorage("inspector.mode") private var mode: Mode = .outline
 
     var body: some View {
@@ -79,9 +80,12 @@ struct InspectorPane: View {
                 }
                 .frame(minHeight: 60, idealHeight: 110, maxHeight: 220)
             }
-            if !session.issues.isEmpty {
-                IssuesList(issues: session.issues)
-                    .frame(minHeight: 80, idealHeight: 180, maxHeight: 360)
+            if !session.issues.isEmpty || InputNotices.hasContent(session, workspace) {
+                VStack(spacing: 0) {
+                    InputNotices(session: session, workspace: workspace)
+                    if !session.issues.isEmpty { IssuesList(session: session, workspace: workspace) }
+                }
+                .frame(minHeight: 64, idealHeight: 180, maxHeight: session.issues.isEmpty ? 120 : 360, alignment: .top)
             }
         }
     }

@@ -6,28 +6,36 @@ import Foundation
 enum BidRequestReader {
     static let rootPointer = JSONPointer(prefix: "request:")
 
-    static func read(_ json: String) -> (summary: BidRequestSummary?, issues: [ValidationIssue]) {
+    static func read(_ pasted: String) -> (summary: BidRequestSummary?, issues: [ValidationIssue]) {
+        var pasted = pasted
+        pasted.makeContiguousUTF8()
         // A request copied out of a JSON string (a log line) is read as it was before escaping.
-        if let unescaped = JSONEscapedText.unescaped(json), unescaped.text.trimmingCharacters(in: .whitespacesAndNewlines).first == "{" {
-            var (summary, issues) = readJSON(unescaped.text)
+        let document = InputDocument(pasted) { $0.first == "{" }
+        let map = SourceMap(pasted: pasted, trail: document.trail)
+        var (summary, issues) = readJSON(document.text, map: map)
+        if document.unescapedLevels > 0 {
             var log = IssueLog()
             log.info("request.unescaped",
-                     "The bid request is escaped\(InputParser.timesPhrase(unescaped.levels)) as inside a JSON string (`\\\"`); it was read unescaped.",
+                     "The bid request is escaped\(InputParser.timesPhrase(document.unescapedLevels)) as inside a JSON string (`\\\"`); it was read unescaped.",
                      at: rootPointer)
             issues.insert(contentsOf: log.issues, at: 0)
-            return (summary, issues)
         }
-        return readJSON(json)
+        if summary != nil {
+            issues += InputParser.trailingCommas(in: document.text, map: map, code: "request.json.trailingComma", root: rootPointer)
+        }
+        return (summary, issues)
     }
 
-    private static func readJSON(_ json: String) -> (summary: BidRequestSummary?, issues: [ValidationIssue]) {
+    private static func readJSON(_ json: String, map: SourceMap) -> (summary: BidRequestSummary?, issues: [ValidationIssue]) {
         var log = IssueLog()
         let value: JSONValue
         do {
             value = try JSONValue.parse(json)
         } catch {
             if !log.nestedTooDeeply(error, code: "request.json.depth", severity: .warning, in: rootPointer, outcome: "The bid request was ignored.") {
-                log.warning("request.json.invalid", "The bid request is not a JSON object; it was ignored.", at: rootPointer)
+                let (message, position) = InputParser.malformed(error, map: map)
+                log.append(ValidationIssue(.warning, code: "request.json.invalid", message: "The bid request was ignored. " + message,
+                                           path: rootPointer.appending(pointer: error.pointer).description, position: position))
             }
             return (nil, log.issues)
         }

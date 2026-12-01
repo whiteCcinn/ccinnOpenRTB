@@ -48,6 +48,15 @@ enum MarkupSniffer {
         return after == nil || after == ">" || after == "/" || after?.isWhitespace == true
     }
 
+    /// Markup that starts with an HTML tag, comment or doctype: not XML, not an XML ad format's root in another spelling.
+    static func isPlainlyHTML(_ text: String) -> Bool {
+        let trimmed = text.drop { $0.isWhitespace || $0 == "\u{FEFF}" }
+        guard trimmed.first == "<", !trimmed.hasPrefix("<?") else { return false }
+        guard let next = trimmed.dropFirst().first, next == "!" || (next.isASCII && next.isLetter) else { return false }
+        let name = trimmed.dropFirst().prefix(40).prefix { $0.isLetter || $0.isNumber || $0 == ":" }.lowercased()
+        return !["vast", "vmap", "daast"].contains(name.split(separator: ":").last.map(String.init) ?? name)
+    }
+
     /// Starts like something the simulator reads (markup, JSON or a URL); `trimmed` has no surrounding whitespace.
     static func startsLikeInput(_ trimmed: String) -> Bool {
         trimmed.first == "<" || trimmed.first == "{" || trimmed.first == "[" || isHTTPURL(trimmed)

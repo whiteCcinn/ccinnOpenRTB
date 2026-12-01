@@ -19,16 +19,27 @@ public enum JSONValue: Sendable, Hashable {
         }
 
         public let reason: Reason
+        /// Malformed JSON: where in the parsed text.
+        public let position: TextPosition?
+        /// Malformed JSON: the value being read there (RFC 6901).
+        public let pointer: String
 
-        public init(reason: Reason) {
+        public init(reason: Reason, position: TextPosition? = nil, pointer: String = "") {
             self.reason = reason
+            self.position = position
+            self.pointer = pointer
         }
 
         public var description: String {
             switch reason {
-            case let .malformed(detail): "Invalid JSON: \(detail)"
+            case let .malformed(detail): Self.malformed(detail, at: position)
             case .nestedTooDeeply: "Nested too deeply: more than \(JSONValue.maxNestingDepth) levels of arrays and objects."
             }
+        }
+
+        /// "Invalid JSON at line 1, column 420: the text ends inside the string that starts at line 1, column 12."
+        static func malformed(_ detail: String, at position: TextPosition?) -> String {
+            "Invalid JSON" + (position.map { " at \($0)" } ?? "") + ": " + detail + (detail.hasSuffix(".") ? "" : ".")
         }
     }
 
@@ -50,15 +61,33 @@ public enum JSONValue: Sendable, Hashable {
         case let .nestedTooDeeply(pointer):
             throw ParseError(reason: .nestedTooDeeply(pointer: pointer))
         case let .nulByte(offset):
-            throw ParseError(reason: .malformed(detail: "a NUL byte at offset \(offset); control characters must be escaped."))
+            throw ParseError(reason: .malformed(detail: "a NUL byte; control characters must be escaped"), position: position(of: offset, in: data))
         }
         let object: Any
         do {
             object = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         } catch {
-            throw ParseError(reason: .malformed(detail: error.localizedDescription))
+            throw malformed(data, error: error)
         }
         return try convert(object, depth: 0)
+    }
+
+    /// What is wrong with the text Foundation rejected, and where: our own strict reading, else (text it finds nothing
+    /// wrong with, such as a number out of range) what Foundation says.
+    private static func malformed(_ data: Data, error: any Error) -> ParseError {
+        if let failure = data.withUnsafeBytes({ JSONSyntaxScan.run($0) }).failure {
+            return ParseError(reason: .malformed(detail: failure.detail), position: position(of: failure.offset, in: data), pointer: failure.pointer)
+        }
+        let details = (error as NSError).userInfo
+        let description = (details[NSDebugDescriptionErrorKey] as? String).map { text in
+            text.range(of: " around line").map { String(text[..<$0.lowerBound]) } ?? text
+        }
+        let offset = details["NSJSONSerializationErrorIndex"] as? Int
+        return ParseError(reason: .malformed(detail: description ?? error.localizedDescription), position: offset.map { position(of: $0, in: data) })
+    }
+
+    private static func position(of offset: Int, in data: Data) -> TextPosition {
+        data.withUnsafeBytes { TextPosition(offset: offset, in: $0) }
     }
 
     /// `depth` is the number of arrays and objects around `object`. `JSONNestingScan` already bounds it; the guard

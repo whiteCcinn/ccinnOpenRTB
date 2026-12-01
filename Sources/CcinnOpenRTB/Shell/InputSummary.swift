@@ -11,10 +11,15 @@ enum InputSummary {
         case .empty: return "Paste a bid response, Native, VAST or HTML"
         case let .bidResponse(version): kind = version.description
         case .nativeMarkup: kind = "Native markup"
-        case .vastMarkup: kind = "VAST markup"
+        case .vastMarkup: kind = "VAST document"
         case .vastURL: kind = "VAST tag URL"
         case .htmlMarkup: kind = "HTML markup"
         case let .invalid(reason): return "Not recognised: \(reason) · " + count(issues.count, "issue", none: "no issues")
+        }
+        guard case .bidResponse = input.kind else {
+            // Rendered like an `adm`, but without what only a bid has.
+            return [kind + " on its own: no bid, so no price and no win, billing or loss notice", count(issues.count, "issue", none: "no issues")]
+                .joined(separator: " · ")
         }
         var bids = count(input.candidates.count, "bid", none: "no bid")
         if input.candidates.isEmpty, let reason = input.noBidReason { bids += " (nbr \(reason))" }

@@ -8,14 +8,19 @@ struct CodeEditor: NSViewRepresentable {
     var accessibilityLabel: String
     /// `false` for a viewer (a response): selectable and searchable, not editable.
     var isEditable = true
+    /// What to select and scroll to; each one once.
+    var jump: EditorJump?
+    /// Files dropped on the editor or pasted into it; `nil`: the editor takes text only.
+    var onFiles: (([URL]) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
+        let scrollView = InputTextView.scrollableTextView()
         scrollView.drawsBackground = true
         scrollView.borderType = .noBorder
         guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
+        setFileHandler(of: textView)
         textView.isRichText = false
         textView.importsGraphics = false
         textView.isEditable = isEditable
@@ -50,22 +55,35 @@ struct CodeEditor: NSViewRepresentable {
             textView.isEditable = isEditable
             textView.allowsUndo = isEditable
         }
-        // Programmatic changes (samples, Format, Clear): replace the text, keep it undoable.
+        setFileHandler(of: textView)
+        replaceText(of: textView, coordinator: context.coordinator)
+        if let jump { context.coordinator.perform(jump) }
+    }
+
+    private func setFileHandler(of textView: NSTextView) {
+        guard let textView = textView as? InputTextView else { return }
+        let tookFiles = textView.onFiles != nil
+        textView.onFiles = onFiles
+        if tookFiles != (onFiles != nil) { textView.updateDragTypeRegistration() }
+    }
+
+    /// Programmatic changes (samples, Format, Clear, a file): replace the text, keep it undoable.
+    private func replaceText(of textView: NSTextView, coordinator: Coordinator) {
         guard textView.string != text else { return }
         let range = NSRange(location: 0, length: (textView.string as NSString).length)
         // The change comes from the binding: it must not be echoed back into it (that would supersede work the owner is
         // doing with this very text, such as parsing a sample).
-        context.coordinator.isApplyingBinding = true
+        coordinator.isApplyingBinding = true
         if textView.shouldChangeText(in: range, replacementString: text) {
             textView.replaceCharacters(in: range, with: text)
             textView.didChangeText()
         } else {
             textView.string = text
         }
-        context.coordinator.isApplyingBinding = false
+        coordinator.isApplyingBinding = false
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
-        context.coordinator.scheduleHighlight(immediately: true)
+        coordinator.scheduleHighlight(immediately: true)
     }
 
     static let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -83,9 +101,33 @@ struct CodeEditor: NSViewRepresentable {
 
         init(text: Binding<String>) {
             self.text = text
+            super.init()
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(undoManagerDidChangeText), name: name, object: nil)
+            }
+        }
+
+        /// Selects the range, scrolls to it and gives the editor the keyboard, after the update that asked for it (a view
+        /// made for it is in its window by then).
+        func perform(_ jump: EditorJump) {
+            guard jump.take() else { return }
+            Task { [weak self] in
+                guard let textView = self?.textView else { return }
+                jump.show(in: textView)
+            }
         }
 
         func textDidChange(_ notification: Notification) {
+            pushText()
+        }
+
+        /// Undo and Redo change the text without `textDidChange` (seen on macOS 27): the binding must not keep the old one.
+        @objc func undoManagerDidChangeText(_ notification: Notification) {
+            guard let textView, notification.object as? UndoManager === textView.undoManager, textView.string != text.wrappedValue else { return }
+            pushText()
+        }
+
+        private func pushText() {
             guard let textView, !isApplyingBinding else { return }
             isEditing = true
             text.wrappedValue = textView.string

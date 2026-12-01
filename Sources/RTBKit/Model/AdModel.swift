@@ -121,6 +121,8 @@ public struct AdCandidate: Sendable, Hashable, Identifiable {
     /// `mtype` (2.6) or `nil`.
     public var markupType: Int?
     public var ext: JSONValue?
+    /// What the markup plainly is, when the bid (its `mtype`, its impression, its AdCOM media) says otherwise.
+    public var apparentMarkup: ApparentMarkup?
 
     public init(id: String, bidID: String, impID: String? = nil, seat: String? = nil, price: Double, currency: String = "USD",
                 dealID: String? = nil, adID: String? = nil, creativeID: String? = nil, campaignID: String? = nil,
@@ -191,6 +193,10 @@ public struct ParsedInput: Sendable, Hashable {
     public var issues: [ValidationIssue]
     /// The optional bid request, when one was given and parsed.
     public var request: BidRequestSummary?
+    /// Where the document that was read is in the pasted text (trimmed, unescaped, or found inside it).
+    public var source = SourceTrail.whole
+    /// What was found inside an input that is not itself a bid response, for the user to choose from.
+    public var recoveries: [InputRecovery] = []
 
     public init(kind: InputKind, responseID: String? = nil, bidResponseID: String? = nil, currency: String? = nil, noBidReason: Int? = nil,
                 candidates: [AdCandidate] = [], issues: [ValidationIssue] = [], request: BidRequestSummary? = nil) {
@@ -371,13 +377,16 @@ public struct ValidationIssue: Sendable, Hashable, Identifiable {
     public var message: String
     /// JSON pointer (`/seatbid/0/bid/0/adm`) or VAST element path (`VAST/Ad[1]/InLine/Impression`).
     public var path: String
+    /// Where in the pasted text (the request's, when `path` starts with `request:`), for an issue of the text itself.
+    public var position: TextPosition?
 
     public var id: String { code + "@" + path }
 
-    public init(_ severity: Severity, code: String, message: String, path: String) {
+    public init(_ severity: Severity, code: String, message: String, path: String, position: TextPosition? = nil) {
         self.severity = severity
         self.code = code
         self.message = message
         self.path = path
+        self.position = position
     }
 }

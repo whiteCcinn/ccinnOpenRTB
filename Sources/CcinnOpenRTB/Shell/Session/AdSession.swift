@@ -38,9 +38,11 @@ final class AdSession: AdRenderingHost {
     // MARK: Input
 
     /// The response (or bare markup / VAST URL) panel.
-    var responseText = "" { didSet { inputChanged() } }
+    var responseText = "" { didSet { inputChoices = InputChoices(); inputChanged() } }
     /// The optional bid request panel.
-    var requestText = "" { didSet { inputChanged() } }
+    var requestText = "" { didSet { inputChoices.readings = [:]; inputChanged() } }
+    /// What the user chose about this input (what to read in it, as what); reset with it.
+    private(set) var inputChoices = InputChoices()
     private(set) var parsed = ParsedInput(kind: .empty)
     private(set) var isParsing = false
     var selectedCandidateID: String? {
@@ -195,7 +197,7 @@ final class AdSession: AdRenderingHost {
 
     var selectedCandidate: AdCandidate? {
         guard let selectedCandidateID else { return nil }
-        return parsed.candidates.first { $0.id == selectedCandidateID }
+        return parsed.candidates.first { $0.id == selectedCandidateID }.map(inputChoices.applied(to:))
     }
 
     /// Input issues plus the ones found while rendering, most severe first.
@@ -327,7 +329,8 @@ final class AdSession: AdRenderingHost {
         let text = responseText
         let request = requestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : requestText
         let parseInput = services.parseInput
-        let result = await Task.detached(priority: .userInitiated) { parseInput(text, request) }.value
+        let choices = inputChoices
+        let result = await Task.detached(priority: .userInitiated) { choices.parsed(text, request: request, with: parseInput) }.value
         guard revision == inputRevision else { return }
         isParsing = false
         parsed = result
@@ -399,6 +402,27 @@ final class AdSession: AdRenderingHost {
         return impressions.first { $0.id == candidate.impID } ?? (impressions.count == 1 ? impressions.first : nil)
     }
 
+    /// Reads what was found inside the response text instead of it, or (`nil`) the text itself again. Nothing is rendered.
+    func use(_ recovery: InputRecovery?) {
+        guard !isParsing, inputChoices.recovery != recovery else { return }
+        if let recovery { guard recovery.content != .bidRequest, parsed.recoveries.contains(recovery) else { return } }
+        inputChoices = InputChoices(recovery: recovery, offers: recovery == nil ? [] : parsed.recoveries)
+        inputChanged()
+        Task { [weak self] in await self?.parseNow() }
+    }
+
+    /// Renders the selected bid with its markup read as `reading` instead of as the bid says, or (`nil`) as it says again.
+    func render(as reading: ApparentMarkup?) {
+        guard let id = selectedCandidateID, parsed.candidates.contains(where: { $0.id == id }) else { return }
+        if inputChoices.readings[id] != reading {
+            // The other reading's ad goes first: its placement and its trackers are not this one's.
+            if phase != .idle { reset() }
+            inputChoices.readings[id] = reading
+            candidateSelectionChanged()
+        }
+        render()
+    }
+
     /// Loads a built-in sample into the editors and renders its first bid.
     func load(_ sample: Sample, render shouldRender: Bool = true) async {
         responseText = sample.response
@@ -441,7 +465,8 @@ final class AdSession: AdRenderingHost {
     }
 
     /// The ad on the device belongs to the device and placement it was rendered for. Simulated mode renders the bid again
-    /// (nothing leaves the machine); Real mode removes it, so real trackers only follow an explicit Render.
+    /// (nothing leaves the machine); Real mode removes it, so real trackers only follow an explicit Render. So does an ad
+    /// that is not the selected bid's any more: another input's bid is never rendered by arriving in its place.
     private func impressionContextChanged() {
         switch phase {
         case .ready, .preparing, .needsRealMode:
@@ -450,7 +475,7 @@ final class AdSession: AdRenderingHost {
             return
         }
         noteContextChange()
-        if monitor.mode == .simulated, let rendered = prepared?.candidate.id ?? selectedCandidateID, rendered == selectedCandidateID {
+        if monitor.mode == .simulated, let rendered = prepared?.candidate.id ?? selectedCandidateID, rendered == selectedCandidateID, !renderIsStale {
             render()
         } else {
             reset()
@@ -496,8 +521,9 @@ final class AdSession: AdRenderingHost {
         let token = generation
         phase = .preparing(Self.preparingStep)
         beginPlay(candidate, input: input, kind: .render)
-        monitor.mark(.render, label: "Render · bid \(candidate.id) · \(device.name)" + replaySuffix)
-        log("render bid \(candidate.id) on \(device.name)" + replaySuffix, origin: "simulator", outcome: .note)
+        let asRead = reading(of: candidate).map { " as \($0.title) (not what the bid says)" } ?? ""
+        monitor.mark(.render, label: "Render · bid \(candidate.id)\(asRead) · \(device.name)" + replaySuffix)
+        log("render bid \(candidate.id)\(asRead) on \(device.name)" + replaySuffix, origin: "simulator", outcome: .note)
         renderTask = Task { [weak self] in await self?.prepare(candidate, input: input, token: token) }
     }
 

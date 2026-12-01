@@ -123,12 +123,14 @@ struct OpenRTB3Decoder {
                         at: pointer.appending("media"))
         }
 
-        return AdCandidate(id: id, bidID: bidID ?? "", impID: item, seat: seat, price: price, currency: currency, dealID: bid.string("deal", log: &log),
+        var candidate = AdCandidate(id: id, bidID: bidID ?? "", impID: item, seat: seat, price: price, currency: currency, dealID: bid.string("deal", log: &log),
                            adID: bid.string("mid", log: &log), creativeID: media.adID, campaignID: bid.string("cid", log: &log),
                            advertiserDomains: media.advertiserDomains, bundle: media.bundle, size: media.size ?? impression?.size,
                            format: media.format, markup: media.markup, markupURL: media.markupURL, winURL: winURL, billingURL: billingURL,
                            lossURL: lossURL, adcomEvents: media.events, customMacros: macros, expirySeconds: bid.int("exp", log: &log),
                            ext: bid.raw("ext"))
+        candidate.apparentMarkup = media.apparentMarkup
+        return candidate
     }
 
     // MARK: AdCOM Ad
@@ -142,6 +144,13 @@ struct OpenRTB3Decoder {
         var markup: AdMarkup = .none
         var markupURL: String?
         var events: [AdcomEvent] = []
+        var apparentMarkup: ApparentMarkup?
+
+        /// Sets the `adm` markup, and what it plainly is when that is something else.
+        mutating func set(_ markup: AdMarkup, adm: String) {
+            self.markup = markup
+            apparentMarkup = ApparentMarkup.contradicting(markup, sniffed: MarkupSniffer.kind(of: adm))
+        }
     }
 
     private mutating func decodeAd(_ ad: JSONObjectReader, impression: BidRequestSummary.Impression?) -> MediaFacts {
@@ -162,10 +171,10 @@ struct OpenRTB3Decoder {
             decodeDisplay(display, impression: impression, into: &facts)
         } else if let video {
             facts.format = .video
-            facts.markup = vastMarkup(video, kind: "video")
+            decodeVAST(video, kind: "video", into: &facts)
         } else if let audio {
             facts.format = .audio
-            facts.markup = vastMarkup(audio, kind: "audio")
+            decodeVAST(audio, kind: "audio", into: &facts)
         } else {
             log.error("adcom.ad.media.missing", "The Ad has none of `display`, `video` or `audio`.", at: ad.pointer)
         }
@@ -185,7 +194,10 @@ struct OpenRTB3Decoder {
         }
         if let adm {
             facts.format = .banner
-            facts.markup = .html(adm)
+            facts.set(.html(adm), adm: adm)
+            if let apparent = facts.apparentMarkup {
+                log.warning("openrtb.bid.markup.mismatch", "`display.adm` is \(apparent.title), not HTML.", at: display.pointer.appending("adm"))
+            }
         } else if let banner {
             facts.format = .banner
             facts.markup = imageBanner(banner, secure: impression?.secure == true)
@@ -234,7 +246,7 @@ struct OpenRTB3Decoder {
     }
 
     /// `video` / `audio`: `adm` (VAST XML) or `curl` (VAST tag URL).
-    private mutating func vastMarkup(_ media: JSONObjectReader, kind: String) -> AdMarkup {
+    private mutating func decodeVAST(_ media: JSONObjectReader, kind: String, into facts: inout MediaFacts) {
         let adm = media.nonBlankString("adm", log: &log)
         if let adm { ResponseChecks.escapedMarkup(adm, at: media.pointer.appending("adm"), log: &log) }
         let curl = media.nonBlankString("curl", log: &log)
@@ -245,14 +257,13 @@ struct OpenRTB3Decoder {
             if !MarkupSniffer.isVASTDocument(adm.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 log.warning("openrtb.bid.markup.mismatch", "`\(kind).adm` is not VAST XML.", at: media.pointer.appending("adm"))
             }
-            return .vast(.xml(adm))
-        }
-        if let curl {
+            facts.set(.vast(.xml(adm)), adm: adm)
+        } else if let curl {
             ResponseChecks.trackerURL(curl, at: media.pointer.appending("curl"), log: &log)
-            return .vast(.url(curl.trimmingCharacters(in: .whitespacesAndNewlines)))
+            facts.markup = .vast(.url(curl.trimmingCharacters(in: .whitespacesAndNewlines)))
+        } else {
+            log.error("adcom.\(kind).markup.missing", "`\(kind)` needs `adm` (VAST XML) or `curl` (a VAST URL).", at: media.pointer)
         }
-        log.error("adcom.\(kind).markup.missing", "`\(kind)` needs `adm` (VAST XML) or `curl` (a VAST URL).", at: media.pointer)
-        return .none
     }
 
     /// `display.event[]`: AdCOM 1.0 Event objects (`type`, `method`, `api`, `url`, `cdata`, `ext`). For method 2
