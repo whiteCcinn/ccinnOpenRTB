@@ -112,7 +112,11 @@ struct ZoomableCanvasTests {
         // `clientX` is a whole CSS pixel: one off at a fractional scale.
         let got = await heard()
         let wanted = [[50, 50], [10, 10], [90, 90]]
-        #expect(got.count == wanted.count && zip(got, wanted).allSatisfy { abs($0[0] - $1[0]) <= 1 && abs($0[1] - $1[1]) <= 1 }, "web \(got) at \(scale)")
+        let isNear = zip(got, wanted).allSatisfy { (heard: [Int], meant: [Int]) -> Bool in
+            let dx = heard[0] - meant[0], dy = heard[1] - meant[1]
+            return abs(dx) <= 1 && abs(dy) <= 1
+        }
+        #expect(got.count == wanted.count && isNear, "web \(got) at \(scale)")
     }
 
     private func canvas(_ zoom: ZoomSetting, content: CGSize = contentSize) -> CanvasScrollView {

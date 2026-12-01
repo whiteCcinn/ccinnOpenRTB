@@ -49,7 +49,12 @@ struct RecordingPipelineTests {
         #expect(facts.times.count == 30)
         #expect(abs(facts.duration - 1) < 0.02, "\(facts.duration)")
         #expect(!facts.hasSound)
-        #expect(zip(facts.times, facts.times.dropFirst()).allSatisfy { abs($1 - $0 - 1.0 / 30) < 0.002 })
+        let frame = 1.0 / 30
+        let isEven = zip(facts.times, facts.times.dropFirst()).allSatisfy { (before: Double, after: Double) -> Bool in
+            let gap: Double = after - before
+            return abs(gap - frame) < 0.002
+        }
+        #expect(isEven)
         #expect(folder.files == ["test.mp4"], "no partial file is left: \(folder.files)")
     }
 
@@ -337,7 +342,10 @@ struct RecordingPipelineTests {
     @Test func aGIFHasTwelvePicturesASecondAndTheRightColours() async throws {
         let folder = RecordingTestFolder()
         // The device changes every 5 of 30 a second: every picture of the GIF is new.
-        let file = try await Self.record(Self.options(), beats: 60, in: folder) { Pixel(red: 20 + 4 * ($0 % 50), green: 60, blue: 200 - 3 * $0) }
+        let file = try await Self.record(Self.options(), beats: 60, in: folder) { (beat: Int) -> Pixel in
+            let red = 20 + 4 * (beat % 50), blue = 200 - 3 * beat
+            return Pixel(red: red, green: 60, blue: blue)
+        }
         let recording = try await Recording.read(file)
         let target = folder.folder.folder.appendingPathComponent("a.gif")
         let plan = try await GIFExporter.export(recording, range: TrimRange(start: 0, end: recording.duration), width: 112, file: target)
@@ -346,7 +354,8 @@ struct RecordingPipelineTests {
         #expect(gif.count == 24, "\(gif.count)")
         #expect(gif.size == (112, 212))
         #expect(gif.delays.allSatisfy { $0 > 0.075 && $0 < 0.095 }, "\(gif.delays)")
-        #expect(abs(gif.delays.reduce(0, +) - 2) < 0.02, "\(gif.delays.reduce(0, +))")
+        let length: Double = gif.delays.reduce(0, +)
+        #expect(abs(length - 2) < 0.02, "\(length)")
         let middle = RecordingPictures.pixel(try gif.image(12), x: 56, y: 106)
         #expect(middle.isNear(Pixel(red: 20 + 4 * 30, green: 60, blue: 200 - 90), within: 18), "\(middle)")
         #expect(RecordingPictures.pixel(try gif.image(20), x: 1, y: 1).isNear(.canvas, within: 14), "what did not change stays")
@@ -360,7 +369,8 @@ struct RecordingPipelineTests {
         try await GIFExporter.export(recording, range: TrimRange(start: 0, end: 2), file: target)
         let gif = try GIF(target)
         #expect(gif.count <= 2, "\(gif.count) pictures of a still device")
-        #expect(abs(gif.delays.reduce(0, +) - 2) < 0.1)
+        let length: Double = gif.delays.reduce(0, +)
+        #expect(abs(length - 2) < 0.1)
     }
 
     @Test func aGIFIsBounded() {

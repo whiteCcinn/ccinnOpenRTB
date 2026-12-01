@@ -543,7 +543,9 @@ struct RenderWatchTests {
         let watch = Watched(startGeneration: 4)
         #expect(!watch.shouldStop(snapshot { _ in }, lastTouch: nil, at: 50), "a full-screen ad stays until it is closed")
         #expect(!watch.shouldStop(snapshot { $0.isClosed = true }, lastTouch: nil, at: 60))
-        #expect(!watch.shouldStop(snapshot { $0.isClosed = true }, lastTouch: nil, at: 60 + RenderWatch.momentAfterClose - 0.1))
+        let closed = snapshot { $0.isClosed = true }
+        let justBefore: Double = 60 + RenderWatch.momentAfterClose - 0.1
+        #expect(!watch.shouldStop(closed, lastTouch: nil, at: justBefore))
         #expect(watch.shouldStop(snapshot { $0.isClosed = true }, lastTouch: nil, at: 60 + RenderWatch.momentAfterClose))
     }
 

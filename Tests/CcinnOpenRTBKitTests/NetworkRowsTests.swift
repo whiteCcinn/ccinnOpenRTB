@@ -271,8 +271,10 @@ struct NetworkRowsTests {
         for _ in 0..<50 { rows += snapshot(entries, marks, expansion: expansion).rows.count }
         #expect(rows == 50 * 20_020)
         let folded = snapshot(entries, marks)
-        #expect(folded.rows.compactMap(\.request?.media).reduce(0) { $0 + $1.count } == 20_000 - 20 - 4_000)
-        #expect(folded.rows.count == 20 + 20 + 4_000)
+        var foldedParts = 0
+        for row in folded.rows { foldedParts += row.request?.media?.count ?? 0 }
+        #expect(foldedParts == 15_980)
+        #expect(folded.rows.count == 4_040)
     }
 }
 
