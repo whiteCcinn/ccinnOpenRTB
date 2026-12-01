@@ -72,6 +72,8 @@ final class AdRecorder {
     private(set) var elapsed = 0.0
     /// Newest first.
     private(set) var recordings: [Recording] = []
+    /// What was made of the recordings.
+    private(set) var exports: [Recording.ID: RecordingExports] = [:]
     /// The recording under review.
     var reviewed: Recording?
     /// What went wrong last, for the user.
@@ -300,15 +302,33 @@ final class AdRecorder {
 
     private func keep(_ recording: Recording) {
         recordings.insert(recording, at: 0)
-        for old in recordings.dropFirst(Self.keptRecordings) { try? FileManager.default.removeItem(at: old.file) }
+        for old in recordings.dropFirst(Self.keptRecordings) { removeFiles(of: old) }
         recordings = Array(recordings.prefix(Self.keptRecordings))
         reviewed = recording
     }
 
     func delete(_ recording: Recording) {
-        try? FileManager.default.removeItem(at: recording.file)
+        removeFiles(of: recording)
         recordings.removeAll { $0.id == recording.id }
         if reviewed?.id == recording.id { reviewed = nil }
+    }
+
+    private func removeFiles(of recording: Recording) {
+        let made = exports.removeValue(forKey: recording.id)?.files ?? []
+        for file in [recording.file] + made { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// Changes what was made of `recording`; the files it no longer has are removed, and so is what was made too late.
+    /// - Returns: whether the recording is still there.
+    @discardableResult
+    func updateExports(of recording: Recording, _ change: (inout RecordingExports) -> Void) -> Bool {
+        let before = exports[recording.id] ?? RecordingExports()
+        var after = before
+        change(&after)
+        let isKept = recordings.contains { $0.id == recording.id }
+        exports[recording.id] = isKept ? after : nil
+        for file in Set(before.files + after.files).subtracting(isKept ? after.files : []) { try? FileManager.default.removeItem(at: file) }
+        return isKept
     }
 
     /// A new file beside the recordings (a trimmed copy, a GIF).

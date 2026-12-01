@@ -6,32 +6,27 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class RecordingReviewModel {
-    struct GIF: Equatable {
-        var file: URL
-        var width: Int
-        var height: Int
-        var bytes: Int
-        var duration: Double
-        /// The part of the recording it shows.
-        var range: TrimRange
-    }
+    typealias GIF = RecordingExports.GIF
 
     let recording: Recording
     var range: TrimRange
     /// What is being made, for the progress line.
     private(set) var busy: String?
     private(set) var progress: Double?
-    private(set) var gif: GIF?
     var problem: String?
 
     @ObservationIgnored private weak var recorder: AdRecorder?
-    @ObservationIgnored private var trimmed: (range: TrimRange, file: URL)?
 
     init(recording: Recording, recorder: AdRecorder) {
         self.recording = recording
         self.recorder = recorder
         range = TrimRange.clamped(start: 0, end: recording.duration, total: recording.duration)
     }
+
+    /// The recorder's: another review of the recording finds it, and it goes with the recording.
+    private var exports: RecordingExports { recorder?.exports[recording.id] ?? RecordingExports() }
+
+    var gif: GIF? { exports.gif }
 
     var isWhole: Bool { range.isWhole(of: recording.duration) }
 
@@ -46,13 +41,13 @@ final class RecordingReviewModel {
     /// The kept part as a movie: the recording itself, or a cut made when needed.
     func movie() async throws -> URL {
         if isWhole { return recording.file }
-        if let trimmed, trimmed.range == range, FileManager.default.fileExists(atPath: trimmed.file.path) { return trimmed.file }
+        if let cut = exports.cut, cut.range == range, FileManager.default.fileExists(atPath: cut.file.path) { return cut.file }
         guard let recorder else { throw RecordingError.notAVideo }
-        if let old = trimmed?.file { try? FileManager.default.removeItem(at: old) }
+        recorder.updateExports(of: recording) { $0.cut = nil }
         let file = try recorder.exportFile(for: recording, suffix: " trimmed", type: "mp4")
         let range = range
         try await MovieTrimmer.trim(recording, to: range, file: file)
-        trimmed = (range, file)
+        guard recorder.updateExports(of: recording, { $0.cut = .init(file: file, range: range) }) else { throw RecordingError.notAVideo }
         return file
     }
 
@@ -65,8 +60,7 @@ final class RecordingReviewModel {
         }
         return await perform("Making the GIF…") { [self] in
             guard let recorder else { throw RecordingError.notAVideo }
-            if let old = gif?.file { try? FileManager.default.removeItem(at: old) }
-            gif = nil
+            recorder.updateExports(of: recording) { $0.gif = nil }
             let file = try recorder.exportFile(for: recording, type: "gif")
             let range = range
             let recording = recording
@@ -75,7 +69,7 @@ final class RecordingReviewModel {
             }.value
             let bytes = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
             let made = GIF(file: file, width: plan.width, height: plan.height, bytes: bytes, duration: plan.duration, range: range)
-            gif = made
+            guard recorder.updateExports(of: recording, { $0.gif = made }) else { throw RecordingError.notAVideo }
             return made
         }
     }
@@ -112,7 +106,6 @@ final class RecordingReviewModel {
     }
 
     func delete() {
-        for file in [trimmed?.file, gif?.file].compactMap({ $0 }) { try? FileManager.default.removeItem(at: file) }
         recorder?.delete(recording)
     }
 

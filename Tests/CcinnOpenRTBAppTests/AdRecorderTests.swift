@@ -352,6 +352,65 @@ struct AdRecorderTests {
         #expect(bench.folder.files.isEmpty, "\(bench.folder.files)")
     }
 
+    /// A review that opens again is another model.
+    @Test func whatTheReviewMadeBelongsToTheRecording() async throws {
+        let bench = Bench()
+        await bench.recorder.start()
+        #expect(await bench.hasRecorded(15))
+        await bench.recorder.stop()
+        let recording = try #require(bench.recorder.reviewed)
+        func review() -> RecordingReviewModel {
+            let model = RecordingReviewModel(recording: recording, recorder: bench.recorder)
+            model.setEnd(0.3)
+            return model
+        }
+        let first = review()
+        let cut = try await first.movie()
+        let gif = try #require(await first.makeGIF())
+        let again = review()
+        #expect(again.gif == gif)
+        #expect(try await again.movie() == cut)
+        #expect(await again.makeGIF() == gif)
+        again.setEnd(0.4)
+        _ = try await again.movie()
+        #expect(bench.folder.files.count == 3, "the cut before is replaced: \(bench.folder.files)")
+        review().delete()
+        #expect(bench.folder.files.isEmpty, "\(bench.folder.files)")
+    }
+
+    @Test func whatWasMadeOfARecordingGoesWithIt() async throws {
+        let bench = Bench()
+        await bench.recorder.start()
+        #expect(await bench.hasRecorded(15))
+        await bench.recorder.stop()
+        let model = RecordingReviewModel(recording: try #require(bench.recorder.reviewed), recorder: bench.recorder)
+        model.setEnd(0.3)
+        _ = try await model.movie()
+        _ = try #require(await model.makeGIF())
+        for _ in 0..<AdRecorder.keptRecordings {
+            await bench.recorder.start()
+            #expect(await bench.hasRecorded(1))
+            await bench.recorder.stop()
+        }
+        #expect(bench.recorder.recordings.count == AdRecorder.keptRecordings)
+        #expect(bench.folder.files.count == AdRecorder.keptRecordings, "\(bench.folder.files)")
+        #expect(bench.recorder.exports.isEmpty)
+    }
+
+    @Test func whatIsMadeTooLateIsNotKept() async throws {
+        let bench = Bench()
+        await bench.recorder.start()
+        #expect(await bench.hasRecorded(1))
+        await bench.recorder.stop()
+        let recording = try #require(bench.recorder.reviewed)
+        let late = try bench.recorder.exportFile(for: recording, type: "mp4")
+        try Data("x".utf8).write(to: late)
+        bench.recorder.delete(recording)
+        let isKept = bench.recorder.updateExports(of: recording) { $0.cut = .init(file: late, range: TrimRange(start: 0, end: 1)) }
+        #expect(!isKept)
+        #expect(bench.folder.files.isEmpty && bench.recorder.exports.isEmpty, "\(bench.folder.files)")
+    }
+
     @Test func savingReplacesAndAFailedSaveKeepsTheOldFile() throws {
         let folder = RecordingTestFolder()
         let file = try folder.folder.file(named: "new", extension: "mp4")

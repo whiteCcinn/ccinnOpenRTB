@@ -27,6 +27,29 @@ struct Recording: Identifiable, Equatable, Sendable {
     }
 }
 
+/// What was last made of a recording.
+struct RecordingExports: Equatable {
+    struct Cut: Equatable {
+        var file: URL
+        var range: TrimRange
+    }
+
+    struct GIF: Equatable {
+        var file: URL
+        var width: Int
+        var height: Int
+        var bytes: Int
+        var duration: Double
+        /// The part of the recording it shows.
+        var range: TrimRange
+    }
+
+    var cut: Cut?
+    var gif: GIF?
+
+    var files: [URL] { [cut?.file, gif?.file].compactMap { $0 } }
+}
+
 /// The part of a recording that is kept, seconds.
 struct TrimRange: Equatable, Sendable {
     static let shortest = 0.2
