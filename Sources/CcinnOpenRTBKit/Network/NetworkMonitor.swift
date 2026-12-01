@@ -25,8 +25,8 @@ public final class NetworkMonitor {
     public nonisolated static let maxContentBytes = 32 << 20
     /// Tracker bodies are read up to this size and then truncated (the size read is still recorded).
     public static let maxTrackerBodyBytes = 1 << 20
-    /// What is kept of the page a followed click-through ends on; the page is not rendered.
-    public nonisolated static let maxNavigationBodyBytes = 64 * 1024
+    /// What is kept of the page a followed click-through ends on.
+    public nonisolated static let maxNavigationBodyBytes = 512 * 1024
     /// What an en-US iPhone sends.
     public nonisolated static let defaultAcceptLanguage = "en-US,en;q=0.9"
     /// The size of each byte-range request for progressive media.
@@ -488,11 +488,19 @@ public final class NetworkMonitor {
             if let target = loaded.handedOver { return NavigationOutcome(url: target, redirects: redirects, end: .handedOver) }
             let last = loaded.url?.absoluteString ?? url
             if let stop = loaded.redirectStop { return NavigationOutcome(url: last, redirects: redirects, end: .stopped(stop.description)) }
-            return NavigationOutcome(url: last, redirects: redirects, end: .page(status: loaded.status))
+            return NavigationOutcome(url: last, redirects: redirects, end: .page(status: loaded.status), document: Self.document(loaded, url: last))
         case let .failure(error):
             return NavigationOutcome(url: followed.last?.url ?? url, redirects: redirects,
                                      end: .stopped(error.errorDescription ?? "The request failed"))
         }
+    }
+
+    private nonisolated static func document(_ loaded: LoadedResponse, url: String) -> NavigationDocument? {
+        let contentType = HTTPHeaders.value("Content-Type", in: loaded.headers)
+        let type = HTTPHeaders.mimeType(fromContentType: contentType)?.lowercased()
+        guard !loaded.truncated, type == "text/html" || type == "application/xhtml+xml" else { return nil }
+        return NavigationDocument(url: url, html: TextDecoding.string(from: loaded.body, charset: HTTPHeaders.charset(fromContentType: contentType)),
+                                  refreshTarget: NavigationDocument.refreshTarget(header: HTTPHeaders.value("Refresh", in: loaded.headers), base: loaded.url))
     }
 
     /// Stops following one navigation (the user closed the browser, or another click replaced it).

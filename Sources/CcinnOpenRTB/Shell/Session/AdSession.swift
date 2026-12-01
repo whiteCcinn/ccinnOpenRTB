@@ -80,6 +80,8 @@ final class AdSession: AdRenderingHost {
     private(set) var clickThroughNotice: ClickThroughNotice?
     /// The click-through whose redirects the in-app browser follows now (Real mode, or confirmed in Simulated mode).
     @ObservationIgnored private var followed: FollowedClick?
+    /// The page a click ended on, running: it may redirect itself.
+    @ObservationIgnored private var pageRun: PageRun?
     /// The click on the device's screen that Simulated mode may follow, when the user confirms it.
     private var followable: FollowableClick?
     /// "Follow redirects…" was asked for: nothing is sent until it is confirmed.
@@ -142,6 +144,8 @@ final class AdSession: AdRenderingHost {
     @ObservationIgnored private(set) var openMeasurementHub: OpenMeasurementHub?
     /// Makes the runner of a render's verification scripts (tests use a fake).
     @ObservationIgnored private let makeOMRunner: @MainActor (any AdRenderingHost) -> any OMScriptRunning
+    /// Makes the runner of a page a click ended on (tests use a fake).
+    @ObservationIgnored private let makePageRunner: @MainActor () -> any PageRedirectRunning
     /// The Native video VAST resolution of the current generation, shared by every caller asking for the same source.
     @ObservationIgnored private var nativeVideoResolution: (source: VASTSource, task: Task<ResolvedVAST, Never>)?
     /// A Native video tag resolved for the Real-mode confirmation (content, allowed in Simulated mode), so the sheet can
@@ -157,7 +161,8 @@ final class AdSession: AdRenderingHost {
     init(services: AdKitServices = .live, monitor: NetworkMonitor? = nil, clock: any SessionClock = SystemSessionClock(),
          browser: (any BrowserOpening)? = nil, opensClickThroughs: (@MainActor () -> Bool)? = nil,
          parseDebounce: Duration = AdSession.defaultParseDebounce,
-         makeOMRunner: (@MainActor (any AdRenderingHost) -> any OMScriptRunning)? = nil) {
+         makeOMRunner: (@MainActor (any AdRenderingHost) -> any OMScriptRunning)? = nil,
+         makePageRunner: (@MainActor () -> any PageRedirectRunning)? = nil) {
         self.services = services
         let monitor = monitor ?? NetworkMonitor()
         self.monitor = monitor
@@ -167,6 +172,7 @@ final class AdSession: AdRenderingHost {
         self.opensClickThroughs = opensClickThroughs ?? { NetworkPreferences.opensClickThroughs(in: .standard) }
         self.parseDebounce = parseDebounce
         self.makeOMRunner = makeOMRunner ?? { OMScriptRunner(host: $0) }
+        self.makePageRunner = makePageRunner ?? { PageRedirectRunner() }
         monitor.mode = .simulated
         rendererHost.session = self
     }
@@ -925,13 +931,28 @@ final class AdSession: AdRenderingHost {
         /// The bid's fallback, until it was used.
         var fallback: String?
         var usedFallback: Bool
-        /// Pages followed so far: an intent's browser fallback starts another.
+        /// Pages followed so far: a page that redirects itself, or an intent's browser fallback, starts another.
         var pages = 0
+        /// Redirects so far, HTTP and the pages' own, and how the click got here, for the log.
+        var redirects = 0
+        var steps: [String] = []
+        /// What this click requested: nothing is requested twice (a click server would count a second click).
+        var requested: Set<String> = []
         /// The page being followed, and the click's first one (whose note says what the click came to).
         var entryID: UUID?
         var rootID: UUID?
         /// The user confirmed this click's chain in Simulated mode.
         var userConfirmed = false
+    }
+
+    /// A page running for where it redirects itself.
+    private struct PageRun {
+        var runner: any PageRedirectRunning
+        var click: FollowedClick
+        var outcome: NavigationOutcome
+        var status: Int
+        /// The first link it tried that nothing opens.
+        var unopened: String?
     }
 
     /// A recorded click whose page is on the device, unrequested.
@@ -945,11 +966,18 @@ final class AdSession: AdRenderingHost {
         var withheld: (() -> TrackerRequest?)?
     }
 
-    /// How many pages one click may follow: an intent's browser fallback is another page, which can end on an intent again.
-    static let maxFollowedPages = 3
+    /// How many pages one click may follow.
+    static let maxFollowedPages = 5
+
+    /// Why `page` is not followed for `click`; `nil`: it may be.
+    private static func refusal(of page: WebPage, click: FollowedClick) -> String? {
+        if click.requested.contains(page.url) { return "\(page.host) was already requested by this click" }
+        if click.pages >= maxFollowedPages { return "more than \(maxFollowedPages) pages" }
+        return nil
+    }
 
     private func startFollowing(_ page: WebPage, of click: FollowedClick, parentID: UUID?, note: String) -> NavigationFollow? {
-        guard click.pages < Self.maxFollowedPages else { return nil }
+        guard Self.refusal(of: page, click: click) == nil else { return nil }
         let platform = device.platform
         return monitor.followNavigation(url: page.url, trigger: click.trigger, source: click.source, parentID: parentID,
                                         userAgent: device.userAgent, note: note, userConfirmed: click.userConfirmed,
@@ -965,48 +993,143 @@ final class AdSession: AdRenderingHost {
         Task { [weak self] in
             let outcome = await follow.outcome.value
             // Closed, replaced or rendered again meanwhile: the answer is nobody's.
-            guard let self, let current = self.followed, current.entryID == follow.entryID else { return }
+            guard let self, var current = self.followed, current.entryID == follow.entryID else { return }
             self.followed = nil
-            self.navigationEnded(outcome, click: current)
+            current.requested.formUnion(self.monitor.chain(of: follow.entryID).filter(\.wasSent).map(\.url))
+            current.redirects += outcome.redirects
+            if outcome.redirects > 0 { current.steps.append(outcome.redirects == 1 ? "1 redirect" : "\(outcome.redirects) redirects") }
+            self.chainEnded(outcome, click: current)
         }
     }
 
-    private func navigationEnded(_ outcome: NavigationOutcome, click: FollowedClick) {
-        let steps = outcome.redirects == 0 ? [] : [outcome.redirects == 1 ? "1 redirect" : "\(outcome.redirects) redirects"]
+    private func chainEnded(_ outcome: NavigationOutcome, click: FollowedClick) {
         switch outcome.end {
         case .handedOver:
-            var resolution = ClickThroughResolver.resolve(outcome.url, fallback: click.fallback, platform: device.platform, appsInstalled: appsInstalled)
-            resolution.steps = steps + resolution.steps
-            var click = click
-            if resolution.usedFallback { (click.fallback, click.usedFallback) = (nil, true) }
-            var follow: NavigationFollow?
-            if case let .browser(page)? = resolution.screen {
-                follow = startFollowing(page, of: click, parentID: click.entryID, note: resolution.summary)
-            }
-            annotate(click, resolution.summary)
-            show(resolution, of: click, follow: follow)
-            foreground?.clickedURL = click.url
-            if case .browser? = foreground?.screen, follow == nil {
-                foreground?.load = .stopped("more than \(Self.maxFollowedPages) fallback pages", redirects: outcome.redirects)
-            }
+            open(outcome.url, of: click)
         case let .page(status):
-            stay(on: outcome, click: click, load: .page(status: status, redirects: outcome.redirects),
-                 summary: (steps + ["The page answers HTTP \(status)"]).joined(separator: " → "))
+            guard let document = outcome.document else {
+                stay(on: outcome.url, click: click, load: .page(status: status, redirects: click.redirects), summary: "The page answers HTTP \(status)")
+                return
+            }
+            run(document, outcome: outcome, status: status, click: click)
         case let .stopped(reason):
-            stay(on: outcome, click: click, load: .stopped(reason, redirects: outcome.redirects),
-                 summary: (steps + ["Stopped: \(reason)"]).joined(separator: " → "))
+            stay(on: outcome.url, click: click, load: .stopped(reason, redirects: click.redirects), summary: "Stopped: \(reason)")
         }
     }
 
-    /// The in-app browser stays on the chain's last URL.
-    private func stay(on outcome: NavigationOutcome, click: FollowedClick, load: DeviceForeground.PageLoad, summary: String) {
-        annotate(click, summary)
-        log(summary, origin: "device", outcome: .fired(requests: 0))
+    /// The device opens `url` itself, or goes to the page it falls back to.
+    private func open(_ url: String, of click: FollowedClick) {
+        var click = click
+        var resolution = ClickThroughResolver.resolve(url, fallback: click.fallback, platform: device.platform, appsInstalled: appsInstalled)
+        if resolution.usedFallback { (click.fallback, click.usedFallback) = (nil, true) }
+        resolution.steps = click.steps + resolution.steps
+        annotate(click, resolution.summary)
+        guard case let .browser(page)? = resolution.screen else {
+            show(resolution, of: click, follow: nil)
+            foreground?.clickedURL = click.url
+            return
+        }
+        go(to: page, of: click, resolution: resolution)
+    }
+
+    /// The browser goes to another page of the click.
+    private func go(to page: WebPage, of click: FollowedClick, resolution: ClickThroughResolution) {
+        let refusal = Self.refusal(of: page, click: click)
+        let follow = refusal == nil ? startFollowing(page, of: click, parentID: click.entryID, note: resolution.steps.last ?? "") : nil
+        annotate(click, resolution.summary)
+        show(resolution, of: click, follow: follow)
+        foreground?.clickedURL = click.url
+        if follow == nil {
+            foreground?.load = .stopped(refusal ?? "it may no longer be sent (Real mode ended)", redirects: click.redirects)
+        }
+    }
+
+    // MARK: A page that redirects itself
+
+    /// Runs the page a chain ended on: its own redirect (script, `<meta>`, `Refresh`) continues the click.
+    private func run(_ document: NavigationDocument, outcome: NavigationOutcome, status: Int, click: FollowedClick) {
+        let runner = makePageRunner()
+        pageRun = PageRun(runner: runner, click: click, outcome: outcome, status: status)
+        if let target = document.refreshTarget, pageRedirected(PageRedirect(url: target, method: "GET")) { return }
+        stay(on: outcome.url, click: click, load: .running(status: status, redirects: click.redirects), summary: nil)
+        runner.run(document, on: device, onRedirect: { [weak self] redirect in
+            self?.pageRedirected(redirect) ?? true
+        }, onEnd: { [weak self] in
+            self?.pageStayed()
+        })
+    }
+
+    /// The running page tries to go somewhere. `true`: the click goes there; `false`: nothing opens it, the page goes on.
+    private func pageRedirected(_ redirect: PageRedirect) -> Bool {
+        guard let run = pageRun else { return true }
+        var click = run.click
+        guard redirect.method == "GET" else {
+            let reason = "the page submits a form (\(redirect.method)), which is not followed"
+            endPageRun()
+            stay(on: run.outcome.url, click: click, load: .stopped(reason, redirects: click.redirects), summary: "Stopped: \(reason)")
+            return true
+        }
+        let resolution = ClickThroughResolver.resolve(redirect.url, platform: device.platform, appsInstalled: appsInstalled)
+        guard let screen = resolution.screen else {
+            if run.unopened == nil { pageRun?.unopened = redirect.url }
+            return false
+        }
+        endPageRun()
+        click.redirects += 1
+        click.steps.append("The page redirects itself")
+        if case let .browser(page) = screen {
+            var next = resolution
+            next.steps = click.steps + resolution.steps
+            go(to: page, of: click, resolution: next)
+        } else {
+            monitor.recordNavigation(url: redirect.url, trigger: click.trigger, source: click.source, parentID: click.entryID,
+                                     note: "The page goes here; the device opens it: not requested")
+            open(redirect.url, of: click)
+        }
+        return true
+    }
+
+    /// The running page goes nowhere the device opens.
+    private func pageStayed() {
+        guard let run = pageRun else { return }
+        endPageRun()
+        if let unopened = run.unopened {
+            if run.click.fallback != nil {
+                open(unopened, of: run.click)
+                return
+            }
+            let reason = ClickThroughResolver.resolve(unopened, platform: device.platform, appsInstalled: appsInstalled).sentences
+            stay(on: run.outcome.url, click: run.click, load: .stopped(reason, redirects: run.click.redirects), summary: "The page tries \(unopened.prefix(200)): \(reason)")
+            return
+        }
+        stay(on: run.outcome.url, click: run.click, load: .page(status: run.status, redirects: run.click.redirects),
+             summary: "The page answers HTTP \(run.status)")
+    }
+
+    private func endPageRun() {
+        pageRun?.runner.stop()
+        pageRun = nil
+    }
+
+    /// Leaving the mode a page runs in ends it where it is.
+    private func stopPage(reason: String) {
+        guard let run = pageRun else { return }
+        endPageRun()
+        stay(on: run.outcome.url, click: run.click, load: .stopped(reason, redirects: run.click.redirects), summary: "Stopped: \(reason)")
+    }
+
+    /// The in-app browser shows `url`; `summary` is what the click came to (`nil`: not yet).
+    private func stay(on url: String, click: FollowedClick, load: DeviceForeground.PageLoad, summary: String?) {
+        if let summary {
+            let text = (click.steps + [summary]).joined(separator: " → ")
+            annotate(click, text)
+            log(text, origin: "device", outcome: .fired(requests: 0))
+        }
         guard var shown = foreground else { return }
-        let last = ClickThroughResolver.resolve(outcome.url, platform: device.platform, appsInstalled: appsInstalled)
+        let last = ClickThroughResolver.resolve(url, platform: device.platform, appsInstalled: appsInstalled)
         if case .browser? = last.screen, let screen = last.screen { shown.screen = screen }
         shown.load = load
-        shown.clickedURL = outcome.redirects > 0 || click.pages > 1 ? click.url : nil
+        shown.clickedURL = click.redirects > 0 || click.pages > 1 ? click.url : nil
         foreground = shown
     }
 
@@ -1066,6 +1189,7 @@ final class AdSession: AdRenderingHost {
     private func stopFollowing(reason: String) {
         followConfirmation = nil
         followable = nil
+        endPageRun()
         guard let click = followed else { return }
         followed = nil
         if let id = click.entryID { monitor.cancelNavigation(id, reason: reason) }
@@ -1333,6 +1457,7 @@ final class AdSession: AdRenderingHost {
         realModeConfirmation = nil
         followConfirmation = nil
         guard !monitor.offline else { return }
+        stopPage(reason: "the session went Offline")
         let wasReal = monitor.mode == .real
         monitor.offline = true
         if wasReal { stopRenderStartedInRealMode() }
@@ -1361,6 +1486,7 @@ final class AdSession: AdRenderingHost {
             return
         }
         guard monitor.mode != .simulated else { return }
+        stopPage(reason: "Real mode ended")
         monitor.mode = .simulated
         stopRenderStartedInRealMode()
         endScriptTrackers()

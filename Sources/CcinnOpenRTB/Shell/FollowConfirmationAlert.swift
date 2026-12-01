@@ -18,7 +18,7 @@ struct FollowConfirmationAlert: ViewModifier {
     }
 
     static func message(_ confirmation: FollowConfirmation) -> String {
-        var message = "Simulated mode sends nothing on its own. This requests the click-through from \(confirmation.host) and follows its redirects, "
+        var message = "Simulated mode sends nothing on its own. This requests the click-through from \(confirmation.host) and follows its redirects (the page's own too), "
             + "with the device's User-Agent: a live click server counts a click. The ad's trackers are still not sent."
         if confirmation.withholdsIdentifiers {
             message += " The pasted request's identifiers (advertising ID, IP address, location, consent) are sent as -1."

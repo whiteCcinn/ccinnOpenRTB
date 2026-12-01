@@ -19,7 +19,9 @@ struct DeviceForeground: Equatable, Identifiable {
     /// The in-app browser following a click-through's redirects.
     enum PageLoad: Equatable {
         case following
-        /// The page answered.
+        /// The page answered, and runs: it may redirect itself.
+        case running(status: Int, redirects: Int)
+        /// The page answered, and stays.
         case page(status: Int, redirects: Int)
         /// Why it went no further.
         case stopped(String, redirects: Int)

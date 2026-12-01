@@ -56,6 +56,23 @@ enum CreativeContentRules {
     ]
     """
 
+    static let isolatedPageIdentifier = "ccinn.click.isolated-page.v1"
+
+    /// A click-through's page, run for where it redirects itself: nothing loads but the main document, which is the HTML
+    /// already received (its navigations are the delegate's). Not by URL: a script's `fetch(location.href)` would be a
+    /// second click.
+    static let isolatedPageSource = """
+    [
+      {"trigger": {"url-filter": ".*", "resource-type": ["image", "style-sheet", "script", "font", "raw", "svg-document", "media", "popup",
+                                                          "ping", "fetch", "websocket", "other"]}, "action": {"type": "block"}},
+      {"trigger": {"url-filter": ".*", "resource-type": ["document"], "load-context": ["child-frame"]}, "action": {"type": "block"}}
+    ]
+    """
+
+    static func isolatedPage() async throws -> WKContentRuleList {
+        try await list(identifier: isolatedPageIdentifier, source: isolatedPageSource)
+    }
+
     static func prebidPage() async throws -> WKContentRuleList {
         try await list(identifier: prebidPageIdentifier, source: prebidPageSource)
     }

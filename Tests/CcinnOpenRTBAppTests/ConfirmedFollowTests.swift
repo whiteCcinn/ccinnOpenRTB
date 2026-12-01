@@ -17,12 +17,14 @@ struct ConfirmedFollowTests {
     private final class Stage {
         let transport = ScriptedTransport()
         let monitor: NetworkMonitor
+        let pages = FakePages()
         let session: AdSession
 
         init(click: String = ConfirmedFollowTests.link, device: DeviceProfile = RendererFixtures.android) {
             monitor = NetworkMonitor(transport: transport, publishInterval: .zero)
             session = AdSession(services: .live, monitor: monitor, clock: ManualSessionClock(), browser: RecordingBrowser(),
-                                opensClickThroughs: { false }, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() })
+                                opensClickThroughs: { false }, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() },
+                                makePageRunner: { [pages] in pages.make() })
             session.device = device
             let vast = "<VAST version=\\\"3.0\\\"><Ad id=\\\"a\\\"><InLine><AdSystem>D</AdSystem><AdTitle>T</AdTitle>"
                 + "<Impression><![CDATA[https://imp.example/i]]></Impression><Creatives><Creative><Linear><Duration>00:00:15</Duration>"
@@ -216,6 +218,19 @@ struct ConfirmedFollowTests {
         try stage.confirm()
         try #require(await stage.eventually { stage.isStore })
         #expect(stage.sent == [Self.link, "https://fb.example/"])
+    }
+
+    /// The reported click server, from Simulated mode: one request, then the page's own redirect.
+    @Test func aPageThatRedirectsItselfIsCoveredToo() async throws {
+        let stage = Stage()
+        stage.transport.answer(Self.link, ScriptedTransport.Answer(status: 200, headers: ["Content-Type": "text/html"], body: "<script>"))
+        stage.pages.redirects[Self.link] = [PageRedirect(url: Self.play, method: "GET")]
+        await stage.render()
+        stage.click()
+        stage.session.requestFollowRedirects()
+        try stage.confirm()
+        try #require(await stage.eventually { stage.isStore })
+        #expect(stage.sent == [Self.link])
     }
 
     /// A link the creative opened itself carries nothing of the request.

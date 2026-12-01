@@ -422,6 +422,8 @@ struct BrowserStatus: Equatable {
         switch foreground.load {
         case .following:
             (text, symbol, isWorking) = ("Following redirects…", "globe", true)
+        case let .running(status, redirects):
+            (text, symbol, isWorking) = ("The page answered HTTP \(status)\(Self.after(redirects)). Waiting for it to redirect itself…", "globe", true)
         case let .page(status, redirects):
             (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)). It is not shown in the simulator.", "globe")
         case let .stopped(reason, redirects):

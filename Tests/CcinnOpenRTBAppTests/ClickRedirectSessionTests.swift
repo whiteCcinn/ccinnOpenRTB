@@ -16,6 +16,7 @@ struct ClickRedirectSessionTests {
         let transport = ScriptedTransport()
         let monitor: NetworkMonitor
         let browser = RecordingBrowser()
+        let pages = FakePages()
         let session: AdSession
 
         init(click url: String, fallback: String? = nil, device: DeviceProfile, opensOnMac: Bool = false) {
@@ -33,7 +34,8 @@ struct ClickRedirectSessionTests {
                 }
             }
             session = AdSession(services: services, monitor: monitor, clock: ManualSessionClock(), browser: browser,
-                                opensClickThroughs: { opensOnMac }, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() })
+                                opensClickThroughs: { opensOnMac }, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() },
+                                makePageRunner: { [pages] in pages.make() })
             session.device = device
         }
 
@@ -144,7 +146,8 @@ struct ClickRedirectSessionTests {
         await stage.render()
         stage.click()
         try #require(await stage.eventually { if case .stopped = stage.load { true } else { false } })
-        #expect(stage.navigated(to: ["jump.example"]).count == AdSession.maxFollowedPages)
+        #expect(stage.navigated(to: ["jump.example"]) == [Self.link], "a click server is requested once per click")
+        if case let .stopped(reason, _)? = stage.load { #expect(reason.contains("already requested")) }
     }
 
     /// The link's app is missing: the bid's fallback opens, and its redirects are followed; the link is recorded too.
@@ -182,7 +185,7 @@ struct ClickRedirectSessionTests {
         stage.session.appsInstalled = false
         await stage.render()
         stage.click()
-        try #require(await stage.eventually { stage.load == .page(status: 200, redirects: 0) })
+        try #require(await stage.eventually { stage.load == .page(status: 200, redirects: 1) })
         #expect(stage.session.foreground?.usedFallback == true && stage.session.foreground?.clickedURL == Self.link)
         #expect(stage.navigated(to: ["jump.example", "fb.example"]) == [Self.link, "https://fb.example/"])
     }
@@ -299,5 +302,177 @@ struct ClickRedirectSessionTests {
         #expect(stage.session.exposedFraction == 0)
         stage.session.returnToApp()
         #expect(stage.session.exposedFraction == 1)
+    }
+
+    // MARK: A page that redirects itself
+
+    /// The reported click server: HTTP 200 and a script.
+    @Test func aPageThatRedirectsItselfContinuesTheClick() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.page(Self.link)
+        stage.pages.redirects[Self.link] = [PageRedirect(url: Self.play, method: "GET")]
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { stage.isStore })
+        guard case let .store(page)? = stage.session.foreground?.screen else { return }
+        #expect(page.appID == "com.example.shorts" && page.parameters.first { $0.name == "referrer" }?.value == "source=DSP&c=1")
+        #expect(stage.pages.ran == [NavigationDocument(url: Self.link, html: "<html>")], "the page received, not requested again")
+        #expect(stage.navigated(to: ["jump.example", "play.google.com"]) == [Self.link])
+        #expect(stage.navigations.first?.note == "The page redirects itself → A Google Play link: opens Google Play (com.example.shorts)")
+        #expect(stage.navigations.last?.url == Self.play && stage.navigations.last?.delivery == .simulated && stage.navigations.last?.parentID == stage.navigations.first?.id)
+        #expect(stage.session.foreground?.clickedURL == Self.link)
+    }
+
+    @Test func theDeviceSaysThePageRuns() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.redirect(Self.link, to: "https://page.example/")
+        stage.page("https://page.example/")
+        stage.pages.holding = ["https://page.example/"]
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { stage.load == .running(status: 200, redirects: 1) && !stage.pages.ran.isEmpty })
+        if case let .browser(page)? = stage.session.foreground?.screen { #expect(page.url == "https://page.example/") }
+        stage.pages.go(nil)
+        #expect(stage.load == .page(status: 200, redirects: 1), "it stays")
+    }
+
+    /// Pages and redirects in turn, each requested once.
+    @Test func aPageCanGoToAnotherPage() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.page(Self.link)
+        stage.pages.redirects[Self.link] = [PageRedirect(url: "https://two.example/", method: "GET")]
+        stage.redirect("https://two.example/", to: "https://three.example/")
+        stage.page("https://three.example/")
+        stage.pages.redirects["https://three.example/"] = [PageRedirect(url: "market://details?id=com.a", method: "GET")]
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { stage.isStore })
+        #expect(stage.navigated(to: ["jump.example", "two.example", "three.example"]) == [Self.link, "https://two.example/", "https://three.example/"])
+        #expect(stage.navigations.first?.note?.hasPrefix("The page redirects itself → 1 redirect → The page redirects itself → ") == true,
+                "\(stage.navigations.first?.note ?? "")")
+    }
+
+    /// The click server's page reloading itself, or a later page going back to it, would be a second click.
+    @Test(arguments: [true, false])
+    func aPageNeverRequestsTheClickAgain(directly: Bool) async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.page(Self.link)
+        if directly {
+            stage.pages.redirects[Self.link] = [PageRedirect(url: Self.link, method: "GET")]
+        } else {
+            stage.pages.redirects[Self.link] = [PageRedirect(url: "https://two.example/", method: "GET")]
+            stage.page("https://two.example/")
+            stage.pages.redirects["https://two.example/"] = [PageRedirect(url: Self.link, method: "GET")]
+        }
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { if case .stopped = stage.load { true } else { false } })
+        #expect(stage.navigated(to: ["jump.example"]) == [Self.link])
+        if case let .stopped(reason, _)? = stage.load { #expect(reason.contains("already requested")) }
+    }
+
+    @Test func endlessPagesStop() async throws {
+        let stage = Stage(click: "https://endless.example/0", device: RendererFixtures.android)
+        for index in 0...AdSession.maxFollowedPages + 2 {
+            stage.page("https://endless.example/\(index)")
+            stage.pages.redirects["https://endless.example/\(index)"] = [PageRedirect(url: "https://endless.example/\(index + 1)", method: "GET")]
+        }
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { if case .stopped = stage.load { true } else { false } })
+        #expect(stage.navigated(to: ["endless.example"]).count == AdSession.maxFollowedPages)
+    }
+
+    @Test func theRefreshHeaderIsFollowedWithoutRunningThePage() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.transport.answer(Self.link, ScriptedTransport.Answer(status: 200, headers: ["Content-Type": "text/html", "Refresh": "0; url=" + Self.play], body: "<p>"))
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { stage.isStore })
+        #expect(stage.pages.ran.isEmpty && stage.navigated(to: ["jump.example"]) == [Self.link])
+    }
+
+    /// A page that tries the app's link, which nothing opens, then the web.
+    @Test func aLinkNothingOpensIsPassedOver() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.page(Self.link)
+        stage.pages.redirects[Self.link] = [PageRedirect(url: "shop://p/1", method: "GET"), PageRedirect(url: Self.play, method: "GET")]
+        stage.session.appsInstalled = false
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { stage.isStore })
+
+        let installed = Stage(click: Self.link, device: RendererFixtures.android)
+        installed.page(Self.link)
+        installed.pages.redirects = stage.pages.redirects
+        await installed.render()
+        installed.click()
+        try #require(await installed.eventually { if case .app = installed.session.foreground?.screen { true } else { false } })
+    }
+
+    @Test func onlyALinkNothingOpens() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.phone)
+        stage.page(Self.link)
+        stage.pages.redirects[Self.link] = [PageRedirect(url: "market://details?id=com.a", method: "GET")]
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { if case .stopped = stage.load { true } else { false } })
+        if case let .stopped(reason, _)? = stage.load { #expect(reason.contains("No app on iOS opens market: links")) }
+        #expect(stage.session.clickThroughNotice == nil, "the browser keeps its page")
+
+        // The bid's fallback, when it has one, opens instead.
+        let fallback = Stage(click: Self.link, fallback: "https://fb.example/", device: RendererFixtures.phone)
+        fallback.page(Self.link)
+        fallback.page("https://fb.example/")
+        fallback.pages.redirects = stage.pages.redirects
+        await fallback.render()
+        fallback.click()
+        try #require(await fallback.eventually { if case .page = fallback.load { true } else { false } })
+        #expect(fallback.session.foreground?.usedFallback == true && fallback.navigated(to: ["fb.example"]) == ["https://fb.example/"])
+    }
+
+    @Test func aFormIsNotFollowed() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.page(Self.link)
+        stage.pages.redirects[Self.link] = [PageRedirect(url: "https://next.example/", method: "POST")]
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { if case .stopped = stage.load { true } else { false } })
+        if case let .stopped(reason, _)? = stage.load { #expect(reason.contains("form (POST)")) }
+        #expect(stage.navigated(to: ["next.example"]).isEmpty)
+    }
+
+    @Test func onlyHTMLRuns() async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.transport.answer(Self.link, ScriptedTransport.Answer(status: 200, headers: ["Content-Type": "application/json"], body: "{}"))
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { stage.load == .page(status: 200, redirects: 0) })
+        #expect(stage.pages.ran.isEmpty)
+    }
+
+    /// What ends a chain ends a running page, and where it goes afterwards is nobody's.
+    @Test(arguments: ["back", "simulated", "offline", "reset", "render", "click"])
+    func aRunningPageIsStopped(how: String) async throws {
+        let stage = Stage(click: Self.link, device: RendererFixtures.android)
+        stage.page(Self.link)
+        stage.pages.holding = [Self.link]
+        await stage.render()
+        stage.click()
+        try #require(await stage.eventually { !stage.pages.ran.isEmpty })
+        switch how {
+        case "back": stage.session.returnToApp()
+        case "simulated": stage.session.useSimulatedMode()
+        case "offline": stage.session.useOfflineMode()
+        case "reset": stage.session.reset()
+        case "click": stage.session.navigate(to: "lazada://p", trigger: "mraid.open", source: "creative")
+        default: stage.session.render()
+        }
+        #expect(stage.pages.stops >= 1, "\(how): the page is taken down at once")
+        stage.pages.go(Self.play)
+        #expect(!stage.isStore, "\(how)")
+        if how == "simulated" || how == "offline" {
+            if case .stopped? = stage.load {} else { Issue.record("\(how): \(String(describing: stage.load))") }
+        }
     }
 }

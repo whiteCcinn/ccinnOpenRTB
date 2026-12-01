@@ -96,7 +96,8 @@ struct NavigationFollowTests {
         let root = try #require(monitor.entry(id: follow.entryID))
         #expect(root.state == .pending && root.delivery == .network && root.category == .navigation && root.parentID == parent)
         let outcome = await follow.outcome.value
-        #expect(outcome == NavigationOutcome(url: "https://mid.example/landing", redirects: 2, end: .page(status: 200)))
+        #expect(outcome == NavigationOutcome(url: "https://mid.example/landing", redirects: 2, end: .page(status: 200),
+                                             document: NavigationDocument(url: "https://mid.example/landing", html: "<html>")))
         #expect(transport.requestedURLs == [Self.start, "https://mid.example/r?id=7", "https://mid.example/landing"])
         #expect(transport.requests.allSatisfy { $0.headers["User-Agent"] == deviceUA && $0.method == "GET" && $0.headers["Cookie"] == nil })
         #expect(transport.requests.allSatisfy { $0.maxBodyBytes == NetworkMonitor.maxNavigationBodyBytes })
@@ -120,6 +121,33 @@ struct NavigationFollowTests {
             #expect(hop.parentID == follow.entryID && hop.isRedirectHop)
             #expect(monitor.entry(id: follow.entryID)?.state == .completed(status: 302))
         }
+    }
+
+    /// The page itself comes back only when it is complete HTML: what may redirect itself.
+    @Test func onlyACompleteHTMLPageIsADocument() async throws {
+        func document(_ headers: [String: String], _ body: Data) async throws -> NavigationDocument? {
+            let transport = FakeTransport()
+            transport.respond(Self.start, headers: headers, data: body)
+            let monitor = makeMonitor(transport: transport)
+            monitor.mode = .real
+            return await (try #require(begin(monitor))).outcome.value.document
+        }
+        let html = Data("<p>hé".utf8)
+        #expect(try await document(["Content-Type": "text/html; charset=utf-8"], html)?.html == "<p>hé")
+        #expect(try await document(["Content-Type": "application/xhtml+xml"], html) != nil)
+        #expect(try await document(["Content-Type": "application/json"], html) == nil)
+        #expect(try await document([:], html) == nil)
+        #expect(try await document(["Content-Type": "text/html"], Data(count: NetworkMonitor.maxNavigationBodyBytes + 1)) == nil, "truncated")
+        #expect(try await document(["Content-Type": "text/html", "Refresh": "0; url=/next"], html)?.refreshTarget == "https://jump.example/next")
+    }
+
+    @Test func refreshHeadersAreRead() {
+        let base = URL(string: "https://a.example/p/1")
+        func target(_ header: String?) -> String? { NavigationDocument.refreshTarget(header: header, base: base) }
+        #expect(target("0;url=https://b.example/x") == "https://b.example/x")
+        #expect(target("3; URL = '/next'") == "https://a.example/next")
+        #expect(target("0, url=\"market://details?id=a\"") == "market://details?id=a")
+        for none in [nil, "", "5", "0;", "0; url", "0; url=", "0; other=1", "0; url=''"] { #expect(target(none) == nil, "\(none ?? "nil")") }
     }
 
     @Test func anErrorPageIsAPage() async throws {
