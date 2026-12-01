@@ -203,4 +203,51 @@ struct StoreListingSessionTests {
         #expect(stage.session.storeListings.page?.listing != nil && stage.transport.sent.first == StoreAnswers.playListing)
         #expect(!stage.transport.sent.contains { $0.contains("6032fc13") || $0.contains("45.231") })
     }
+
+    /// An app id made of the pasted request's identifiers is for Real mode: once it is left, neither a listing in flight nor
+    /// a remembered one leads to another request.
+    @Test(arguments: ["in flight", "remembered"])
+    func nothingOfAWithheldListingAfterRealMode(listing: String) async throws {
+        let transport = StoreTransport()
+        let monitor = NetworkMonitor(transport: transport, publishInterval: .zero)
+        monitor.requestTimeout = 300
+        let session = AdSession(services: .live, monitor: monitor, clock: ManualSessionClock(), browser: RecordingBrowser(),
+                                opensClickThroughs: { false }, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() }, makePageRunner: { FakePages().make() })
+        session.device = RendererFixtures.phone
+        let click = "itms-apps://apps.apple.com/app/id[IFA]"
+        let vast = "<VAST version=\\\"3.0\\\"><Ad id=\\\"a\\\"><InLine><AdSystem>D</AdSystem><AdTitle>T</AdTitle>"
+            + "<Impression><![CDATA[https://imp.example/i]]></Impression><Creatives><Creative><Linear><Duration>00:00:15</Duration>"
+            + "<VideoClicks><ClickThrough><![CDATA[\(click)]]></ClickThrough></VideoClicks>"
+            + "<MediaFiles><MediaFile delivery=\\\"progressive\\\" type=\\\"video/mp4\\\" width=\\\"320\\\" height=\\\"480\\\">"
+            + "<![CDATA[ccinn-sample://media/sample-15s.mp4]]></MediaFile></MediaFiles></Linear></Creative></Creatives></InLine></Ad></VAST>"
+        session.responseText = #"{"id":"r","seatbid":[{"bid":[{"id":"b","impid":"1","price":1,"mtype":2,"adm":""# + vast + #""}]}],"cur":"USD"}"#
+        session.requestText = #"{"id":"r","imp":[{"id":"1","video":{"mimes":["video/mp4"],"w":320,"h":480}}],"app":{"bundle":"com.pub"},"device":{"ifa":"1234567890"}}"#
+        StoreAnswers.serve(transport, held: false)
+        var held = StoreAnswers.lookup(shots: 5)
+        held.isHeld = listing == "in flight"
+        transport.answer(StoreAnswers.appStoreListing, held)
+        await session.parseNow()
+        session.requestRealMode()
+        if let confirmation = session.realModeConfirmation { session.confirmRealMode(confirmation) }
+        session.render()
+        _ = await Wait.until(timeout: .seconds(60)) { session.phase == .ready }
+        session.fireManually(.videoClick(adIndex: 0))
+        _ = await Wait.until(timeout: .seconds(60)) { transport.count(StoreAnswers.appStoreListing) == 1 }
+        if listing == "remembered" {
+            // Pictures of which one failed are asked for again when the page is opened again.
+            _ = await Wait.until(timeout: .seconds(60)) { session.storeListings.page?.listing != nil && monitor.inFlightCount == 0 }
+            session.returnToApp()
+        }
+        let before = transport.sent.count
+        session.choose(.simulated)
+        if listing == "in flight" {
+            transport.release(StoreAnswers.appStoreListing)
+        } else {
+            session.fireManually(.videoClick(adIndex: 0))
+        }
+        let withheld = await Wait.until(timeout: .seconds(60)) { session.storeListings.page?.state == .unavailable(.withheld) || session.storeListings.page == nil }
+        #expect(withheld, "\(String(describing: session.storeListings.page?.state))")
+        await monitor.waitUntilIdle()
+        #expect(transport.sent.count == before, "\(Array(transport.sent.dropFirst(before)))")
+    }
 }

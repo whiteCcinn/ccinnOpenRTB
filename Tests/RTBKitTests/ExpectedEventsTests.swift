@@ -335,6 +335,16 @@ struct ExpectedVASTEventsTests {
             == .notApplicable("this player shows no companions"))
     }
 
+    /// Loaded but unseen: the impression is held back, not "not loaded yet".
+    @Test func aHeldImpressionIsHeldBack() {
+        let catalogue = Expected.catalogue(TrackingFixtures.banner)
+        var progress = Progress(stage: .onDevice)
+        progress.holdsImpression = true
+        #expect(Expected.state(.rendered, in: catalogue, progress) == .blocked("the ad has loaded, and nobody has seen it: it waits for the first of it in view"))
+        progress.coveredBy = "the lock screen"
+        #expect(Expected.state(.rendered, in: catalogue, progress) == .blocked("the ad has loaded: the lock screen covers it"))
+    }
+
     /// The request's skip stands in for a missing `skipoffset`; a rewarded ad can be closed before its reward.
     @Test func theRequestsSkipAndTheRewardAreTheSurfaces() async {
         var (candidate, vast) = await Expected.video(VASTSamples.inline30Skippable)

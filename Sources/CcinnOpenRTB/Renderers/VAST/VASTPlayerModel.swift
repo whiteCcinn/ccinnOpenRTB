@@ -80,6 +80,8 @@ final class VASTPlayerModel {
     private(set) var currentAdStarted = false
     /// The last media error the player reported (shown when no ad could play).
     private(set) var lastError: VASTErrorCode?
+    /// Something covers the publisher app; companions' pages are hidden too.
+    private(set) var isCovered = false
     /// A rewarded ad was watched to its end.
     private(set) var rewardGranted = false
     /// The user wants to close a rewarded ad before its reward: the ad stands still until they decide.
@@ -334,6 +336,7 @@ final class VASTPlayerModel {
     /// Another app, a store or the in-app browser covers the publisher app (a click-through): any player pauses, as an
     /// SDK's does when its app leaves the screen, and plays on when the app is back.
     func setCovered(_ isCovered: Bool) {
+        self.isCovered = isCovered
         if isCovered { pauseReasons.insert(.covered) } else { pauseReasons.remove(.covered) }
         followPauseReasons()
     }

@@ -87,6 +87,7 @@ private struct CompanionWeb: View {
             }
         }
         .task(id: LoadKey(companionIndex: choice.companionIndex, blocksNetwork: blocksNetwork)) { start(blocksNetwork: blocksNetwork) }
+        .onChange(of: player.isCovered) { _, isCovered in controller?.setHidden(isCovered) }
         .onDisappear {
             controller?.teardown()
             controller = nil
@@ -114,6 +115,7 @@ private struct CompanionWeb: View {
             }
         }
         controller = created
+        created.setHidden(player.isCovered)
         created.load(CreativeWebController.Content(document: CompanionDocument.html(for: choice.resource), mraid: nil,
                                                    blocksNetwork: blocksNetwork, disableScroll: true,
                                                    networkParentID: player.documentRequestID(adIndex: adIndex),

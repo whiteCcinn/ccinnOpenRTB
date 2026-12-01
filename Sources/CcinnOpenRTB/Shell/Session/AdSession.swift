@@ -113,10 +113,12 @@ final class AdSession: AdRenderingHost {
 
     private(set) var phase: RenderPhase = .idle { didSet { timelinePhaseChanged() } }
     private(set) var prepared: PreparedAd?
+    /// The bid being rendered, as it was selected.
+    @ObservationIgnored private var rendering: AdCandidate?
     /// The full-screen ad was closed: the publisher app is back on the device, until the next render.
     private(set) var isDismissed = false { didSet { if oldValue != isDismissed { visibilityInputsChanged() } } }
     /// A display ad loaded out of view: its impression fires when the first of it is in view.
-    @ObservationIgnored private var impressionAwaitsView = false
+    private(set) var impressionAwaitsView = false
     /// Incremented by every render, reset and loss; renderers restart on change.
     private(set) var generation = 0
     /// Which replay of its auction the current play is (0: the first play, or nothing played); see `AuctionReplays`.
@@ -285,11 +287,12 @@ final class AdSession: AdRenderingHost {
     /// A new generation (Render, Reset, Lose — and the render or reset another device or placement starts): the device is
     /// back in the publisher app. A jump only exists while an ad is ready, so this is the one place that ends it.
     private func closeJump() {
+        // First: what follows brings the app back into view, and the play's held impression ends with the play.
+        impressionAwaitsView = false
         stopFollowing(reason: Self.playEndedCancellation)
         foreground = nil
         interruption = nil
         clickThroughNotice = nil
-        impressionAwaitsView = false
         isDismissed = false
         releaseOrientation()
     }
@@ -481,7 +484,10 @@ final class AdSession: AdRenderingHost {
         isAdjustingContext = true
         if device.family != .foldable { folded = false }
         if device.family != .dualScreen { spanned = false }
-        if device.family == .ctv { interruption = nil }
+        if device.family == .ctv {
+            impressionAwaitsView = false
+            interruption = nil
+        }
         let candidate = selectedCandidate
         let compatible = placement.compatible(with: device, format: candidate?.format, size: candidate?.size,
                                               impression: candidate.flatMap(requestImpression(for:)))
@@ -512,6 +518,13 @@ final class AdSession: AdRenderingHost {
     /// The ad on the device belongs to the device and placement it was rendered for. Simulated mode renders the bid again
     /// (nothing leaves the machine); Real mode removes it, so real trackers only follow an explicit Render. So does an ad
     /// that is not the selected bid's any more: another input's bid is never rendered by arriving in its place.
+    /// The bid the current render was started for.
+    private var isStillSelected: Bool {
+        guard let rendering, let selected = selectedCandidate else { return false }
+        if phase == .ready { return !renderIsStale }
+        return rendering == selected
+    }
+
     private func impressionContextChanged() {
         switch phase {
         case .ready, .preparing, .needsRealMode:
@@ -520,7 +533,7 @@ final class AdSession: AdRenderingHost {
             return
         }
         noteContextChange()
-        if monitor.mode == .simulated, let rendered = prepared?.candidate.id ?? selectedCandidateID, rendered == selectedCandidateID, !renderIsStale {
+        if monitor.mode == .simulated, let rendered = prepared?.candidate.id ?? selectedCandidateID, rendered == selectedCandidateID, isStillSelected {
             render()
         } else {
             reset()
@@ -563,6 +576,7 @@ final class AdSession: AdRenderingHost {
         }
         let input = parsed
         renderInput = input
+        rendering = candidate
         let token = generation
         phase = .preparing(Self.preparingStep)
         beginPlay(candidate, input: input, kind: .render)
@@ -878,7 +892,8 @@ final class AdSession: AdRenderingHost {
         default:
             break
         }
-        if event == .rendered { impressionAwaitsView = false }
+        // Gone before it was seen: no impression.
+        if event == .rendered || event == .closed { impressionAwaitsView = false }
         deliver(follow, origin: "viewability")
         if event == .closed, placement.isFullScreen {
             isDismissed = true

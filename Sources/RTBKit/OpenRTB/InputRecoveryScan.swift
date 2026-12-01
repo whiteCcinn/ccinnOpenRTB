@@ -83,11 +83,12 @@ struct InputRecoveryScan {
                     offer(content, envelope: envelope, at: tokens, in: bytes, trail: trail, pointer: pointer)
                     continue
                 }
-                for key in members.keys.sorted() {
+                // No more wait than may still be visited: each keeps its path.
+                for key in members.keys.sorted() where queue.count - next < nodes {
                     if let member = members[key], Self.isWorthReading(member) { queue.append((member, tokens + [key])) }
                 }
             case let .array(elements):
-                for (index, element) in elements.prefix(max(0, nodes)).enumerated() where Self.isWorthReading(element) {
+                for (index, element) in elements.prefix(max(0, nodes - (queue.count - next))).enumerated() where Self.isWorthReading(element) {
                     queue.append((element, tokens + [String(index)]))
                 }
             case let .string(string):

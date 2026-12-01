@@ -156,17 +156,29 @@ struct RecordLaunch: Equatable {
     }
 
     private func write(_ recording: Recording) async throws -> String {
-        try? FileManager.default.removeItem(at: file)
         switch format {
         case .gif:
             let range = TrimRange(start: 0, end: recording.duration)
-            let plan = try await GIFExporter.export(recording, range: range, width: gifWidth, file: file)
+            // Beside the recording, then into place: a failed export leaves what was there.
+            let made = recording.file.deletingPathExtension().appendingPathExtension("export.gif")
+            defer { try? FileManager.default.removeItem(at: made) }
+            let plan = try await GIFExporter.export(recording, range: range, width: gifWidth, file: made)
+            try Self.replace(file, with: made)
             let bytes = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
             return "\(file.path): \(plan.width)×\(plan.height), \(plan.times.count) pictures, \(RecordingFormat.length(plan.duration)), \(Format.bytes(bytes))"
         case .mp4, .png:
-            try FileManager.default.copyItem(at: recording.file, to: file)
+            try Self.replace(file, with: recording.file)
             return "\(file.path): \(recording.width)×\(recording.height), \(RecordingFormat.length(recording.duration)), \(Format.bytes(recording.bytes))"
         }
+    }
+
+    /// A copy of `source` in place of `file`, at once; a folder of that name is refused.
+    private static func replace(_ file: URL, with source: URL) throws {
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), isFolder.boolValue {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: file.path])
+        }
+        try Data(contentsOf: source, options: .mappedIfSafe).write(to: file, options: .atomic)
     }
 
     @MainActor

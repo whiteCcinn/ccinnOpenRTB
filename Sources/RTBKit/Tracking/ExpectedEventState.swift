@@ -36,9 +36,12 @@ extension ExpectedEvents {
         public var fractionInView: Double
         /// What covers the publisher app (a click-through opened it), by name.
         public var coveredBy: String?
+        /// The ad has loaded, and its impression waits for it to be in view.
+        public var holdsImpression: Bool
 
         public init(stage: Stage = .preparing, hasEnded: Bool = false, fired: [AdLifecycleEvent: Int] = [:], playback: [Int: Playback] = [:],
-                    fractionInView: Double = 1, coveredBy: String? = nil) {
+                    fractionInView: Double = 1, coveredBy: String? = nil, holdsImpression: Bool = false) {
+            self.holdsImpression = holdsImpression
             self.stage = stage
             self.hasEnded = hasEnded
             self.fired = fired
@@ -183,6 +186,10 @@ extension ExpectedEvents {
     }
 
     private static func outOfView(_ expected: ExpectedEvent, in progress: Progress) -> String? {
+        if expected.event == .rendered, progress.holdsImpression {
+            return progress.coveredBy.map { "the ad has loaded: \($0) covers it" }
+                ?? "the ad has loaded, and nobody has seen it: it waits for the first of it in view"
+        }
         guard case let .inView(percent, _, _) = expected.moment, progress.stage == .onDevice else { return nil }
         if let cover = progress.coveredBy { return "\(cover) covers the ad" }
         let fraction = progress.fractionInView.isFinite ? min(1, max(0, progress.fractionInView)) : 0

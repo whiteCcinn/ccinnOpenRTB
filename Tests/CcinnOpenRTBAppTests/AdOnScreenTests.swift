@@ -1,5 +1,6 @@
 import CcinnOpenRTBKit
 import Foundation
+import os
 import RTBKit
 import SwiftUI
 import Testing
@@ -53,6 +54,53 @@ struct AdOnScreenTests {
         #expect(harness.recorder.events == [.won, .won], "this render's creative has not loaded yet")
         harness.session.report(.rendered)
         #expect(harness.recorder.events == [.won, .won, .rendered])
+    }
+
+    /// An ad that is gone before anybody saw it makes no impression, whatever comes into view later.
+    @Test func anAdThatClosedUnseenMakesNoImpression() async {
+        let harness = SessionHarness(Fixtures.input([display]))
+        await harness.paste()
+        harness.session.setVisibleFraction(0)
+        await harness.renderAndWait()
+        harness.session.report(.rendered)
+        harness.session.report(.closed)
+        harness.session.setVisibleFraction(1)
+        #expect(harness.recorder.events == [.won, .closed])
+    }
+
+    /// Reset, another render, Lose and a TV end the play: the held impression ends with it, it is not fired on the way out.
+    @Test(arguments: ["reset", "render", "lose", "tv"])
+    func anEndedPlayFiresNoHeldImpression(end: String) async throws {
+        let harness = SessionHarness(Fixtures.input([display]))
+        await harness.paste()
+        await harness.renderAndWait()
+        harness.session.interrupt(.lock)
+        harness.session.report(.rendered)
+        #expect(harness.recorder.events == [.won])
+        switch end {
+        case "reset": harness.session.reset()
+        case "render": await harness.renderAndWait()
+        case "lose": harness.session.lose(.lostToHigherBid)
+        default:
+            harness.session.device = try #require(DeviceCatalog.all.first { $0.family == .ctv })
+            await harness.waitUntilSettled()
+        }
+        #expect(!harness.recorder.events.contains(.rendered), "\(harness.recorder.events)")
+    }
+
+    /// The log says why the impression has not fired, and what fired it.
+    @Test func theLogTellsOfAHeldImpression() async throws {
+        let harness = SessionHarness(Fixtures.input([display]))
+        await harness.paste()
+        harness.session.setVisibleFraction(0)
+        await harness.renderAndWait()
+        harness.session.report(.rendered)
+        let play = try #require(harness.session.timeline.currentPlay)
+        #expect(harness.session.timelineProgress(of: play).holdsImpression)
+        harness.session.setVisibleFraction(0.5)
+        let row = try #require(harness.session.lifecycleLog.last { $0.event == .rendered })
+        #expect(row.why == "the loaded ad came into view")
+        #expect(!harness.session.timelineProgress(of: play).holdsImpression)
     }
 
     /// The Fire menu fires what it says, seen or not.
@@ -123,5 +171,26 @@ struct AdOnScreenTests {
         harness.session.report(.closed)
         #expect(!harness.session.isDismissed)
         #expect(harness.session.renderRequest != nil)
+    }
+
+    // MARK: Another input
+
+    /// Pasted while the first one's VAST is still resolving: never rendered by arriving in its place.
+    @Test func anotherInputPastedWhilePreparingIsNotRendered() async throws {
+        let gate = ResolutionGate()
+        let video = Fixtures.input([Fixtures.candidate(.vast(.xml("<VAST/>")), format: .video)]), banner = Fixtures.input([display])
+        let pasted = OSAllocatedUnfairLock(initialState: 0)
+        let harness = SessionHarness(video, gate: gate) { services in
+            services.parseInput = { _, _ in pasted.withLock { $0 } == 0 ? video : banner }
+        }
+        await harness.paste("first")
+        harness.session.render()
+        try #require(await Wait.until(timeout: .seconds(60)) { gate.isWaiting })
+        pasted.withLock { $0 = 1 }
+        await harness.paste("second")
+        gate.open()
+        await harness.waitUntilSettled()
+        #expect(harness.session.phase == .idle, "\(harness.session.phase)")
+        #expect(harness.session.prepared == nil)
     }
 }

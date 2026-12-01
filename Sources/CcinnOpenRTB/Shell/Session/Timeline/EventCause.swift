@@ -16,6 +16,8 @@ enum EventCause {
         var pausesOutOfView = false
         /// Why the ad paused last.
         var pausedWhy: String?
+        /// The ad had loaded out of view.
+        var holdsImpression = false
     }
 
     private static let covers = " covers the app"
@@ -27,7 +29,7 @@ enum EventCause {
         if origin == LifecycleLogEntry.manualOrigin { return manual(event) }
         return switch event {
         case .won: "the bid won: the exchange sends it"
-        case .rendered: rendered(context.markup)
+        case .rendered: context.holdsImpression ? "the loaded ad came into view" : rendered(context.markup)
         case .viewable(.mrc50): "50 % in view for 1 s"
         case .viewable(.mrc100): "100 % in view for 1 s"
         case .viewable(.video50), .videoViewability(.viewable, _): "50 % in view for 2 s of playback"

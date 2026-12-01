@@ -120,6 +120,7 @@ private struct RecordActionItems: View {
         Divider()
         Button("Copy Screenshot", action: recorder.copyStill)
         Button("Save Screenshot…", action: recorder.saveStill)
+        Button("Save Report…", action: recorder.saveReport)
     }
 }
 
@@ -175,6 +176,8 @@ struct RecordingCommandSection: View {
             .disabled(recorder == nil || recorder?.isBusy == true || recorder?.session.selectedCandidate == nil)
         Button("Copy Screenshot of the Device") { recorder?.copyStill() }
             .keyboardShortcut("c", modifiers: [.command, .option])
+            .disabled(recorder == nil)
+        Button("Save Report…") { recorder?.saveReport() }
             .disabled(recorder == nil)
         Button("Save Screenshot of the Device…") { recorder?.saveStill() }
             .disabled(recorder == nil)

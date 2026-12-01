@@ -142,19 +142,22 @@ final class StoreListingLoader {
 
     private func load(_ source: StoreListingSource, on device: DeviceProfile, for id: UUID) {
         task?.cancel()
+        guard mayAsk(source) else {
+            page = StoreListingPage(foregroundID: id, state: .unavailable(.withheld))
+            return
+        }
         if let known = remembered[source.app] {
             page = StoreListingPage(foregroundID: id, state: .loading)
             show(known, of: source.app, on: device, for: id)
             task = Task { [weak self] in await self?.loadPictures(of: source.app, entryID: known.entryID, on: device, for: id) }
             return
         }
-        guard monitor.mode == .real || !source.requiresRealMode else {
-            page = StoreListingPage(foregroundID: id, state: .unavailable(.withheld))
-            return
-        }
         page = StoreListingPage(foregroundID: id, state: .loading)
         task = Task { [weak self] in await self?.fetch(source, on: device, for: id) }
     }
+
+    /// An id that may hold values of the pasted request, and everything it leads to, is for Real mode, while it lasts.
+    private func mayAsk(_ source: StoreListingSource) -> Bool { monitor.mode == .real || !source.requiresRealMode }
 
     /// The screen `id` is still shown, and this load is its current one.
     private func isCurrent(_ id: UUID) -> Bool { page?.foregroundID == id && !Task.isCancelled }
@@ -167,6 +170,10 @@ final class StoreListingLoader {
                                                                  parentID: source.clickEntryID, userAgent: device.userAgent)
             let listing = await Task.detached(priority: .userInitiated) { [parse] in await parse(data, app) }.value
             guard isCurrent(id) else { return }
+            guard mayAsk(source) else {
+                page?.state = .unavailable(.withheld)
+                return
+            }
             guard let listing else {
                 page?.state = .unavailable(.noListing(app.store))
                 return
@@ -204,7 +211,7 @@ final class StoreListingLoader {
     }
 
     private func loadPicture(_ url: String, label: String, of app: StoreApp, entryID: UUID, userAgent: String, for id: UUID) async {
-        guard isCurrent(id) else { return }
+        guard isCurrent(id), let shown, mayAsk(shown.source) else { return }
         let image: StoreImage?
         do {
             let data = try await monitor.fetchContent(url, category: .content, trigger: Self.imageTrigger, source: Self.label(app) + " › " + label,
