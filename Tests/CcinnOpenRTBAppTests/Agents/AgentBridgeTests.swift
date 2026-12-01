@@ -165,10 +165,9 @@ struct AgentBridgeTests {
         #expect(codex.lastTool == "get_session" && codex.label.version == "2.1" && codex.lastUsed != nil && codex.processID == Int(getpid()))
         stage.bridge.disconnect(codex)
         #expect(stage.bridge.clients.map(\.label.name) == ["claude-code"])
-        #expect(await Wait.until(timeout: .seconds(60)) { true })
-        var refused = false
-        for _ in 0..<100 where !refused {
-            refused = await two.call("list_sessions", arguments: [:]).structured?["error"]?.stringValue == "disconnected_by_user"
+        // The last words take their time on a starved machine.
+        let refused = await Wait.until(timeout: .seconds(60)) {
+            await two.call("list_sessions", arguments: [:]).structured?["error"]?.stringValue == "disconnected_by_user"
         }
         #expect(refused)
         #expect(await !one.call("list_sessions", arguments: [:]).isError)
