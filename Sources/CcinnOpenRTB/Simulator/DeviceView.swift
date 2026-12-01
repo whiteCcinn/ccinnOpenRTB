@@ -145,7 +145,7 @@ private struct ScreensView: View {
     var body: some View {
         let content = layout.contentFrame
         let fullScreenAd = session.placement.isFullScreen && session.renderRequest != nil
-        let showsBreadcrumb = (session.foreground?.showsBackBreadcrumb ?? false) && layout.showsStatusBar
+        let showsBreadcrumb = (session.foreground?.showsBackBreadcrumb ?? false) && layout.showsStatusBar && session.interruption == nil
         ZStack(alignment: .topLeading) {
             ForEach(Array(layout.panes.enumerated()), id: \.offset) { _, pane in
                 RoundedRectangle(cornerRadius: style.screenCornerRadius, style: .continuous)
@@ -164,6 +164,13 @@ private struct ScreensView: View {
                 .environment(\.adOverlay, overlay)
             AdOverlayLayer(presenter: overlay, layout: layout, device: session.device)
             AppJumpLayer(session: session, layout: layout)
+            if let interruption = session.interruption {
+                InterruptionView(interruption: interruption, layout: layout, publisherApp: MockAppNames.publisher(for: session.placement),
+                                 onReturn: session.endInterruption)
+                    .frame(width: content.width, height: content.height)
+                    .offset(x: content.minX, y: content.minY)
+                    .transition(.opacity)
+            }
             if let hinge = layout.hinge {
                 Rectangle().fill(Color(white: 0.04))
                     .frame(width: hinge.width, height: hinge.height)
@@ -171,10 +178,10 @@ private struct ScreensView: View {
             }
             ForEach(Array(layout.panes.enumerated()), id: \.offset) { index, pane in
                 let inContent = content.intersects(pane.frame.insetBy(dx: 1, dy: 1))
-                let covered = fullScreenAd && inContent && session.foreground == nil
+                let covered = fullScreenAd && inContent && session.foreground == nil && session.interruption == nil
                 SystemChrome(layout: layout, pane: pane.frame, showsStatusBar: !covered, isFirstPane: index == 0,
-                             lightContent: covered || (overlay.isExpanded && inContent && session.foreground == nil),
-                             hidesTime: index == 0 && showsBreadcrumb)
+                             lightContent: covered || session.interruption != nil || (overlay.isExpanded && inContent && session.foreground == nil),
+                             hidesTime: index == 0 && (showsBreadcrumb || session.interruption == .lock))
                     .offset(x: pane.frame.minX, y: pane.frame.minY)
             }
             if showsBreadcrumb, let first = layout.panes.first {
@@ -185,6 +192,7 @@ private struct ScreensView: View {
             if let crease = layout.crease { CreaseView(crease: crease, size: layout.canvasSize) }
         }
         .frame(width: layout.canvasSize.width, height: layout.canvasSize.height, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.2), value: session.interruption)
         .mask {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(layout.panes.enumerated()), id: \.offset) { _, pane in

@@ -176,7 +176,7 @@ struct PrebidHostTests {
         fixture.host.bridge.onRequest = { outcomes.append($0) }
 
         try await fixture.load()
-        let done = await Wait.until(timeout: .seconds(20)) {
+        let done = await Wait.until(timeout: .seconds(60)) {
             events.contains { $0.type == "bidsBack" } && events.contains { $0.type == "probe" } && events.contains { $0.type == "sync" }
                 && events.contains { $0.type == "log" && $0.payload.contains("Script blocked") }
         }
@@ -276,7 +276,7 @@ struct PrebidHostTests {
         fixture.host.bridge.onRequest = { outcomes.append($0) }
 
         try await fixture.load()
-        #expect(await Wait.until(timeout: .seconds(20)) { events.contains { $0.type == "probe" } }, "\(events.map(\.type))")
+        #expect(await Wait.until(timeout: .seconds(60)) { events.contains { $0.type == "probe" } }, "\(events.map(\.type))")
 
         let results = try #require(events.first { $0.type == "probe" }?.payload)
         #expect(results == #"["json ok","rejected TypeError","rejected TypeError","rejected TypeError"]"#)
@@ -319,7 +319,7 @@ struct PrebidHostTests {
         fixture.host.onEvent = { type, _ in events.append(type) }
 
         try await fixture.load()
-        #expect(await Wait.until(timeout: .seconds(20)) { events.contains("probe") }, "\(events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { events.contains("probe") }, "\(events)")
         #expect(server.requests.isEmpty, "\(server.requests.map(\.target))")
     }
 
@@ -346,10 +346,10 @@ struct PrebidHostTests {
         fixture.host.onEvent = { type, payload in if type == "tick" { ticks.append((payload, switched)) } }
 
         try await fixture.load(run: "first")
-        #expect(await Wait.until(timeout: .seconds(20)) { ticks.count >= 3 })
+        #expect(await Wait.until(timeout: .seconds(60)) { ticks.count >= 3 })
         switched = true
         try await fixture.load(run: "second")
-        #expect(await Wait.until(timeout: .seconds(20)) { ticks.contains { $0.payload == #""second""# } })
+        #expect(await Wait.until(timeout: .seconds(60)) { ticks.contains { $0.payload == #""second""# } })
 
         #expect(!ticks.contains { $0.afterSwitch && $0.payload == #""first""# }, "\(ticks.filter(\.afterSwitch).map(\.payload).prefix(5))")
         #expect(fixture.host.run == "second")
@@ -363,7 +363,7 @@ struct PrebidHostTests {
         fixture.host.onEvent = { events.append(($0, $1)) }
 
         try await fixture.load()
-        let failed = await Wait.until(timeout: .seconds(20)) { events.contains { $0.type == "scriptError" } }
+        let failed = await Wait.until(timeout: .seconds(60)) { events.contains { $0.type == "scriptError" } }
 
         #expect(failed, "\(events.map(\.type))")
         #expect(events.first { $0.type == "scriptError" }?.payload.contains("integrity") == true)

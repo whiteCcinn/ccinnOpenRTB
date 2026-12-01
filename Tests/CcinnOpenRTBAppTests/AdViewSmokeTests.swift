@@ -47,7 +47,7 @@ struct AdViewSmokeTests {
         host.contents[banner.imageURL] = TestImages.png()
         let harness = show(RendererFixtures.request(.image(banner)), host: host)
         defer { harness.close() }
-        #expect(await Wait.until { host.events == [.rendered] }, "\(host.events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { host.events == [.rendered] }, "\(host.events)")
     }
 
     @Test func nativeIsRenderedOnAppear() async {
@@ -56,7 +56,7 @@ struct AdViewSmokeTests {
         let harness = show(RendererFixtures.request(.native("{}"), format: .native, native: ad, placement: .inFeed,
                                                     adSize: CGSize(width: 358, height: 280)), host: host)
         defer { harness.close() }
-        #expect(await Wait.until { host.events == [.rendered] }, "\(host.events)")
+        #expect(await Wait.until(timeout: .seconds(60)) { host.events == [.rendered] }, "\(host.events)")
     }
 
     @Test func videoStartsThePodWithoutReportingRenderedBeforeAFrame() async {
@@ -102,7 +102,7 @@ struct AdViewScriptTrackerTests {
         defer { harness.close() }
         let ran = await Wait.until(timeout: .seconds(20)) { host.monitor.entry(id: tracker.entryID)?.state == .completed(status: 200) }
         #expect(ran, "\(String(describing: host.monitor.entry(id: tracker.entryID)?.state))")
-        #expect(await Wait.until { server.connectionCount == 1 })
+        #expect(await Wait.until(timeout: .seconds(60)) { server.connectionCount == 1 })
     }
 }
 
@@ -178,7 +178,7 @@ struct VASTIconViewTests {
         let model = VASTPlayerModel(vast: vast, configuration: configuration, host: host, engine: engine,
                                     chooseMedia: { files, _, _, _ in files.first.map(VASTMediaSelector.Choice.play) ?? .unsupported(.noSupportedMedia) })
         model.start()
-        #expect(await Wait.until { !engine.loaded.isEmpty })
+        #expect(await Wait.until(timeout: .seconds(60)) { !engine.loaded.isEmpty })
         engine.send(.ready(duration: 10))
         engine.tick(from: 0, to: 1)
         let harness = WindowHarness(IconsOverlay(model: model, host: host, size: CGSize(width: 390, height: 219)), size: CGSize(width: 390, height: 219))

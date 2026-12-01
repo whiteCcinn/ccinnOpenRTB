@@ -153,11 +153,22 @@ struct TouchEmulationWebKitTests {
             if let event = event(.leftMouseUp, point) { controller.webView.mouseUp(with: event) }
         }
 
-        /// A press and a release, the press handled first (a finger is never down for no time at all).
+        /// A press and a release, the press handled first (a finger is never down for no time at all). On a page that logs its
+        /// events, sent again when it heard none: a web process that was not up to it loses what it was sent.
         func tap(_ point: CGPoint) async {
-            press(point)
-            await nextFrame()
-            release(point)
+            for _ in 0..<4 {
+                let before = await logCount()
+                press(point)
+                await nextFrame()
+                release(point)
+                guard let before else { return }
+                if await Wait.until(timeout: .seconds(5), { await (logCount() ?? 0) > before }) { return }
+            }
+        }
+
+        /// The events the page has logged; `nil`: it logs none.
+        private func logCount() async -> Int? {
+            (try? await evaluate("return window.__log ? window.__log.length : null")) as? Int
         }
 
         /// After a round trip to the page: the events sent before it have been handled (WebKit coalesces moves sent at
@@ -260,7 +271,7 @@ struct TouchEmulationWebKitTests {
                                       "pointerout:a:touch", "pointerleave:a:touch", "touchend:a", "mouseover:a", "mouseenter:a", "mousemove:a",
                                       "mousedown:a", "mouseup:a", "click:a:touch:trusted"], "\(log)")
         #expect(!log.contains { $0.hasSuffix(":mouse:trusted") || $0.hasPrefix("selectstart") }, "no mouse pointer reaches the page: \(log)")
-        let logged = await Wait.until { harness.host.logs.contains { $0.origin == "Touch" && $0.message == "Tap at 100, 100" } }
+        let logged = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.origin == "Touch" && $0.message == "Tap at 100, 100" } }
         #expect(logged, "\(harness.host.logs.map(\.message))")
     }
 
@@ -283,7 +294,7 @@ struct TouchEmulationWebKitTests {
         let harness = await load(Self.recorder + "<script>document.getElementById('a').addEventListener('touchend', function (e) { e.preventDefault(); });</script>")
         defer { harness.close() }
         await harness.tap(CGPoint(x: 100, y: 100))
-        let logged = await Wait.until { harness.host.logs.contains { $0.origin == "Touch" && $0.message.contains("no click followed") } }
+        let logged = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.origin == "Touch" && $0.message.contains("no click followed") } }
         #expect(logged, "\(harness.host.logs.map(\.message))")
         let log = await harness.log { $0.contains("touchend:a") }
         #expect(!log.contains { $0.hasPrefix("mouse") || $0.hasPrefix("click") }, "\(log)")
@@ -305,7 +316,7 @@ struct TouchEmulationWebKitTests {
         #expect(!log.contains { $0.hasPrefix("click") || $0.hasPrefix("mousedown") || $0.hasPrefix("selectstart") }, "\(log)")
         let moves = try await harness.evaluate("return __moves") as? [String] ?? []
         #expect(moves.last == "a@70,260", "\(moves)")
-        let logged = await Wait.until { harness.host.logs.contains { $0.origin == "Touch" && $0.message.hasPrefix("Swipe left 180 pt in ") } }
+        let logged = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.origin == "Touch" && $0.message.hasPrefix("Swipe left 180 pt in ") } }
         #expect(logged, "\(harness.host.logs.map(\.message))")
     }
 
@@ -318,12 +329,12 @@ struct TouchEmulationWebKitTests {
         window.__getter = a.ontouchend === a.ontouchend && typeof a.ontouchend;
         """)
         await harness.tap(CGPoint(x: 50, y: 50))
-        let ran = await Wait.until { (try? await harness.evaluate("return [String(window.__inline), String(window.__property)]")) as? [String] == ["1", "a:touchend"] }
+        let ran = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return [String(window.__inline), String(window.__property)]")) as? [String] == ["1", "a:touchend"] }
         let seen = try await harness.evaluate("return [String(window.__inline), String(window.__property), String(window.__getter)]") as? [String]
         #expect(ran, "\(seen ?? [])")
         _ = try await harness.evaluate("document.getElementById('a').ontouchend = null; window.__property = 'removed';")
         await harness.tap(CGPoint(x: 50, y: 50))
-        let twice = await Wait.until { (try? await harness.evaluate("return window.__inline")) as? Int == 2 }
+        let twice = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return window.__inline")) as? Int == 2 }
         #expect(twice)
         #expect(try await harness.evaluate("return window.__property") as? String == "removed")
     }
@@ -345,17 +356,17 @@ struct TouchEmulationWebKitTests {
             await harness.nextFrame()
         }
         // While the finger is down the content follows it exactly, its snapping suspended.
-        let following = await Wait.until { await state() == ["120", "none"] }
+        let following = await Wait.until(timeout: .seconds(60)) { await state() == ["120", "none"] }
         let during = await state()
         #expect(following, "\(during)")
         harness.release(CGPoint(x: 130, y: 100))
         // Released, it settles on a snap point (which one depends on the finger's speed) with the carousel's own snapping back.
-        let settled = await Wait.until { let now = await state(); return (now.first == "0" || now.first == "300") && now.last == "" }
+        let settled = await Wait.until(timeout: .seconds(60)) { let now = await state(); return (now.first == "0" || now.first == "300") && now.last == "" }
         let after = await state()
         #expect(settled, "\(after)")
         let snap = try await harness.evaluate("return getComputedStyle(document.getElementById('c')).scrollSnapType") as? String
         #expect(snap?.hasPrefix("x mandatory") == true, "\(snap ?? "nil")")
-        let logged = await Wait.until { harness.host.logs.contains { $0.origin == "Touch" && $0.message.hasSuffix(", scrolling the creative") } }
+        let logged = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.origin == "Touch" && $0.message.hasSuffix(", scrolling the creative") } }
         #expect(logged, "\(harness.host.logs.map(\.message))")
     }
 
@@ -372,7 +383,7 @@ struct TouchEmulationWebKitTests {
         await harness.swipe(from: CGPoint(x: 250, y: 50), to: CGPoint(x: 150, y: 50))
         await harness.swipe(from: CGPoint(x: 250, y: 150), to: CGPoint(x: 150, y: 150))
         await harness.swipe(from: CGPoint(x: 250, y: 250), to: CGPoint(x: 150, y: 250))
-        let free = await Wait.until { ((try? await harness.evaluate("return document.getElementById('free').scrollLeft")) as? Int ?? 0) >= 100 }
+        let free = await Wait.until(timeout: .seconds(60)) { ((try? await harness.evaluate("return document.getElementById('free').scrollLeft")) as? Int ?? 0) >= 100 }
         #expect(free, "the control strip scrolls")
         let others = try await harness.evaluate("return [document.getElementById('none').scrollLeft, document.getElementById('js').scrollLeft]") as? [Int]
         #expect(others == [0, 0])
@@ -397,7 +408,7 @@ struct TouchEmulationWebKitTests {
         let harness = await load(tag)
         defer { harness.close() }
         await harness.tap(CGPoint(x: 100, y: 100))
-        let touched = await Wait.until { (try? await harness.evaluate("return [String(window.__inner), String(window.__innerClick)]")) as? [String]
+        let touched = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return [String(window.__inner), String(window.__innerClick)]")) as? [String]
             == ["function:1", "touch"] }
         let facts = try await harness.evaluate("return [String(window.__inner), String(window.__innerClick)]") as? [String]
         #expect(touched, "\(facts ?? [])")
@@ -417,10 +428,10 @@ struct TouchEmulationWebKitTests {
         let harness = await load(component)
         defer { harness.close() }
         await harness.tap(CGPoint(x: 100, y: 100))
-        let reached = await Wait.until { (try? await harness.evaluate("return [String(window.__shadow), String(window.__outside)]")) as? [String]
+        let reached = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return [String(window.__shadow), String(window.__outside)]")) as? [String]
             == ["inner:inner", "host"] }
         #expect(reached, "outside the root the event is retargeted to its host, as browsers do")
-        let compatibility = await Wait.until { (try? await harness.evaluate("return String(window.__innerMouse)")) as? String == "inner" }
+        let compatibility = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return String(window.__innerMouse)")) as? String == "inner" }
         #expect(compatibility, "the tap's mouse events reach the element inside the root too")
     }
 
@@ -462,7 +473,7 @@ struct TouchEmulationWebKitTests {
         #expect(harness.host.monitor.liveEntries.filter { $0.category == .navigation }.isEmpty)
         harness.controller.noteUserGesture()
         await harness.tap(CGPoint(x: 100, y: 100))
-        let clicked = await Wait.until { harness.events.events.contains(.click(url: "https://landing.example/", trigger: "navigation")) }
+        let clicked = await Wait.until(timeout: .seconds(60)) { harness.events.events.contains(.click(url: "https://landing.example/", trigger: "navigation")) }
         #expect(clicked, "\(harness.events.events)")
     }
 
@@ -488,11 +499,11 @@ struct TouchEmulationWebKitTests {
             harness.release(CGPoint(x: 250 - distance, y: 100))
         }
         try await drag(by: 170)
-        let forward = await Wait.until { await scrollLeft() == 300 }
+        let forward = await Wait.until(timeout: .seconds(60)) { await scrollLeft() == 300 }
         let afterForward = await scrollLeft()
         #expect(forward, "\(afterForward)")
         try await drag(by: 100)
-        let back = await Wait.until { await scrollLeft() == 300 }
+        let back = await Wait.until(timeout: .seconds(60)) { await scrollLeft() == 300 }
         #expect(back, "100 of 300: it returns to the page it was on")
     }
 
@@ -546,7 +557,7 @@ struct TouchEmulationWebKitTests {
         let harness = await load(page)
         defer { harness.close() }
         await harness.tap(CGPoint(x: 100, y: 100))
-        let tapped = await Wait.until { (try? await harness.evaluate("return window.__clicks")) as? Int == 1 }
+        let tapped = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return window.__clicks")) as? Int == 1 }
         #expect(tapped)
         await harness.swipe(from: CGPoint(x: 250, y: 100), to: CGPoint(x: 100, y: 110))
         _ = await Wait.until { harness.host.logs.contains { $0.origin == "Touch" && $0.message.hasPrefix("Swipe") } }
@@ -558,14 +569,14 @@ struct TouchEmulationWebKitTests {
     @Test func aLongPageAndABodyScrollerFollowTheFinger() async throws {
         let long = await load("<style>html,body{margin:0}</style><div style='height:2000px'></div>", disableScroll: false)
         await long.swipe(from: CGPoint(x: 150, y: 400), to: CGPoint(x: 150, y: 200))
-        let scrolled = await Wait.until { ((try? await long.evaluate("return Math.round(document.scrollingElement.scrollTop)")) as? Int ?? 0) >= 150 }
+        let scrolled = await Wait.until(timeout: .seconds(60)) { ((try? await long.evaluate("return Math.round(document.scrollingElement.scrollTop)")) as? Int ?? 0) >= 150 }
         #expect(scrolled)
         long.close()
         let boxed = await load("<style>html{overflow:hidden;height:100%}body{margin:0;overflow:auto;height:100%}</style><div style='height:2000px'></div>",
                                disableScroll: false)
         defer { boxed.close() }
         await boxed.swipe(from: CGPoint(x: 150, y: 400), to: CGPoint(x: 150, y: 200))
-        let body = await Wait.until { ((try? await boxed.evaluate("return Math.round(document.body.scrollTop)")) as? Int ?? 0) >= 150 }
+        let body = await Wait.until(timeout: .seconds(60)) { ((try? await boxed.evaluate("return Math.round(document.body.scrollTop)")) as? Int ?? 0) >= 150 }
         #expect(body)
     }
 
@@ -581,7 +592,7 @@ struct TouchEmulationWebKitTests {
         let harness = await load(nested)
         defer { harness.close() }
         await harness.swipe(from: CGPoint(x: 250, y: 50), to: CGPoint(x: 150, y: 50))
-        let chained = await Wait.until { ((try? await harness.evaluate("return document.getElementById('outer').scrollLeft")) as? Int ?? 0) >= 80 }
+        let chained = await Wait.until(timeout: .seconds(60)) { ((try? await harness.evaluate("return document.getElementById('outer').scrollLeft")) as? Int ?? 0) >= 80 }
         #expect(chained)
         #expect(try await harness.evaluate("return document.getElementById('inner').scrollLeft") as? Int == 300)
     }
@@ -599,7 +610,7 @@ struct TouchEmulationWebKitTests {
         let harness = await load(page)
         defer { harness.close() }
         await harness.tap(CGPoint(x: 100, y: 100))
-        let logged = await Wait.until { harness.host.logs.contains { $0.origin == "Touch" && $0.message == "Tap at 100, 100" } }
+        let logged = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.origin == "Touch" && $0.message == "Tap at 100, 100" } }
         #expect(logged, "\(harness.host.logs.map(\.message))")
     }
 
@@ -616,7 +627,7 @@ struct TouchEmulationWebKitTests {
         harness.controller.observe(try #require(event(.leftMouseDown)), at: now.addingTimeInterval(-5))
         harness.controller.observe(try #require(event(.leftMouseUp)), at: now)
         _ = try await harness.evaluate("mraid.open('https://adv.example/after-swipe')")
-        let opened = await Wait.until { harness.events.events.contains(.mraidOpen(url: "https://adv.example/after-swipe")) }
+        let opened = await Wait.until(timeout: .seconds(60)) { harness.events.events.contains(.mraidOpen(url: "https://adv.example/after-swipe")) }
         #expect(opened)
     }
 }

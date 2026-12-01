@@ -257,14 +257,27 @@ private struct AppsMenu: View {
                 Text("Not Installed: Use the Bid's Fallback").tag(false)
             }
             .pickerStyle(.inline)
+            Section("Interrupt the app") {
+                ForEach(DeviceInterruption.allCases) { interruption in
+                    Button(interruption.title, systemImage: interruption.systemImage) { session.interrupt(interruption) }
+                        .disabled(session.interruption == interruption)
+                }
+                if let interruption = session.interruption {
+                    Button("Back From \(interruption.name.capitalizedFirst)", systemImage: "arrow.uturn.backward") { session.endInterruption() }
+                }
+            }
         } label: {
-            Label("Apps", systemImage: session.appsInstalled ? "app.badge.checkmark" : "app.dashed")
+            Label("Device", systemImage: session.appsInstalled ? "app.badge.checkmark" : "app.dashed")
         }
         .fixedSize()
         .disabled(!session.device.supportsClickThrough)
-        .help(session.appsInstalled ? "Deep links open their apps (installed). Choose Not Installed to test the fallback."
-              : "Deep links' apps are not installed: the bid's fallback opens, or nothing")
+        .help(session.appsInstalled ? "Go Home, lock the device or take a call; deep links open their apps (installed): choose Not Installed to test the fallback."
+              : "Go Home, lock the device or take a call; deep links' apps are not installed: the bid's fallback opens, or nothing")
     }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 /// Open Measurement: the OM SDK simulation on (verification scripts run in Real mode, every render has OM sessions) or off.

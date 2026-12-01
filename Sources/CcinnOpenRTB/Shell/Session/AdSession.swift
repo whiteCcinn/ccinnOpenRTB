@@ -71,7 +71,7 @@ final class AdSession: AdRenderingHost {
     var canvasMagnification = 1.0
     /// The viewability slider for every placement except in-feed (where the feed's scroll position decides).
     var visibility: Double = 1 { didSet { visibilityInputsChanged() } }
-    /// Whether the apps deep links name are installed on the device (the Apps menu); when not, a deep link opens the bid's
+    /// Whether the apps deep links name are installed on the device (the Device menu); when not, a deep link opens the bid's
     /// fallback, if any.
     var appsInstalled = true
     /// Open Measurement (the OM SDK simulation): verification scripts run in Real mode, every render has OM sessions,
@@ -85,6 +85,8 @@ final class AdSession: AdRenderingHost {
             visibilityInputsChanged()
         }
     }
+    /// The home screen, the lock screen or a call over everything, until `endInterruption()`.
+    private(set) var interruption: DeviceInterruption? { didSet { if oldValue != interruption { visibilityInputsChanged() } } }
     /// A click-through that opened nothing: the device says why.
     private(set) var clickThroughNotice: ClickThroughNotice?
     /// The click-through whose redirects the in-app browser follows now (Real mode, or confirmed in Simulated mode).
@@ -227,13 +229,27 @@ final class AdSession: AdRenderingHost {
     }
 
     /// What the ad's viewability and its renderers see: nothing while another app, a store or the in-app browser covers
-    /// the publisher app (`foreground`) or once the ad was closed, else `visibleFraction`.
-    var exposedFraction: Double { foreground == nil && !isDismissed ? visibleFraction : 0 }
+    /// the publisher app (`foreground`, `interruption`) or once the ad was closed, else `visibleFraction`.
+    var exposedFraction: Double { foreground == nil && interruption == nil && !isDismissed ? visibleFraction : 0 }
 
     /// Back from what a click-through opened (iOS's "◀ App", Android's Back): the publisher app and the ad again.
     func returnToApp() {
         stopFollowing(reason: "the browser was closed")
         foreground = nil
+    }
+
+    /// The user leaves the app without a click, or a call takes the screen.
+    func interrupt(_ interruption: DeviceInterruption) {
+        guard device.family != .ctv, self.interruption != interruption else { return }
+        self.interruption = interruption
+        log(interruption.name + " covers the app", origin: "device", outcome: .note)
+    }
+
+    /// Back in the app (or in what a click opened over it).
+    func endInterruption() {
+        guard let interruption else { return }
+        self.interruption = nil
+        log("back from " + interruption.name, origin: "device", outcome: .note)
     }
 
     func dismissClickThroughNotice() {
@@ -245,6 +261,7 @@ final class AdSession: AdRenderingHost {
     private func closeJump() {
         stopFollowing(reason: Self.playEndedCancellation)
         foreground = nil
+        interruption = nil
         clickThroughNotice = nil
         impressionAwaitsView = false
         isDismissed = false
@@ -272,7 +289,7 @@ final class AdSession: AdRenderingHost {
         if let deviceMarkup = prepared.deviceMarkup { candidate.markup = deviceMarkup }
         return RenderRequest(candidate: candidate, native: prepared.native, vast: prepared.vast, device: device, placement: placement,
                              landscape: landscape, spanned: spanned, folded: folded, adSize: adSize, visibleFraction: exposedFraction,
-                             covered: foreground != nil, generation: generation, markupRequestID: prepared.markupEntryID,
+                             covered: foreground != nil || interruption != nil, generation: generation, markupRequestID: prepared.markupEntryID,
                              publisherAppBundle: renderInput.request?.appBundle, adFrame: OMGeometryReader.adFrame(omGeometryInputs),
                              videoSkip: Self.requestImpression(for: candidate, in: renderInput)?.videoSkip, replay: replay)
     }
@@ -437,6 +454,7 @@ final class AdSession: AdRenderingHost {
         isAdjustingContext = true
         if device.family != .foldable { folded = false }
         if device.family != .dualScreen { spanned = false }
+        if device.family == .ctv { interruption = nil }
         let candidate = selectedCandidate
         let compatible = placement.compatible(with: device, format: candidate?.format, size: candidate?.size,
                                               impression: candidate.flatMap(requestImpression(for:)))
@@ -1599,7 +1617,8 @@ final class AdSession: AdRenderingHost {
 
     private var omGeometryInputs: OMGeometryReader.Inputs {
         OMGeometryReader.Inputs(placement: placement, layout: layout, adSize: adSize, bannerPosition: bannerPosition, feed: feedGeometry,
-                                feedOffset: feedOffset, exposedFraction: exposedFraction, foreground: foreground)
+                                feedOffset: feedOffset, exposedFraction: exposedFraction, foreground: foreground,
+                                isBackgrounded: interruption != nil)
     }
 
     /// The OM side of a render that just became ready: VAST (a session per pod ad), Native, HTML; none for an image banner

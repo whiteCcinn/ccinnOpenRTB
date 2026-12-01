@@ -23,6 +23,8 @@ enum OMGeometryReader {
         /// The simulator's exposed fraction (0 while a jump covers the app).
         var exposedFraction: Double
         var foreground: DeviceForeground?
+        /// Home, the lock screen or a call: the publisher app is in the background.
+        var isBackgrounded = false
     }
 
     static func geometry(_ inputs: Inputs) -> OMGeometry {
@@ -34,6 +36,7 @@ enum OMGeometryReader {
             OMGeometry(viewportWidth: screen.width, viewportHeight: screen.height, ad: rect(ad), onScreen: rect(visible), percentageInView: percentage,
                        reasons: reasons, obstructions: obstructions.map(rect))
         }
+        if inputs.isBackgrounded { return make(.zero, reasons: [.backgrounded]) }
         if let foreground = inputs.foreground {
             return foreground.jumpedToAnotherApp
                 ? make(.zero, reasons: [.backgrounded])

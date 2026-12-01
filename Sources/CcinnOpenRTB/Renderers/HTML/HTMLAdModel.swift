@@ -103,6 +103,7 @@ final class HTMLAdModel {
         controller.updateScreen(environment.screen(on: request.device))
         controller.updateGeometry(environment.geometry)
         controller.updateExposure(environment.exposedPercentage)
+        controller.setHidden(request.covered)
     }
 
     /// The container's close (chrome X, the expanded view's close): MRAID goes back to `default` from expanded / resized,

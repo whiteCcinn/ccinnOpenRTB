@@ -112,12 +112,13 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
     - 每个手势都会在日志中记录一行，例如 "Tap at 120, 340"、"Swipe left 180 pt in 220 ms"，并说明创意如何处理了它。在滑动手指抬起时打开的落地页算作一次点击，不论这次滑动持续了多久。
     - 未模拟：双指手势、长按，以及样式表中的 CSS `@media (hover)` / `:hover` 规则（它们看到的仍是 Mac 的鼠标）。合成的事件 `isTrusted` 为 `false`；click 是真实的那一个。滚轮和触控板仍然像以前一样滚动信息流，右键仍然提供 Inspect Element。
   - 点击跳转会打开设备本来会打开的内容，覆盖在发布者应用之上，从而可以看到跳转到广告主应用的过程：
-    - 深度链接（`lazada://product/123`）会打开对应的应用，并显示该链接、它的路由和参数。设备下方的 **Apps** 菜单用来选择深度链接对应的应用是否已安装；未安装时会打开出价中的备用链接（Native `link.fallback`、AdCOM `urlfb`），如果没有可打开的内容，设备会说明原因。
+    - 深度链接（`lazada://product/123`）会打开对应的应用，并显示该链接、它的路由和参数。设备下方的 **Device** 菜单用来选择深度链接对应的应用是否已安装；未安装时会打开出价中的备用链接（Native `link.fallback`、AdCOM `urlfb`），如果没有可打开的内容，设备会说明原因。
     - Android 的 `intent://…#Intent;scheme=…;package=…;end` 链接在应用已安装时打开应用（由 `package`、`component` 或 `scheme` 指定），否则打开其 `S.browser_fallback_url`，再否则打开出价中的备用链接，最后才打开该包名在 Google Play 的页面；`scheme=https` 是普通网页，iOS 无法打开这类链接。`javascript:`、`about:` 和 `data:` 链接不会打开任何内容，`mraid.playVideo` 由 SDK 自带的播放器播放，不算跳转。
     - App Store 链接（`apps.apple.com/…/id…`、`itms-apps:`）在 iOS 上打开 App Store 页面，Google Play 链接（`play.google.com/store/apps/details?id=…`、`market:`）在 Android 上打开 Google Play；在另一个平台上它们是普通网页，或者没有任何应用能打开。
     - 商店页面的外观与真实商店一致：Android 上是 Google Play 应用（图标、标题、开发者、"Contains ads"、评分、下载量、年龄分级、**Install**、截图、"About this app"），iOS 上是 App Store（图标、名称、**GET** 或价格、评分数、年龄、类别、大小、截图、描述；SDK 弹出的页面带 **Done**，由 `itms-apps:` 打开 App Store 应用时带有它的标签栏），支持浅色与深色，以及手机、折叠屏和平板。内容来自该应用的公开商品页，仅凭应用 ID 加载，并在你的 Mac 上解析；商品页没有的信息不会显示。页面末尾的 **Link details** 给出点击自身的链接及其解码后的参数（`referrer`）。离线时或加载失败时，页面会说明原因，并显示链接中的信息。商品页请求是该点击在 Network 中条目的子条目（"store listing"），图片是商品页请求的子条目；返回、Render、Reset 或另一次点击会取消它们，会话会记住最近的几个应用。Install 与 GET 不做任何事。
     - 网页在应用内浏览器（SFSafariViewController、Chrome Custom Tab）中打开，显示 URL 及其参数，但不会展示页面本身。真实模式下——或在模拟模式下点击浏览器中的 **Follow redirects…**（发出这一次点击之前会先确认，并且不带所粘贴请求中的标识符）——浏览器会跟随该网页的重定向：HTTP 重定向（最多 10 次），以及页面自身的跳转（脚本、`<meta>` 刷新、`Refresh` 响应头；最多 5 个页面）。页面自身的跳转通过在一个无法访问任何网络的隔离 Web 视图中运行已收到的 HTML（最多 5 秒）得到，同一次点击不会重复请求同一个 URL：重定向到 Google Play 的点击服务器在 Android 上会打开 Google Play，以深度链接结尾的会打开对应应用，否则浏览器显示最后的 URL 及其 HTTP 状态码，或停止的原因。每一跳都是该点击在 Network 中条目的子条目；返回、Render、Reset、Lose、Offline 以及离开真实模式都会立即停止跟随。Universal Links 与 App Links 按网页打开：模拟器无法知道某个应用声明了哪些域名。`tel:`、`sms:` 和 `mailto:` 分别打开电话、信息和邮件。
-    - 跳转到其他应用后，iOS 会在状态栏显示 "◀ The Daily Brief"，Android 则提供返回按钮；应用内浏览器和应用商店页面带有 Done 或关闭按钮。在发布者应用被覆盖期间，广告不在视野内：可见性计时停止、MRAID 曝光为 0、视频暂停（全屏视频也一样），直到返回为止，随后继续播放。
+    - 跳转到其他应用后，iOS 会在状态栏显示 "◀ The Daily Brief"，Android 则提供返回按钮；应用内浏览器和应用商店页面带有 Done 或关闭按钮。在发布者应用被覆盖期间，广告不在视野内：可见性计时停止、MRAID 曝光为 0、视频暂停（全屏视频也一样），直到返回为止，随后继续播放。创意页面会变为隐藏（`visibilitychange`），其媒体也会停住。
+    - **Device** 菜单还可以回到主屏幕、锁定设备或接入来电；广告随之进入后台，返回时的行为与点击跳转后一致。
     - 该点击在 Network 中的条目以及生命周期日志会说明打开了什么、原因是什么（例如 "Deep link: no installed app opens lazada: links → Fallback https://…: Opens in the in-app browser"）。
   - Open Measurement：像装有 OM SDK 的应用那样运行，验证脚本会被加载并收到会话的事件。详见 [Open Measurement](#open-measurement)。
   - 图片横幅（OpenRTB 3.0 `display.banner`）。

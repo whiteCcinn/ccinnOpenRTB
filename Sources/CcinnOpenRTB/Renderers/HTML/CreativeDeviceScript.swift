@@ -96,6 +96,9 @@ enum CreativeDeviceScript {
         });
         define(navigatorType, 'userAgentData', fixed(data));
       }
+      var hidden = false;
+      define(Document.prototype, 'hidden', function () { return hidden; });
+      define(Document.prototype, 'visibilityState', function () { return hidden ? 'hidden' : 'visible'; });
       if (window.top !== window) { return; }
       var announce = window.dispatchEvent.bind(window);
       Object.defineProperty(window, __CCINN_CONTROLLER__, { value: {
@@ -106,6 +109,11 @@ enum CreativeDeviceScript {
           if (!turned || !d.handheld) { return; }
           try { if (screen.orientation) { screen.orientation.dispatchEvent(new Event('change')); } } catch (e) {}
           announce(new Event('orientationchange'));
+        },
+        setHidden: function (next) {
+          if (hidden === (next === true)) { return; }
+          hidden = next === true;
+          document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
         }
       }, writable: false, configurable: false, enumerable: false });
     })();

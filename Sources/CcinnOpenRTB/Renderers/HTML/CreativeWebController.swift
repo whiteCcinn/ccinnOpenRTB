@@ -89,6 +89,7 @@ final class CreativeWebController: NSObject {
     /// This load's device global (random), and the screen it was told.
     private var deviceController = ""
     private var screen: CreativeScreen?
+    private var isHidden = false
     /// The MRAID geometry and exposure the page has, or gets once its script is there.
     private var geometry: MRAIDGeometry?
     private var exposure = 0.0
@@ -298,6 +299,21 @@ final class CreativeWebController: NSObject {
         tellScreen(next)
     }
 
+    /// The publisher app is covered (or not any more): the page is hidden, as a web view's is on a phone, and its media
+    /// stand still.
+    func setHidden(_ hidden: Bool) {
+        guard hidden != isHidden, !tornDown else { return }
+        isHidden = hidden
+        webView.setAllMediaPlaybackSuspended(hidden)
+        tellVisibility()
+    }
+
+    private func tellVisibility() {
+        guard !deviceController.isEmpty, !tornDown else { return }
+        let script = "const device = window[\(JSLiteral.string(deviceController))]; if (device) { device.setHidden(hidden); }"
+        webView.callAsyncJavaScript(script, arguments: ["hidden": isHidden], in: nil, in: .page, completionHandler: nil)
+    }
+
     private func tellScreen(_ screen: CreativeScreen) {
         guard !tornDown else { return }
         let script = "const device = window[\(JSLiteral.string(deviceController))]; if (device) { device.turn(screen); }"
@@ -307,6 +323,7 @@ final class CreativeWebController: NSObject {
     /// What changed while the document loaded (its script answers only from the document's start), then `ready`.
     private func becomeReady() {
         if let screen { tellScreen(screen) }
+        if isHidden { tellVisibility() }
         if let geometry { callController("setGeometry(geometry)", arguments: ["geometry": geometry.argument]) }
         callController("update(update)", arguments: ["update": ["exposure": exposure]])
         callController("ready()")

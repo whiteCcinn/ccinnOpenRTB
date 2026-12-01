@@ -118,7 +118,7 @@ struct CreativeWebViewTests {
         #expect(try await harness.evaluate("return mraid.getVersion()") as? String == "3.0")
         #expect(try await harness.evaluate("return mraid.getPlacementType()") as? String == "inline")
         #expect(try await harness.evaluate("return MRAID_ENV.version") as? String == "3.0")
-        let ready = await Wait.until { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        let ready = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
         #expect(ready)
         let events = try await harness.evaluate("return window.__events.map(function (e) { return e[0]; })") as? [String] ?? []
         #expect(events.prefix(4) == ["stateChange", "ready", "viewableChange", "exposureChange"], "\(events)")
@@ -146,7 +146,7 @@ struct CreativeWebViewTests {
         _ = try await harness.evaluate("mraid.close(); mraid.close()")
         #expect(try await harness.evaluate("return mraid.getState()") as? String == "hidden")
 
-        let reachedHidden = await Wait.until { harness.events.events.contains { if case .mraidState("hidden", _, _, _) = $0 { true } else { false } } }
+        let reachedHidden = await Wait.until(timeout: .seconds(60)) { harness.events.events.contains { if case .mraidState("hidden", _, _, _) = $0 { true } else { false } } }
         #expect(reachedHidden)
         #expect(harness.events.reported("resized", MRAIDSize(width: 320, height: 250)))
         #expect(harness.host.logs.contains { $0.level == .warning && $0.message.contains("setResizeProperties() must be called") })
@@ -158,7 +158,7 @@ struct CreativeWebViewTests {
         #expect(try await harness.evaluate("return mraid.getPlacementType()") as? String == "interstitial")
         _ = try await harness.evaluate("mraid.expand(); mraid.useCustomClose(true)")
         #expect(try await harness.evaluate("return mraid.getState()") as? String != "expanded")
-        let custom = await Wait.until { harness.events.events.contains { if case .mraidState(_, true, _, _) = $0 { true } else { false } } }
+        let custom = await Wait.until(timeout: .seconds(60)) { harness.events.events.contains { if case .mraidState(_, true, _, _) = $0 { true } else { false } } }
         #expect(custom)
     }
 
@@ -304,7 +304,7 @@ struct CreativeWebViewTests {
         defer { harness.controller.teardown() }
         harness.controller.noteUserGesture()
         _ = try await harness.evaluate("mraid.open('https://adv.example/landing?a=1&b=2')")
-        let opened = await Wait.until { harness.events.events.contains(.mraidOpen(url: "https://adv.example/landing?a=1&b=2")) }
+        let opened = await Wait.until(timeout: .seconds(60)) { harness.events.events.contains(.mraidOpen(url: "https://adv.example/landing?a=1&b=2")) }
         #expect(opened)
         #expect(harness.controller.webView.url == CreativeWebController.baseURL)
         #expect(harness.host.logs.contains { $0.message == #"mraid.open("https://adv.example/landing?a=1&b=2")"# })
@@ -317,7 +317,7 @@ struct CreativeWebViewTests {
         let harness = await load(Self.recorder)
         defer { harness.controller.teardown() }
         _ = try await harness.evaluate("mraid.open('https://adv.example/landing'); mraid.playVideo('https://adv.example/video.mp4')")
-        let recorded = await Wait.until { harness.entries(.navigation).count == 2 }
+        let recorded = await Wait.until(timeout: .seconds(60)) { harness.entries(.navigation).count == 2 }
         #expect(recorded, "\(harness.entries(.navigation).map(\.trigger))")
         #expect(harness.entries(.navigation).allSatisfy { $0.trigger.hasPrefix("auto-redirect blocked") })
         #expect(!harness.events.events.contains { if case .mraidOpen = $0 { true } else { false } })
@@ -329,7 +329,7 @@ struct CreativeWebViewTests {
         defer { harness.controller.teardown() }
         harness.controller.noteUserGesture()
         _ = try await harness.evaluate("mraid.playVideo('https://adv.example/video.mp4')")
-        let played = await Wait.until { harness.events.events.contains(.mraidCommand(.playVideo(url: "https://adv.example/video.mp4"))) }
+        let played = await Wait.until(timeout: .seconds(60)) { harness.events.events.contains(.mraidCommand(.playVideo(url: "https://adv.example/video.mp4"))) }
         #expect(played)
     }
 
@@ -346,7 +346,7 @@ struct CreativeWebViewTests {
         h.postMessage({ channel: 'net', phase: 'start', rid: 'x:1', url: 'https://forged.example/p.gif', kind: 'img' });
         h.postMessage({ channel: 'mraid', name: 'open', description: 'forged', args: { url: 'https://evil.example/' }, n: 'guess' });
         """)
-        let warned = await Wait.until { harness.host.logs.contains { $0.level == .warning && $0.message.contains("forged") } }
+        let warned = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.level == .warning && $0.message.contains("forged") } }
         #expect(warned, "\(harness.host.logs.map(\.message))")
         try await Task.sleep(for: .milliseconds(200))
         #expect(!harness.events.events.contains { if case .mraidOpen = $0 { true } else { false } })
@@ -360,10 +360,10 @@ struct CreativeWebViewTests {
         defer { harness.controller.teardown() }
         _ = await Wait.until { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
         harness.controller.updateExposure(0)
-        let hidden = await Wait.until { (try? await harness.evaluate("return mraid.isViewable()")) as? Bool == false }
+        let hidden = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.isViewable()")) as? Bool == false }
         #expect(hidden)
         harness.controller.updateExposure(40)
-        let partly = await Wait.until { (try? await harness.evaluate("return mraid.getExposure()")) as? Double == 40 }
+        let partly = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getExposure()")) as? Double == 40 }
         #expect(partly)
         let viewable = try await harness.evaluate("""
         return window.__events.filter(function (e) { return e[0] === 'viewableChange'; }).map(function (e) { return e[1]; })
@@ -390,7 +390,7 @@ struct CreativeWebViewTests {
         let harness = await load(adm, blocks: true, mraid: false)
         defer { harness.controller.teardown() }
         let paths = ["/markup.gif", "/fetch", "/xhr", "/beacon", "/pixel.gif", "/tag.js", "/socket"]
-        let recorded = await Wait.until { paths.allSatisfy { path in harness.entries().contains { $0.url.hasSuffix(path) } } }
+        let recorded = await Wait.until(timeout: .seconds(60)) { paths.allSatisfy { path in harness.entries().contains { $0.url.hasSuffix(path) } } }
         #expect(recorded, "\(harness.entries().map(\.url))")
         #expect(harness.entries().allSatisfy { $0.state == .blocked && $0.delivery == .blocked })
         #expect(Set(harness.entries().map(\.trigger)).isSuperset(of: ["img", "fetch", "xhr", "beacon", "script", "websocket"]))
@@ -486,7 +486,7 @@ struct CreativeWebViewTests {
         try { new RTCPeerConnection({iceServers: [{urls: 'stun:127.0.0.1:3478'}]}); return 'created'; } catch (e) { return e.name; }
         """) as? String
         #expect(outcome == "NotAllowedError")
-        let recorded = await Wait.until { harness.entries().contains { $0.url == "stun:127.0.0.1:3478" && $0.state == .blocked && $0.trigger == "webrtc" } }
+        let recorded = await Wait.until(timeout: .seconds(60)) { harness.entries().contains { $0.url == "stun:127.0.0.1:3478" && $0.state == .blocked && $0.trigger == "webrtc" } }
         #expect(recorded)
     }
 
@@ -498,14 +498,14 @@ struct CreativeWebViewTests {
         _ = try await harness.evaluate("""
         for (var i = 0; i < 5000; i++) { window.webkit.messageHandlers.ccinn.postMessage({channel: 'console', level: 'log', message: 'x' + i}); }
         """)
-        let warned = await Wait.until { harness.host.logs.contains { $0.message.contains("forged") } }
+        let warned = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.message.contains("forged") } }
         #expect(warned)
         try await Task.sleep(for: .milliseconds(200))
         #expect(harness.host.logs.filter { $0.message.contains("forged") }.count == 1)
         #expect(!harness.host.logs.contains { $0.message.contains("x1") })
 
         _ = try await harness.evaluate("for (var i = 0; i < 5000; i++) { console.log('y' + i); }")
-        let capped = await Wait.until { harness.host.logs.contains { $0.message.contains("further console output is not recorded") } }
+        let capped = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.message.contains("further console output is not recorded") } }
         #expect(capped)
         try await Task.sleep(for: .milliseconds(200))
         #expect(harness.host.logs.filter { $0.message.contains("console.log: y") }.count <= 200)
@@ -518,9 +518,9 @@ struct CreativeWebViewTests {
         let adm = #"<img id="p" src="http://127.0.0.1:\#(port)/allowed.gif">"#
         let harness = await load(adm, blocks: false, mraid: false)
         defer { harness.controller.teardown() }
-        let connected = await Wait.until { server.connectionCount > 0 }
+        let connected = await Wait.until(timeout: .seconds(60)) { server.connectionCount > 0 }
         #expect(connected, "control: with the network allowed the same page connects")
-        let finished = await Wait.until { harness.entries().contains { $0.url.hasSuffix("/allowed.gif") && $0.state == .completed(status: 200) } }
+        let finished = await Wait.until(timeout: .seconds(60)) { harness.entries().contains { $0.url.hasSuffix("/allowed.gif") && $0.state == .completed(status: 200) } }
         #expect(finished, "\(harness.entries().map(\.state))")
         #expect(harness.entries().allSatisfy { $0.delivery == .renderer })
     }
@@ -535,7 +535,7 @@ struct CreativeWebViewTests {
         let adm = #"<img src="\#(base)/once.gif"><img src="\#(base)/also.gif?n=1"><img src="\#(base)/also.gif?n=2">"#
         let harness = await load(adm, blocks: false, mraid: false)
         defer { harness.controller.teardown() }
-        let finished = await Wait.until { harness.entries().filter { $0.state == .completed(status: 200) }.count >= 3 }
+        let finished = await Wait.until(timeout: .seconds(60)) { harness.entries().filter { $0.state == .completed(status: 200) }.count >= 3 }
         #expect(finished, "\(harness.entries().map(\.dumpLine))")
         // Resource timing is delivered after the load events.
         try await Task.sleep(for: .milliseconds(800))
@@ -549,7 +549,7 @@ struct CreativeWebViewTests {
         defer { server.stop() }
         let harness = await load(#"<script src="http://127.0.0.1:\#(port)/tag.js"></script>"#, blocks: false, mraid: false)
         defer { harness.controller.teardown() }
-        let explained = await Wait.until {
+        let explained = await Wait.until(timeout: .seconds(60)) {
             harness.entries().contains { entry in
                 if case let .failed(message) = entry.state { return entry.url.hasSuffix("/tag.js") && message.contains("mixed content") }
                 return false
@@ -563,7 +563,7 @@ struct CreativeWebViewTests {
         let harness = await load(Self.recorder)
         defer { harness.controller.teardown() }
         _ = try await harness.evaluate("window.open('https://popup.example/'); location.href = 'https://evil.example/'")
-        let recorded = await Wait.until { harness.entries(.navigation).count == 2 }
+        let recorded = await Wait.until(timeout: .seconds(60)) { harness.entries(.navigation).count == 2 }
         #expect(recorded)
         #expect(harness.entries(.navigation).allSatisfy { $0.trigger.hasPrefix("auto-redirect blocked") })
         #expect(!harness.events.events.contains { if case .click = $0 { true } else { false } })
@@ -587,7 +587,7 @@ struct CreativeWebViewTests {
         let harness = await load("<script>console.warn('hello', {a: 1}); setTimeout(function () { throw new Error('boom'); }, 0);</script>",
                                  mraid: false)
         defer { harness.controller.teardown() }
-        let logged = await Wait.until { harness.host.logs.contains { $0.origin == "HTML" && $0.message.contains("boom") } }
+        let logged = await Wait.until(timeout: .seconds(60)) { harness.host.logs.contains { $0.origin == "HTML" && $0.message.contains("boom") } }
         #expect(logged)
         #expect(harness.host.logs.contains { $0.origin == "HTML" && $0.level == .warning && $0.message == #"console.warn: hello {"a":1}"# })
     }

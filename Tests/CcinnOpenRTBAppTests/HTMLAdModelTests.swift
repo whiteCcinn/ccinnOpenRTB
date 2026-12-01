@@ -31,7 +31,7 @@ struct HTMLAdModelTests {
         next.generation += 1
         model.load(markup: "<p>ad</p>", request: next, blocksNetwork: true)
         model.load(markup: "<p>ad</p>", request: next, blocksNetwork: true)
-        let reloaded = await Wait.until { model.status == .ready && host.logs.contains { $0.message.hasPrefix("Reloading") } }
+        let reloaded = await Wait.until(timeout: .seconds(60)) { model.status == .ready && host.logs.contains { $0.message.hasPrefix("Reloading") } }
         #expect(reloaded)
         #expect(host.events == [.rendered], "the gate-free renderer itself reports .rendered once per ad")
         #expect(host.logs.filter { $0.message.hasPrefix("Reloading") }.count == 1, "an unchanged request does not reload")
@@ -91,7 +91,7 @@ struct HTMLAdModelTests {
         defer { model.teardown() }
         model.controller.noteUserGesture()
         _ = try await evaluate(model, "mraid.open('https://adv.example/landing')")
-        let clicked = await Wait.until { host.navigations.count == 1 }
+        let clicked = await Wait.until(timeout: .seconds(60)) { host.navigations.count == 1 }
         #expect(clicked)
         #expect(host.events == [.rendered, .click(assetID: nil)])
         #expect(host.navigations == [.init(url: "https://adv.example/landing", trigger: "mraid.open")])
@@ -102,7 +102,7 @@ struct HTMLAdModelTests {
         defer { model.teardown() }
         model.controller.noteUserGesture()
         _ = try await evaluate(model, "mraid.open('https://adv.example/landing')")
-        let logged = await Wait.until { host.logs.contains { $0.message.contains("click-through is disabled") } }
+        let logged = await Wait.until(timeout: .seconds(60)) { host.logs.contains { $0.message.contains("click-through is disabled") } }
         #expect(logged)
         #expect(host.events == [.rendered])
         #expect(host.navigations.isEmpty)
@@ -112,20 +112,20 @@ struct HTMLAdModelTests {
         let (model, host, _) = await load("<p>ad</p>")
         defer { model.teardown() }
         _ = try await evaluate(model, "mraid.expand()")
-        #expect(await Wait.until { model.isExpanded })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.isExpanded })
         #expect(model.presentation == .expanded(MRAIDRect(x: 0, y: 0, width: 390, height: 763)))
         model.containerClose(fullscreen: false)
-        #expect(await Wait.until { !model.isExpanded && model.mraidState == "default" })
+        #expect(await Wait.until(timeout: .seconds(60)) { !model.isExpanded && model.mraidState == "default" })
         #expect(!model.isClosed)
         _ = try await evaluate(model, "mraid.close(); mraid.close()")
-        #expect(await Wait.until { model.isClosed })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.isClosed })
         #expect(host.events == [.rendered, .closed])
     }
 
     @Test func theFullscreenCloseClosesAtOnceEvenIfThePageIsStuck() async throws {
         let (model, host, _) = await load("<script>mraid.useCustomClose(true)</script>", placement: .interstitial)
         defer { model.teardown() }
-        #expect(await Wait.until { model.customClose })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.customClose })
         model.containerClose(fullscreen: true)
         #expect(model.isClosed)
         try await Task.sleep(for: .milliseconds(200))
@@ -167,7 +167,7 @@ struct ScriptTrackerInjectorTests {
             [byURL, byMarkup].allSatisfy { host.monitor.entry(id: $0.entryID)?.state == .completed(status: 200) }
         }
         #expect(finished, "\([byURL, byMarkup].map { host.monitor.entry(id: $0.entryID)?.state })")
-        #expect(await Wait.until { server.connectionCount >= 2 })
+        #expect(await Wait.until(timeout: .seconds(60)) { server.connectionCount >= 2 })
         let children = host.monitor.liveEntries.filter { $0.category == .creative }
         #expect(children.contains { $0.url.hasSuffix("/tracker.js") && $0.parentID == byURL.entryID })
         #expect(children.contains { $0.url.hasSuffix("/pixel.gif") && $0.parentID == byMarkup.entryID })

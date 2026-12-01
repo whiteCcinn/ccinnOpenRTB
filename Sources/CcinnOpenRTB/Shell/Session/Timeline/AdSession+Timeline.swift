@@ -113,9 +113,12 @@ extension AdSession {
         let status = event.vastAdIndex.flatMap { playback[$0] }
         let declared = event.vastAdIndex.flatMap { playedVAST?.ads[safe: $0]?.inline.creatives.lazy.compactMap(\.linear).first?.duration }
         return EventCause.Context(markup: prepared?.candidate.markup ?? .none, playhead: status?.playhead, duration: status?.duration ?? declared,
-                                  coveredBy: foreground?.name, fractionInView: visibleFraction, pausesOutOfView: !placement.isFullScreen,
+                                  coveredBy: coverName, fractionInView: visibleFraction, pausesOutOfView: !placement.isFullScreen,
                                   pausedWhy: pausedWhy(adIndex: event.vastAdIndex))
     }
+
+    /// What covers the publisher app, by name.
+    private var coverName: String? { interruption?.name ?? foreground?.name }
 
     private func pausedWhy(adIndex: Int?) -> String? {
         guard let adIndex else { return nil }
@@ -136,7 +139,7 @@ extension AdSession {
             ExpectedEvents.Progress.Playback(playhead: $0.playhead, duration: $0.duration, isPlaying: $0.isPlaying)
         }
         progress.fractionInView = visibleFraction
-        progress.coveredBy = foreground?.name
+        progress.coveredBy = coverName
         return progress
     }
 
