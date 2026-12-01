@@ -178,7 +178,7 @@ struct LinkDetails: View {
 
     static let parameterLimit = 30
 
-    static func parameters(_ parameters: [LinkParameter]) -> [(label: String, value: String)] {
+    nonisolated static func parameters(_ parameters: [LinkParameter]) -> [(label: String, value: String)] {
         var rows = parameters.prefix(parameterLimit).map { (label: $0.name, value: $0.value) }
         if parameters.count > parameterLimit { rows.append((label: "…", value: "\(parameters.count - parameterLimit) more parameters")) }
         return rows

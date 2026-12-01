@@ -8,7 +8,7 @@ struct SimulatorPane: View {
     @State private var isShort = false
 
     /// Below it every row under the device is one the device does not get.
-    static let shortHeight: CGFloat = 620
+    nonisolated static let shortHeight: CGFloat = 620
 
     var body: some View {
         VStack(spacing: 0) {

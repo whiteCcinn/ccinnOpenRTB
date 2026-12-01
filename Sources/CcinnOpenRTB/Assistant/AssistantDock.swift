@@ -5,8 +5,8 @@ import SwiftUI
 /// The assistant beside a main window's content: a panel that opens and closes (⇧⌘A), can be made wider, and can be popped
 /// out into a window of its own. One modifier, so the window's own layout knows nothing of it.
 struct AssistantDock: ViewModifier {
-    static let minimumWidth: CGFloat = 320
-    static let maximumWidth: CGFloat = 640
+    nonisolated static let minimumWidth: CGFloat = 320
+    nonisolated static let maximumWidth: CGFloat = 640
 
     var network: NetworkPanelSettings = .shared
     @State private var model: AssistantModel
@@ -65,7 +65,7 @@ struct AssistantDock: ViewModifier {
             }
     }
 
-    static func clamped(_ width: Double) -> CGFloat {
+    nonisolated static func clamped(_ width: Double) -> CGFloat {
         width.isFinite ? min(maximumWidth, max(minimumWidth, width)) : minimumWidth
     }
 }
