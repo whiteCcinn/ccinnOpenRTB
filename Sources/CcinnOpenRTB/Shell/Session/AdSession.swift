@@ -137,7 +137,7 @@ final class AdSession: AdRenderingHost {
     @ObservationIgnored private var viewability = ViewabilityController(kind: .none)
     @ObservationIgnored private var lastReportedFraction: Double?
     /// The input as it was when the current render started (auction id, request) — edits do not change its macros.
-    @ObservationIgnored private var renderInput = ParsedInput(kind: .empty)
+    @ObservationIgnored private(set) var renderInput = ParsedInput(kind: .empty)
     @ObservationIgnored private var inputRevision = 0
     @ObservationIgnored private var parseTask: Task<Void, Never>?
     @ObservationIgnored private var inspectionTask: Task<Void, Never>?
@@ -384,7 +384,7 @@ final class AdSession: AdRenderingHost {
         Self.requestImpression(for: candidate, in: parsed)
     }
 
-    private static func requestImpression(for candidate: AdCandidate, in input: ParsedInput) -> BidRequestSummary.Impression? {
+    static func requestImpression(for candidate: AdCandidate, in input: ParsedInput) -> BidRequestSummary.Impression? {
         guard let impressions = input.request?.impressions else { return nil }
         return impressions.first { $0.id == candidate.impID } ?? (impressions.count == 1 ? impressions.first : nil)
     }
