@@ -115,11 +115,12 @@ struct AgentActor {
         guard point.x >= 0, point.y >= 0, point.x <= screen.width, point.y <= screen.height else {
             return "(\(Int(x)), \(Int(y))) is outside the screen, which is \(Int(screen.width))×\(Int(screen.height)) points."
         }
-        guard let target = DeviceOnScreen(window: window, layout: session.layout)?.windowPoint(of: CGPoint(x: screen.minX + x, y: screen.minY + y)) else {
+        guard let device = DeviceOnScreen(window: window, layout: session.layout),
+              let target = device.windowPoint(of: CGPoint(x: screen.minX + x, y: screen.minY + y)) else {
             return "The device is not on the screen at that point (the window is hidden, or scrolled)."
         }
         note("taps (\(Int(x)), \(Int(y)))", session)
-        AgentTap.post(at: target, in: window)
+        AgentTap.post(at: target, in: window, canvas: device.hosting)
         return nil
     }
 
@@ -135,7 +136,17 @@ struct AgentActor {
 /// the app. The window need not be in front.
 @MainActor
 enum AgentTap {
-    static func post(at point: CGPoint, in window: NSWindow) {
+    /// How long the device takes a click also while another app is active.
+    private static let firstClickTime: Duration = .milliseconds(500)
+
+    static func post(at point: CGPoint, in window: NSWindow, canvas: CanvasHostingView?) {
+        if let canvas, !canvas.takesFirstClick {
+            canvas.takesFirstClick = true
+            Task { [weak canvas] in
+                try? await Task.sleep(for: firstClickTime)
+                canvas?.takesFirstClick = false
+            }
+        }
         let now = ProcessInfo.processInfo.systemUptime
         for (type, offset, pressure) in [(NSEvent.EventType.leftMouseDown, 0.0, Float(1)), (.leftMouseUp, 0.08, 0)] {
             guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: now + offset, windowNumber: window.windowNumber,
@@ -160,6 +171,8 @@ struct DeviceOnScreen {
         style = DeviceFrameStyle(layout: layout)
         scale = canvas.appliedScale
     }
+
+    var hosting: CanvasHostingView { canvas.hosting }
 
     /// The device with its frame, in the canvas' document.
     private var frame: CGRect {

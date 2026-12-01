@@ -299,6 +299,22 @@ struct BridgeTests {
         #expect(events.withLock { $0.filter { if case .unreadable = $0 { true } else { false } }.count } == 3)
     }
 
+    /// The last words are written, then it closes: both ends see it.
+    @Test func aConnectionClosesAfterItsLastWords() async throws {
+        let (near, far) = try Self.pair()
+        let heard = OSAllocatedUnfairLock<[BridgeConnection.Event]>(initialState: [])
+        let ended = OSAllocatedUnfairLock(initialState: false)
+        let one = BridgeConnection(descriptor: near) { if $0 == .closed { ended.withLock { $0 = true } } }
+        let other = BridgeConnection(descriptor: far) { event in heard.withLock { $0.append(event) } }
+        one.start()
+        other.start()
+        one.send(["words": .string(String(repeating: "w", count: 300_000))])
+        one.closeAfterSending()
+        try #require(await MCPWait.until { heard.withLock { $0.last == .closed } && ended.withLock { $0 } })
+        #expect(heard.withLock { $0.count } == 2)
+        one.send("too late")
+    }
+
     /// A client that asks and never reads cannot grow the app's memory, nor hang it.
     @Test func aPeerThatDoesNotReadIsDisconnected() async throws {
         let (near, far) = try Self.pair()

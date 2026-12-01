@@ -129,6 +129,12 @@ final class AgentBridge: SessionReporting {
         }
     }
 
+    /// Ends everything a test's own bridge holds.
+    func stopForTests() {
+        stopListening()
+        appLock = nil
+    }
+
     private func stopListening() {
         listener?.stop()
         listener = nil

@@ -24,6 +24,9 @@ private struct SettingsTabs: View {
             NetworkSettingsView()
                 .tabItem { Label("Network", systemImage: "antenna.radiowaves.left.and.right") }
                 .tag("network")
+            AgentSettingsView()
+                .tabItem { Label("Coding agents", systemImage: "terminal") }
+                .tag("agents")
         }
     }
 }

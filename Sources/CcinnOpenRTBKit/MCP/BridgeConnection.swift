@@ -18,6 +18,7 @@ public final class BridgeConnection: Sendable {
     private struct State {
         var isClosed = false
         var pendingBytes = 0
+        var closesWhenSent = false
         var framer: LineFramer
     }
 
@@ -67,15 +68,29 @@ public final class BridgeConnection: Sendable {
         bytes.withUnsafeBytes { buffer in
             channel.write(offset: 0, data: DispatchData(bytes: buffer), queue: queue) { [weak self] done, _, error in
                 guard let self else { return }
-                if done { state.withLock { $0.pendingBytes -= count } }
-                if error != 0 { self.close() }
+                let isOver = state.withLock { state in
+                    if done { state.pendingBytes -= count }
+                    return state.closesWhenSent && state.pendingBytes == 0
+                }
+                if error != 0 || isOver { self.close() }
             }
         }
     }
 
-    /// Closes it; `closed` follows. What was sent before is still written.
+    /// How long a peer has to take what was sent to it before the connection closes anyway.
+    private static let lastWordsTime = DispatchTimeInterval.seconds(2)
+
+    /// Closes it once what was sent is written, or the peer does not take it; `closed` follows.
     public func closeAfterSending() {
-        channel.barrier { [weak self] in self?.close() }
+        let isOver = state.withLock { state in
+            state.closesWhenSent = true
+            return state.pendingBytes == 0
+        }
+        if isOver {
+            close()
+        } else {
+            queue.asyncAfter(deadline: .now() + Self.lastWordsTime) { self.close() }
+        }
     }
 
     public func close() {
