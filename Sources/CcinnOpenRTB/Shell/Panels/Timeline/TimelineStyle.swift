@@ -55,6 +55,7 @@ enum TimelineStyle {
         case .recorded: Theme.color(for: NetworkDelivery.simulated)
         case .opened: Theme.color(for: .navigation)
         case .pending: Color(nsColor: .adaptive(light: .hex(0x1D4ED8), dark: .hex(0x93C5FD)))
+        case .loaded: Theme.color(for: NetworkDelivery.local)
         case .sent: success
         case .withheld: warning
         case .failed: failure
@@ -65,6 +66,7 @@ enum TimelineStyle {
         switch kind {
         case .recorded: "circle.dashed"
         case .opened: "arrow.up.forward.app"
+        case .loaded: "arrow.down.circle"
         case .pending: "ellipsis.circle"
         case .sent: "checkmark.circle"
         case .withheld: "nosign"

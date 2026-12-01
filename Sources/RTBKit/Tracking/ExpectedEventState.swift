@@ -108,7 +108,7 @@ extension ExpectedEvents {
     }
 
     public static func state(of expected: ExpectedEvent, in progress: Progress) -> State {
-        let times = expected.event.map(progress.count(of:)) ?? 0
+        let times = expected.aliases.reduce(expected.event.map(progress.count(of:)) ?? 0) { $0 + progress.count(of: $1) }
         if times > 0 { return .fired(times: times) }
         if let reason = impossible(expected, in: progress) { return .notApplicable(reason) }
         if progress.hasEnded, expected.trigger != .automatic { return .notApplicable("it did not happen in this play") }

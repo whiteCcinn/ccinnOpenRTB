@@ -23,7 +23,7 @@ struct ExpectedEventsBuilder {
 
     /// - Parameter cost: how many trackers the plan reads to answer.
     mutating func add(_ event: AdLifecycleEvent, _ trigger: ExpectedEvent.Trigger, _ moment: ExpectedEvent.Moment, duration: Double? = nil,
-                      cost: Int = 1) {
+                      cost: Int = 1, aliases: [AdLifecycleEvent] = []) {
         let spent = max(1, cost)
         guard budget >= spent, events.count < ExpectedEvents.Limits.events else {
             omitted += 1
@@ -33,7 +33,7 @@ struct ExpectedEventsBuilder {
         let requests = plan(event)
         events.append(ExpectedEvent(subject: .lifecycle(event), trigger: trigger, moment: moment,
                                     requests: requests.prefix(ExpectedEvents.Limits.requestsPerEvent).map(ExpectedEvent.Request.init),
-                                    requestCount: requests.count, duration: duration))
+                                    requestCount: requests.count, duration: duration, aliases: aliases))
     }
 
     /// Trackers no player fires, listed with why.
@@ -85,8 +85,8 @@ struct ExpectedEventsBuilder {
         addUnreportedAdcomEvents()
     }
 
-    private mutating func addClick(assetID: Int?, _ when: String) {
-        add(.click(assetID: assetID), .user, ad.surface.opensClickThroughs ? .action(when) : .never(Self.noClickThroughs))
+    private mutating func addClick(assetID: Int?, _ when: String, aliases: [AdLifecycleEvent] = []) {
+        add(.click(assetID: assetID), .user, ad.surface.opensClickThroughs ? .action(when) : .never(Self.noClickThroughs), aliases: aliases)
     }
 
     static let noClickThroughs = "a connected TV opens no click-throughs"
@@ -112,7 +112,8 @@ struct ExpectedEventsBuilder {
         let hasVideo = native.assets.contains { if case .video = $0.content { true } else { false } }
         add(.viewable(.video50), .automatic, hasVideo ? .inView(percent: 50, seconds: 2, adIndex: 0) : .never("the ad has no video asset"))
         if ad.vast != nil { addVAST(isBidVAST: false) }
-        addClick(assetID: nil, "when the user taps the ad")
+        let unlinked = native.assets.filter { $0.link == nil }.prefix(ExpectedEvents.Limits.nativeAssets)
+        addClick(assetID: nil, "when the user taps the ad", aliases: unlinked.map { .click(assetID: $0.id) })
         let linked = native.assets.filter { $0.link != nil }
         for asset in linked.prefix(ExpectedEvents.Limits.nativeAssets) {
             addClick(assetID: asset.id, "when the user taps asset \(asset.id)")

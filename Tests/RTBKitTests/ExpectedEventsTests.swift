@@ -183,6 +183,14 @@ struct ExpectedNativeEventsTests {
         ])
     }
 
+    /// Native 1.2 §5.4: an asset without a link of its own is clicked as the ad.
+    @Test func aTapOnAnAssetWithoutALinkIsTheAdsClick() {
+        let catalogue = Expected.catalogue(candidate, native: native)
+        let progress = Progress(stage: .onDevice, fired: [.click(assetID: 1): 2])
+        #expect(Expected.state(.click(assetID: nil), in: catalogue, progress) == .fired(times: 2))
+        #expect(Expected.state(.click(assetID: 4), in: catalogue, progress) == .notYet("when the user taps asset 4"))
+    }
+
     /// A Native video is measured as event 4 of the ad; it shows no companions and its picture is the Native ad's click.
     @Test func aNativeVideosOwnEvents() async {
         var ad = native

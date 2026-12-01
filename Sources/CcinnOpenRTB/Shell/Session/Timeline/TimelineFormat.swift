@@ -10,6 +10,8 @@ struct RequestOutcome: Equatable, Sendable {
         case recorded
         /// Opened on the device, or by the Mac's browser.
         case opened
+        /// Content: the ad's documents and media, from the network or this Mac.
+        case loaded
         case sent
         case pending
         /// Not sent though the session was in Real mode, or refused.
@@ -22,6 +24,7 @@ struct RequestOutcome: Equatable, Sendable {
             switch self {
             case .recorded: "recorded"
             case .opened: "opened"
+            case .loaded: "loaded"
             case .sent: "sent"
             case .pending: "in flight"
             case .withheld: "not sent"
@@ -39,9 +42,13 @@ struct RequestOutcome: Equatable, Sendable {
             (kind, text) = (.pending, "in flight")
         case let .completed(status):
             let took = entry.duration.map { " in " + Format.duration(seconds: $0) } ?? ""
-            (kind, text) = status >= 400 ? (.failed, "HTTP \(status)" + took)
-                : entry.delivery == .local ? (.sent, "loaded on this Mac")
-                : (.sent, (status > 0 ? "HTTP \(status)" : "loaded") + took)
+            if status >= 400 {
+                (kind, text) = (.failed, "HTTP \(status)" + took)
+            } else if entry.delivery == .local {
+                (kind, text) = (.loaded, "loaded on this Mac")
+            } else {
+                (kind, text) = (entry.category == .content ? .loaded : .sent, (status > 0 ? "HTTP \(status)" : "loaded") + took)
+            }
         case let .failed(message):
             (kind, text) = (.failed, "failed: " + message)
         case .blocked:
@@ -98,9 +105,8 @@ enum TimelineFormat {
         let value = min(359_999, max(0, seconds))
         let locale = Locale(identifier: "en_US_POSIX")
         if value < 59.995 { return String(format: "+%.2f s", locale: locale, value) }
-        let tenths = (value * 10).rounded(.down) / 10
-        let minutes = Int(tenths / 60)
-        return String(format: "+%d:%04.1f", locale: locale, minutes, tenths - Double(minutes) * 60)
+        let tenths = Int(value * 10)
+        return String(format: "+%d:%02d.%d", locale: locale, tenths / 600, tenths / 10 % 60, tenths % 10)
     }
 
     static func timeOfDay(_ date: Date) -> String {

@@ -73,6 +73,50 @@ struct TimelineViewsTests {
         return bitmap
     }
 
+    /// Everything in a play, everything open: nothing is wider than the panel.
+    @Test(arguments: [320.0, 400.0]) func fitsTheWidthOfANarrowPanel(width: Double) async throws {
+        let long = try await longSession()
+        let (playing, player, _) = try await playingSession()
+        defer { player.teardown() }
+        for session in [long.session, playing.session] {
+            let model = TimelineViewModel()
+            for entry in session.lifecycleLog { model.toggle(row: entry.id) }
+            for section in session.timelineSections() {
+                for group in [ExpectedList.Group.onlyIf, .notApplicable] { model.toggle(group, in: section.id) }
+                for item in section.expected.notYet + section.expected.onlyIf + section.expected.notApplicable { model.toggle(item.id, in: section.id) }
+                let view = VStack(spacing: 0) { TimelineSectionView(section: section, isNewest: true, session: session, model: model) }
+                let size = NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 100_000))
+                #expect(size.width <= width, "\(section.play?.title ?? "") is \(size.width) pt wide")
+                #expect(size.height > 60)
+            }
+        }
+        let pane = NSHostingController(rootView: LogPane(session: long.session)).sizeThatFits(in: CGSize(width: width, height: 800))
+        #expect(pane.width <= width, "the bar is \(pane.width) pt wide")
+    }
+
+    @Test func aClickOpensARowAndClosesAPlay() async throws {
+        let (playing, player, _) = try await playingSession()
+        defer { player.teardown() }
+        let model = TimelineViewModel()
+        let window = ClickWindow(LogPane(session: playing.session, model: model), size: CGSize(width: 360, height: 900))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        // Down the rows under the header until one with requests opens (none has selectable text before that).
+        var y = 160.0
+        let opened = await Wait.until(timeout: .seconds(60)) {
+            window.click(x: 180, y: y)
+            y = y >= 420 ? 160 : y + 14
+            return !model.openRows.isEmpty
+        }
+        #expect(opened)
+        let play = try #require(playing.session.timeline.currentPlay).id
+        let closed = await Wait.until(timeout: .seconds(60)) {
+            window.click(x: 60, y: 84)
+            return !model.isOpen(play: play, isNewest: true)
+        }
+        #expect(closed)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CCINN_LOG_SNAPSHOTS"] != nil))
     func snapshots() async throws {
         let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CCINN_LOG_SNAPSHOTS"] ?? NSTemporaryDirectory(), isDirectory: true)

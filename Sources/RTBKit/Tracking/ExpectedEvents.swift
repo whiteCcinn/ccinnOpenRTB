@@ -170,14 +170,18 @@ public struct ExpectedEvent: Sendable, Hashable, Identifiable {
     public var requestCount: Int
     /// The declared duration of its VAST ad, in seconds.
     public var duration: Double?
+    /// Events that send the same (a tap on a Native asset without a link of its own is a click on the ad).
+    public var aliases: [AdLifecycleEvent]
 
-    public init(subject: Subject, trigger: Trigger, moment: Moment, requests: [Request] = [], requestCount: Int? = nil, duration: Double? = nil) {
+    public init(subject: Subject, trigger: Trigger, moment: Moment, requests: [Request] = [], requestCount: Int? = nil, duration: Double? = nil,
+                aliases: [AdLifecycleEvent] = []) {
         self.subject = subject
         self.trigger = trigger
         self.moment = moment
         self.requests = requests
         self.requestCount = requestCount ?? requests.count
         self.duration = duration
+        self.aliases = aliases
     }
 
     public var id: Subject { subject }

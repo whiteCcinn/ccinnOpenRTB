@@ -22,10 +22,11 @@ extension AdSession {
     func timelinePhaseChanged() {
         switch phase {
         case .idle, .lost:
-            break
+            return
         case let .preparing(step):
             timeline.setStage(.preparing)
             if step != Self.preparingStep { log(step, origin: "simulator", outcome: .note) }
+            return
         case .ready:
             timeline.setStage(.onDevice)
             switch prepared?.vast {
@@ -41,7 +42,7 @@ extension AdSession {
         case let .failed(reason):
             noteNotRendered(reason)
         }
-        if phase != .idle { expectEvents() }
+        expectEvents()
     }
 
     func noteNotRendered(_ reason: String) {
