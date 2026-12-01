@@ -309,6 +309,25 @@ struct NetworkListTests {
         #expect(fixture.log.selection == nil)
     }
 
+    /// A row that stays is redrawn when its request changes, also while others arrive below it.
+    @Test func aRowShowsWhatItsRequestBecame() async throws {
+        let list = List()
+        defer { list.window.close() }
+        list.fixture.monitor.mode = .real
+        let id = list.fixture.tracker(.error, "jstracker", "https://track.example.com/tag.js", script: true)
+        func status(_ row: Int) -> String? {
+            guard let table = list.table, row < table.numberOfRows else { return nil }
+            let cell = table.view(atColumn: table.column(withIdentifier: NSUserInterfaceItemIdentifier(NetworkListColumn.status.rawValue)), row: row,
+                                  makeIfNecessary: true) as? NSTableCellView
+            return cell?.textField?.stringValue
+        }
+        // The mark of Real mode, then the request the renderer has not reported yet.
+        #expect(await Wait.until(timeout: .seconds(60)) { list.table?.numberOfRows == 2 && status(1) == "pending" }, "\(status(1) ?? "-")")
+        list.fixture.monitor.finishRendererLoad(id, status: 404)
+        list.fill(2)
+        #expect(await Wait.until(timeout: .seconds(60)) { list.table?.numberOfRows == 4 && status(1) == "404" }, "\(status(1) ?? "-")")
+    }
+
     @Test func theListFollowsUntilTheUserScrollsUp() async throws {
         let list = List()
         defer { list.window.close() }

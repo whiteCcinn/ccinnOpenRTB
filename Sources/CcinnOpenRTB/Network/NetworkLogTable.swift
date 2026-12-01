@@ -188,7 +188,7 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         let change = NetworkRowChange.between(old, new)
         rows = new
         if !change.isEmpty {
-            if change.removed.count + change.inserted.count > Self.maximumInsertion {
+            if old.isEmpty || change.removed.count + change.inserted.count > Self.maximumInsertion {
                 isSelecting = true
                 table.reloadData()
                 isSelecting = false
@@ -201,7 +201,7 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
                 isSelecting = false
             }
         }
-        refreshVisibleRows()
+        refreshVisibleRows(since: old, change)
         return new.count != old.count || !change.isEmpty
     }
 
@@ -211,11 +211,13 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         return change.isAppend(to: old.count) ? .effectFade : [.effectFade, .slideDown]
     }
 
-    /// Rows on screen whose content changed; a cell compares before it draws again.
-    private func refreshVisibleRows() {
+    /// Rows on screen that stayed and whose content changed.
+    private func refreshVisibleRows(since old: [NetworkRow], _ change: NetworkRowChange) {
         let visible = table.rows(in: table.visibleRect)
         guard visible.length > 0 else { return }
-        for index in visible.location..<min(NSMaxRange(visible), rows.count) {
+        for index in visible.location..<min(NSMaxRange(visible), rows.count) where !change.inserted.contains(index) {
+            let before = index < change.inserted.lowerBound ? index : index - change.inserted.count + change.removed.count
+            if old.indices.contains(before), old[before] == rows[index] { continue }
             if let rowView = table.rowView(atRow: index, makeIfNecessary: false) as? NetworkLogRowView { style(rowView, rows[index]) }
             for column in 0..<table.numberOfColumns {
                 guard let cell = table.view(atColumn: column, row: index, makeIfNecessary: false) as? NSTableCellView else { continue }

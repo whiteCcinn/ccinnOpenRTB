@@ -77,9 +77,9 @@ struct NetworkChip: View {
             .lineLimit(1)
             .padding(.horizontal, 8)
             .frame(height: 20)
-            .background(fill, in: Capsule())
-            .overlay { if isOn { Capsule().strokeBorder(color.opacity(0.55), lineWidth: 1) } }
-            .contentShape(Capsule())
+            .background(fill, in: Capsule(style: .circular))
+            .overlay { if isOn { Capsule(style: .circular).strokeBorder(color.opacity(0.55), lineWidth: 1) } }
+            .contentShape(Capsule(style: .circular))
         }
         .buttonStyle(.plain)
         .fixedSize()

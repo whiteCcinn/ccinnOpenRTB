@@ -64,7 +64,10 @@ struct MainView: View {
         .focusedSceneValue(\.adSession, session)
         .onAppear { if remembersOffline { session.choose(.offline) } }
         .onChange(of: session.sessionMode) { _, mode in remembersOffline = mode == .offline }
-        .task { await LaunchCoordinator.run(session: session, openNetworkWindow: { openWindow(id: NetworkWindowScene.windowID) }) }
+        .task { await LaunchCoordinator.run(session: session, openNetworkWindow: {
+            NetworkPanelSettings.shared.override(.window)
+            openWindow.openNetworkWindow()
+        }) }
     }
 }
 
