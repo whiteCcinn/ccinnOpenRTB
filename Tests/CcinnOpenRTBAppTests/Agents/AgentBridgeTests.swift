@@ -107,6 +107,16 @@ struct AgentBridgeTests {
         #expect(await !client.call("list_sessions", arguments: [:]).isError, "and on again")
     }
 
+    /// An agent may connect and go for days: nothing of a connection stays.
+    @Test func aClosedConnectionIsReleased() async throws {
+        let stage = try Stage()
+        defer { stage.end() }
+        _ = await stage.client().call("list_sessions", arguments: [:])
+        weak let connection = try #require(stage.bridge.clients.first).connection
+        stage.bridge.clients.first.map(stage.bridge.disconnect)
+        #expect(await Wait.until(timeout: .seconds(60)) { connection == nil })
+    }
+
     @Test func anotherUsersProcessIsRefused() async throws {
         let stage = try Stage(allowsUser: { $0 != geteuid() })
         defer { stage.end() }

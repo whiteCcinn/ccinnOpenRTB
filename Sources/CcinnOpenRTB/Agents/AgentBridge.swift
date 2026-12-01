@@ -29,7 +29,7 @@ final class AgentBridge: SessionReporting {
         let since: Date
         fileprivate(set) var lastTool: String?
         fileprivate(set) var lastUsed: Date?
-        @ObservationIgnored fileprivate let connection: BridgeConnection
+        @ObservationIgnored let connection: BridgeConnection
         @ObservationIgnored fileprivate var hasIntroducedItself = false
         @ObservationIgnored fileprivate var calls = RateLimiter(limit: AgentLimits.callsPerMinute)
         @ObservationIgnored fileprivate var actions = RateLimiter(limit: AgentLimits.actionsPerMinute)
@@ -172,6 +172,8 @@ final class AgentBridge: SessionReporting {
         let connection = BridgeConnection(descriptor: descriptor) { event in
             if case .dropped = continuation.yield(event) { box.withLock { $0 }?.close() }
             if event == .closed {
+                // The connection holds this closure: it would never be released. Not inside the lock, where its end would run.
+                _ = box.withLock { $0.take() }
                 count.withLock { $0 -= 1 }
                 continuation.finish()
             }
