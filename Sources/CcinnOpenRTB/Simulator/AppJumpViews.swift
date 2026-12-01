@@ -336,9 +336,7 @@ private struct InAppBrowserScreen: View {
                 VStack(alignment: .leading, spacing: 14) {
                     statusLine
                     if let onFollow {
-                        Button("Follow redirects…", action: onFollow)
-                            .buttonStyle(.bordered)
-                            .help("Send this click's link and follow its redirects, after a confirmation")
+                        FollowRedirectsButton(action: onFollow)
                     }
                     FallbackBadge(visible: usedFallback)
                     LinkDetails(rows: [("Landing page", page.url), ("Host", page.host)] + (clickedURL.map { [("Clicked link", $0)] } ?? [])
@@ -392,6 +390,25 @@ private struct InAppBrowserScreen: View {
                 .font(.system(size: 14))
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// Simulated mode's offer to send this one click (after a confirmation), drawn as the device's own controls are.
+struct FollowRedirectsButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Follow redirects…")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Capsule().strokeBorder(Color.accentColor.opacity(0.6)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Send this click's link and follow its redirects, after a confirmation")
     }
 }
 

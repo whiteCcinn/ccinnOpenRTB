@@ -16,6 +16,13 @@ struct NavigationFollowTests {
                                  note: "Opens in the in-app browser", userConfirmed: userConfirmed, handsOver: Self.handsOver)
     }
 
+    /// Waits for `condition`; 60 s is a hang guard.
+    private func reached(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(60)
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(condition())
+    }
+
     @Test func onlyRealModeOnlineGetsAPermit() {
         #expect(DispatchPolicy.permit(for: .navigation, isScript: false, mode: .real) != nil)
         #expect(DispatchPolicy.permit(for: .navigation, isScript: false, mode: .simulated) == nil)
@@ -182,7 +189,7 @@ struct NavigationFollowTests {
         let monitor = makeMonitor(transport: transport)
         monitor.mode = .real
         let follow = try #require(begin(monitor))
-        while transport.requests.isEmpty { await Task.yield() }
+        try await reached { !transport.requests.isEmpty }
         monitor.cancelInFlightTrackers(reason: "a new render started")
         let outcome = await follow.outcome.value
         if case let .stopped(reason) = outcome.end { #expect(reason.contains("a new render started")) } else { Issue.record("\(outcome)") }
@@ -197,7 +204,7 @@ struct NavigationFollowTests {
         monitor.mode = .real
         let click = monitor.dispatch(tracker(.click, "https://t.example/click"), userAgent: deviceUA)
         let follow = try #require(begin(monitor))
-        while transport.requests.count < 2 { await Task.yield() }
+        try await reached { transport.requests.count >= 2 }
         monitor.cancelNavigation(follow.entryID, reason: "closed")
         _ = await follow.outcome.value
         await monitor.waitUntilIdle()

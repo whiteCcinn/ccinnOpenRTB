@@ -245,39 +245,32 @@ struct FollowQuestionTests {
         #expect(message(true).contains("sent as -1"))
     }
 
-    /// A real click on the button asks; without the offer there is no button.
+    /// A real click on the button asks. Only the button is clicked, and it is no AppKit control: on macOS 15 a mouse-down on
+    /// one (a bordered button, selectable text) waits in its own event loop for a mouse-up the test sends only afterwards.
     @Test func theButtonAsks() async throws {
-        let device = RendererFixtures.android
-        let layout = ScreenLayout(device: device, landscape: false, folded: false, spanned: false)
-        let size = CGSize(width: 412, height: 500)
         var asked = 0
-        func window(offered: Bool) -> ClickWindow {
-            ClickWindow(AppJumpView(foreground: DeviceForeground(screen: .browser(WebPage(url: "https://jump.example/", host: "jump.example", parameters: [])),
-                                                                 platform: .android, usedFallback: false, openedOnMac: false),
-                                    layout: layout, size: size, publisherApp: "P", onBack: {}, onFollow: offered ? { asked += 1 } : nil), size: size)
-        }
-        /// Clicks down the left side, where the button is, below the toolbar.
-        func sweep(_ window: ClickWindow) async {
-            for y in stride(from: CGFloat(90), to: 300, by: 6) { window.click(x: 60, y: y) }
-            try? await Task.sleep(for: .milliseconds(300))
-        }
-        func picture(_ window: ClickWindow) throws -> Data {
+        let window = ClickWindow(FollowRedirectsButton { asked += 1 }, size: CGSize(width: 240, height: 80))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        window.click(x: 120, y: 40)
+        #expect(await Wait.until(timeout: .seconds(60)) { asked == 1 })
+    }
+
+    @Test func theButtonIsDrawnOnlyWhereItIsOffered() async throws {
+        let layout = ScreenLayout(device: RendererFixtures.android, landscape: false, folded: false, spanned: false)
+        let size = CGSize(width: 412, height: 500)
+        func picture(offered: Bool) async throws -> Data {
+            let window = ClickWindow(AppJumpView(foreground: DeviceForeground(screen: .browser(WebPage(url: "https://jump.example/", host: "jump.example", parameters: [])),
+                                                                              platform: .android, usedFallback: false, openedOnMac: false),
+                                                 layout: layout, size: size, publisherApp: "P", onBack: {}, onFollow: offered ? {} : nil), size: size)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(300))
             let content = try #require(window.window.contentView)
             let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
             content.cacheDisplay(in: content.bounds, to: bitmap)
             return try #require(bitmap.tiffRepresentation)
         }
-        let without = window(offered: false)
-        try await Task.sleep(for: .milliseconds(300))
-        let plain = try picture(without)
-        await sweep(without)
-        without.close()
-        #expect(asked == 0)
-        let with = window(offered: true)
-        defer { with.close() }
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(try picture(with) != plain, "no dead button where it is not offered")
-        await sweep(with)
-        #expect(await Wait.until(timeout: .seconds(60)) { asked > 0 })
+        let without = try await picture(offered: false), with = try await picture(offered: true)
+        #expect(with != without, "no dead button where it is not offered")
     }
 }
