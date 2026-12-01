@@ -135,6 +135,10 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
   - 渲染失败或等待时用一行说明：无出价、没有标记、标记无法加载、win notice 需要真实模式、Native 无法读取、VAST 没有可播放的广告、图片或创意无法加载。
   - **Not yet** 列出广告还能产生的事件及其时机（"at 7.5 s of 15 s"、"after 1 s with 50 % in view"），以及每个事件会发出的请求。被阻碍的事件会说明原因（可见 30 %、已暂停、被 Google Play 覆盖、win notice 需要真实模式）；**Not applicable** 说明其余事件为什么在这里不会发生（没有监测链接、不可跳过、CTV 播放器不支持点击跳转）。尚未发生的事件绝不会被称为失败。
   - 模式与设备的变化显示为分隔线。可以显示全部、只显示产生了监测请求的行，或只显示问题；可按事件、URL 或来源搜索；可复制一行、一次播放或整条时间线的文本。日志保留最新的 500 行，并说明丢弃了多少行。
+- **录制并分享**：缩放菜单旁的 ● 按钮（**⌥⌘R**）录制模拟设备——设备上显示什么就录什么，包括 HTML 创意和视频——保存为带广告声音的 H.264 MP4，每秒 30 或 60 帧：
+  - 随时开始和停止；也可以在按钮旁的菜单中选择 **Record a Render**：自动渲染，并在广告关闭或视频播放结束后稍等片刻停止（横幅或 Native 广告：15 秒没有触摸后停止）。设备旋转、缩放或滚动时录制会跟随；默认 2 分钟后停止，可自行选择（最长 10 分钟）；设备上被触摸的位置会显示为柔和的圆圈。
+  - 录完后会循环播放预览：可以裁剪开头和结尾，然后 **Save…**、**Copy**、**Share…**、在访达中显示，或 **Export GIF**（每秒 12 帧，最宽 480 像素，最长 20 秒，并显示文件大小）。**Copy Screenshot**（⌥⌘C）和 **Save Screenshot…** 得到设备的 2× PNG 截图。设备周围可以是画布、白色或黑色。
+  - 不需要、也不会请求屏幕录制权限：macOS 允许应用截取自己的窗口（macOS 14.4 及以上；更早的系统仍可截图）。录制期间 macOS 会在标题栏显示共享标记。不会上传任何内容：录制文件在保存之前只放在临时文件夹中，退出应用时删除。
 - **规范校验**：检查器会按识别出的 OpenRTB、Native 和 VAST 版本检查响应：必填字段、类型错误、无效 URL、竞价请求要求安全创意时的非 HTTPS 监测链接、被 DSP 转义了两次的 `adm`（`openrtb.bid.adm.escaped`；设备无法读取，因此按收到的原样渲染）、缺少可播放的媒体文件、Wrapper 层数，以及属于其他版本的字段。每个问题都有严重级别、代码、说明和位置（JSON 指针或 VAST 元素路径）；点击即可在编辑器中显示该位置，转义的 JSON 和内嵌的 VAST 中也可以；有多个出价时，**This Bid** 只显示与所选出价有关的问题。
 - **离线可用的示例**：内置示例覆盖所有支持的格式和版本：HTML 与 MRAID（其中一个自带 OM 验证脚本，会把会话发给它的内容直接显示在广告上）、Native 1.0–1.2、VAST 2.0–4.2（包括 Wrapper 链、CTV Ad Pod 和音频广告）、OpenRTB 3.0，以及无出价响应。声明支持 OMID（API 框架 7）的请求会在 `source.ext.omidpn` / `omidpv` 中写明集成方。示例媒体在首次使用时于本机生成，并缓存在 `~/Library/Caches` 下：一段带时间码的 15 秒 1280×720 H.264 MP4、一段 15 秒 AAC 提示音，以及若干 PNG 图片。
 
@@ -354,6 +358,8 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
 | **⌃⌘N** | 在上次的位置显示或隐藏 Network 日志 |
 | **⌥⌘N** | Network 窗口 |
 | **⌃⌘T** | Network 窗口置顶 |
+| **⌥⌘R** | 录制设备、停止录制 |
+| **⌥⌘C** | 复制设备截图 |
 | **⌘K** | 清空 Network 日志 |
 | **⌘,** | 设置 |
 
@@ -404,7 +410,28 @@ dist/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --sample ortb26-vast42-verific
 | `--demo-network` | 用合成的记录填充 Network 窗口，无需渲染广告即可检查该窗口。 |
 | `--snapshot-network <file.png>` | 将 Network 窗口渲染为 PNG（可配合 `--snapshot-delay <秒>`、`--quit-after-snapshot`），无需屏幕录制权限。 |
 | `--network-layout list\|tree\|waterfall`、`--network-select <序号>` | 截图时使用的布局和选中的请求。 |
+| `--record <文件>` | 在示例渲染时录制设备，然后退出：`.mp4`、`.gif` 或 `.png`。见下文。 |
 | `--no-update-check` | 跳过自动更新检查。 |
+
+#### 文档素材
+
+`--record` 配合上面的参数，为内置示例生成视频、GIF 和截图。它拒绝真实模式，也拒绝内置示例以外的任何输入；写出文件后退出，退出状态码表示是否成功。
+
+```bash
+CcinnOpenRTB --sample ortb26-vast30-skippable --mode offline --no-update-check \
+  --record /tmp/vast.mp4 --record-sound --record-background white \
+  --record-steps "wait 3; tap 200,400; wait 2; back; wait 1; rotate; wait 2"
+```
+
+| 参数 | 作用 |
+|---|---|
+| `--record-seconds <秒>` | 录制时长（`.png`：多久之后截图，默认 3 秒）。不指定时，录到步骤执行完；没有步骤时，录到广告结束。 |
+| `--record-steps "…"` | 依次在设备上执行的步骤，用 `;` 分隔：`wait <秒>`、`tap <x>,<y>`、`drag <x>,<y> <x>,<y>`（设备屏幕上的点）、`back`、`rotate`、`fold`、`scroll <点>`（信息流）、`zoom fit\|<倍率>`、`visibility <0…1>`、`close`、`render`。 |
+| `--record-background window\|white\|black` | 设备周围的背景。 |
+| `--record-shape device\|square\|wide` | 画面形状（步骤中有旋转或折叠时默认为正方形）。 |
+| `--record-area device\|window` | 只录设备，或录整个主窗口。`--record-window <宽>x<高>` 设置窗口大小。 |
+| `--record-fps 30\|60`、`--record-sound`、`--record-no-touches` | 与菜单中的选项相同；默认不录声音。 |
+| `--record-width <像素>` | GIF 的宽度（默认 480，最大 1200）。 |
 
 ## 架构
 

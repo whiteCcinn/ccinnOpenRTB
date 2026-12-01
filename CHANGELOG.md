@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Bid list**: bids under their impressions in response order, with price, format, size, seat and an issue dot. A long id no longer pushes the price out.
 - **File ▸ Open…** (⌘O) and files dropped on (or pasted into) the Response and Request editors: JSON, XML, VAST, HTML, text and log files, at most 10 MB. An empty editor offers Paste, Open and three samples.
 - Warnings for trailing commas (`input.json.trailingComma`, `request.json.trailingComma`), and for an OpenRTB 3.0 `display.adm` that is VAST or Native.
+- **Record what the ad looked like, and share it.** The ● button in the simulator's header (⌥⌘R) records the simulated device — HTML creatives, video and the ad's sound included — as an H.264 MP4, and follows it when it turns, zooms or scrolls; **Record a Render** renders and stops when the ad is over. Touches show as a soft ring. The review loops the recording, cuts it, and saves, copies, shares or exports it as a GIF; **Copy Screenshot** (⌥⌘C) and **Save Screenshot…** give the device as a PNG. No screen-recording permission is needed or asked for (macOS 14.4 or later captures an app's own window without it; before, the screenshots work), and nothing is uploaded.
+  - `--record <file.mp4|.gif|.png>` with scripted steps makes documentation media from built-in samples. It refuses Real mode.
 
 ### Changed
 
