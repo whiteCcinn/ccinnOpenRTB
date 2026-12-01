@@ -26,21 +26,21 @@ public enum InputParser {
         return parsed
     }
 
-    static func parseResponse(_ text: String, request: BidRequestSummary?) -> ParsedInput {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return ParsedInput(kind: .empty) }
+    static func parseResponse(_ pasted: String, request: BidRequestSummary?) -> ParsedInput {
+        var pasted = pasted
+        pasted.makeContiguousUTF8() // one offset per step: a text bridged from an editor is UTF-16
         // Markup or a response copied out of a JSON string (a log line, an `adm` value) is read as it was before escaping.
-        if let unescaped = JSONEscapedText.unescaped(trimmed) {
-            let inner = unescaped.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if MarkupSniffer.startsLikeInput(inner) {
-                var parsed = parseUnescaped(inner, request: request)
-                let message = "The input is escaped\(timesPhrase(unescaped.levels)) as inside a JSON string (`\\\"`); it was read unescaped. "
-                    + "Format (⇧⌘F) unescapes the text itself."
-                parsed.issues.insert(ValidationIssue(.info, code: "input.unescaped", message: message, path: ""), at: 0)
-                return parsed
-            }
+        let document = InputDocument(pasted, unescapedWhen: MarkupSniffer.startsLikeInput)
+        if document.text.isEmpty { return ParsedInput(kind: .empty) }
+        var parsed = parse(document.text, map: SourceMap(pasted: pasted, trail: document.trail), request: request)
+        parsed.source = document.trail
+        if document.unescapedLevels > 0 {
+            let message = "The input is escaped\(timesPhrase(document.unescapedLevels)) as inside a JSON string (`\\\"`); it was read unescaped. "
+                + "Format (⇧⌘F) unescapes the text itself."
+            parsed.issues.insert(ValidationIssue(.info, code: "input.unescaped", message: message, path: ""), at: 0)
         }
-        return parseUnescaped(trimmed, request: request)
+        if parsed.candidates.isEmpty, parsed.noBidReason == nil { offerRecoveries(for: document, in: pasted, to: &parsed) }
+        return parsed
     }
 
     /// "", " twice", " 3 times".
@@ -52,34 +52,81 @@ public enum InputParser {
         }
     }
 
-    /// `trimmed` is not empty and has no surrounding whitespace.
-    private static func parseUnescaped(_ trimmed: String, request: BidRequestSummary?) -> ParsedInput {
-        if MarkupSniffer.isVASTDocument(trimmed) { return bareVAST(.xml(trimmed), kind: .vastMarkup, xml: trimmed, request: request) }
-        if MarkupSniffer.isHTTPURL(trimmed) { return bareVAST(.url(trimmed), kind: .vastURL, xml: nil, request: request) }
+    /// `document` is not empty and has no surrounding whitespace.
+    private static func parse(_ document: String, map: SourceMap, request: BidRequestSummary?) -> ParsedInput {
+        if MarkupSniffer.isVASTDocument(document) { return bareVAST(.xml(document), kind: .vastMarkup, xml: document, request: request) }
+        if MarkupSniffer.isHTTPURL(document) { return bareVAST(.url(document), kind: .vastURL, xml: nil, request: request) }
 
-        if trimmed.first == "{" || trimmed.first == "[" {
+        if document.first == "{" || document.first == "[" {
             let value: JSONValue
             do {
-                value = try JSONValue.parse(trimmed)
+                value = try JSONValue.parse(document)
             } catch {
-                var log = IssueLog()
-                if !log.nestedTooDeeply(error, code: "input.json.depth", severity: .error, in: .root, outcome: "The input was not parsed.") {
-                    log.error("input.json.invalid", error.description, at: .root)
-                }
-                return ParsedInput(kind: .invalid(error.description), issues: log.issues)
+                return invalidJSON(error, map: map)
             }
-            return parseJSON(value, text: trimmed, request: request)
+            var parsed = parseJSON(value, text: document, request: request)
+            parsed.issues.append(contentsOf: trailingCommas(in: document, map: map, code: "input.json.trailingComma", root: .root))
+            return parsed
         }
-        if trimmed.first == "<" { return bareHTML(trimmed, request: request) }
-        let reason = "Not an OpenRTB bid response, Native JSON, VAST XML, a VAST URL or HTML markup."
-        return ParsedInput(kind: .invalid(reason), issues: [ValidationIssue(.error, code: "input.unrecognized", message: reason, path: "")])
+        if document.first == "<" { return bareHTML(document, request: request) }
+        return invalid("Not an OpenRTB bid response, Native JSON, VAST XML, a VAST URL or HTML markup.")
+    }
+
+    private static func invalidJSON(_ error: JSONValue.ParseError, map: SourceMap) -> ParsedInput {
+        var log = IssueLog()
+        if log.nestedTooDeeply(error, code: "input.json.depth", severity: .error, in: .root, outcome: "The input was not parsed.") {
+            return ParsedInput(kind: .invalid(error.description), issues: log.issues)
+        }
+        let message = malformed(error, map: map)
+        return ParsedInput(kind: .invalid(message.text),
+                           issues: [ValidationIssue(.error, code: "input.json.invalid", message: message.text, path: error.pointer, position: message.position)])
+    }
+
+    /// What is wrong with malformed JSON, where it is in the pasted text.
+    static func malformed(_ error: JSONValue.ParseError, map: SourceMap) -> (text: String, position: TextPosition?) {
+        guard case let .malformed(detail) = error.reason, let position = error.position.flatMap({ map.position(of: $0.offset) }) else {
+            return (error.description, nil)
+        }
+        return (JSONValue.ParseError.malformed(detail, at: position), position)
+    }
+
+    /// The commas before a closing bracket: Foundation reads past them; RFC 8259 §4 and §5 do not allow them.
+    static func trailingCommas(in document: String, map: SourceMap, code: String, root: JSONPointer) -> [ValidationIssue] {
+        let report = JSONSyntaxScan.run(document)
+        guard report.failure == nil, report.trailingCommaCount > 0 else { return [] }
+        var issues = report.trailingCommas.map { comma in
+            let position = map.position(of: comma.offset)
+            return ValidationIssue(.warning, code: code,
+                                   message: "A trailing comma before `\(comma.bracket)`" + (position.map { " at \($0)" } ?? "")
+                                       + ": JSON does not allow it (RFC 8259) and a strict parser rejects the whole document. It is read without it.",
+                                   path: root.appending(pointer: comma.pointer).description, position: position)
+        }
+        let rest = report.trailingCommaCount - issues.count
+        if rest > 0 {
+            issues.append(ValidationIssue(.warning, code: code, message: "\(rest) more trailing comma\(rest == 1 ? "" : "s").", path: root.description))
+        }
+        return issues
+    }
+
+    /// An input without a bid: what it holds that could be read instead, for the user to choose, and what is broken in it.
+    private static func offerRecoveries(for document: InputDocument, in pasted: String, to parsed: inout ParsedInput) {
+        switch parsed.kind {
+        case .invalid: break
+        case .bidResponse: guard parsed.issues.contains(where: { $0.code == "openrtb.response.seatbid.missing" }) else { return }
+        default: return
+        }
+        let found = InputRecoveryScan.run(document, in: pasted)
+        parsed.recoveries = found.recoveries
+        guard let broken = found.brokenJSON, document.text.first != "{", document.text.first != "[" else { return }
+        let start = TextPosition(offset: broken.start, in: pasted)
+        let end = TextPosition(offset: broken.failure.offset, in: pasted)
+        parsed.issues.append(ValidationIssue(.error, code: "input.json.invalid",
+                                             message: "The JSON that starts at \(start) is not valid at \(end): \(broken.failure.detail).",
+                                             path: broken.failure.pointer, position: end))
     }
 
     private static func parseJSON(_ value: JSONValue, text: String, request: BidRequestSummary?) -> ParsedInput {
-        guard case let .object(members) = value else {
-            let reason = "The JSON is not an object."
-            return ParsedInput(kind: .invalid(reason), issues: [ValidationIssue(.error, code: "input.unrecognized", message: reason, path: "")])
-        }
+        guard case let .object(members) = value else { return invalid("The JSON is an array, not a bid response (an object with `seatbid`).") }
         var log = IssueLog()
         let root = JSONObjectReader(members, at: .root, domain: "openrtb")
         if case let .object(envelopeMembers)? = root.raw("openrtb") {
@@ -97,7 +144,20 @@ public enum InputParser {
             return decoder.decode(root)
         }
         if MarkupSniffer.isNativeObject(value) { return bareNative(text, request: request) }
-        return invalid("The JSON is neither an OpenRTB bid response nor Native markup.")
+        return invalid(unrecognized(members))
+    }
+
+    /// What an object that is neither a bid response nor Native markup is, as far as its members tell.
+    private static func unrecognized(_ members: [String: JSONValue]) -> String {
+        if members["impid"] != nil || (members["item"] != nil && members["media"] != nil) {
+            return "This is a bid on its own, not a bid response: a response holds it in `seatbid[].bid[]`."
+        }
+        if case .array? = members["bid"] { return "This is one member of `seatbid`, not a bid response." }
+        let shownNames = 6
+        let names = members.keys.sorted()
+        let list = names.prefix(shownNames).map { "`\($0.prefix(40))`" }.joined(separator: ", ") + (names.count > shownNames ? ", …" : "")
+        let what = "The JSON is neither an OpenRTB bid response (an object with `seatbid`) nor Native markup"
+        return what + (names.isEmpty ? ": it is an empty object." : ": its members are \(list).")
     }
 
     private static func invalid(_ reason: String) -> ParsedInput {

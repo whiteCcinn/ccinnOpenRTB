@@ -109,6 +109,7 @@ struct OpenRTB2Decoder {
                                     size: Self.size(bid, log: &log), format: format, markup: markup, winURL: winURL, billingURL: billingURL,
                                     lossURL: lossURL, expirySeconds: bid.int("exp", log: &log), markupType: markupType, ext: bid.raw("ext"))
         if candidate.size == nil, format == .banner { candidate.size = impression?.size }
+        candidate.apparentMarkup = sniffed.flatMap { ApparentMarkup.contradicting(markup, sniffed: $0) }
         if case let .native(json) = markup {
             ResponseChecks.nativeMarkup(json, impression: impression, at: pointer.appending("adm"), log: &log)
         }

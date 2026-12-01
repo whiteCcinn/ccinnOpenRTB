@@ -14,50 +14,60 @@ public enum JSONEscapedText {
         public var text: String
         /// How many times it was decoded: 2 when it was escaped twice.
         public var levels: Int
+        /// The bytes each decoding read, outermost first: each range is of the text the one before it produced.
+        var bodies: [Range<Int>]
     }
 
     /// `text` decoded while it is still unambiguously escaped, at most `maxLevels` times; `nil` when it is not escaped.
     public static func unescaped(_ text: String, maxLevels: Int = 3) -> Unescaped? {
         var current = Array(text.utf8)
-        var levels = 0
-        while levels < maxLevels, let decoded = decodeOnce(current) {
+        var bodies: [Range<Int>] = []
+        while bodies.count < maxLevels, let (decoded, body) = decodeOnce(current) {
             current = decoded
-            levels += 1
+            bodies.append(body)
         }
-        guard levels > 0 else { return nil }
-        return Unescaped(text: String(decoding: current, as: UTF8.self), levels: levels)
+        guard !bodies.isEmpty else { return nil }
+        return Unescaped(text: String(decoding: current, as: UTF8.self), levels: bodies.count, bodies: bodies)
     }
 
-    private static func decodeOnce(_ bytes: [UInt8]) -> [UInt8]? {
+    private static func decodeOnce(_ bytes: [UInt8]) -> (decoded: [UInt8], body: Range<Int>)? {
         var start = 0
         var end = bytes.count
         while start < end, isSpace(bytes[start]) { start += 1 }
         while end > start, isSpace(bytes[end - 1]) { end -= 1 }
         guard start < end else { return nil }
-        if end - start >= 2, bytes[start] == .quote, bytes[end - 1] == .quote, let decoded = decodedBody(bytes[(start + 1)..<(end - 1)]) {
-            return decoded
+        if end - start >= 2, bytes[start] == .quote, bytes[end - 1] == .quote {
+            let body = (start + 1)..<(end - 1)
+            if let decoded = decodedBody(bytes[body]) { return (decoded, body) }
         }
         // Decoding fails at the first raw quote, which real markup and JSON have early; the signal is checked after.
         guard let decoded = decodedBody(bytes[start..<end]), hasEscapingSignal(bytes[start..<end]) else { return nil }
-        return decoded
+        return (decoded, start..<end)
     }
 
     /// The contents of a JSON string (no surrounding quotes) decoded; `nil` on a raw `"`, a control character other than
     /// tab and line breaks, or an invalid escape.
-    private static func decodedBody(_ body: ArraySlice<UInt8>) -> [UInt8]? {
+    static func decodedBody(_ body: ArraySlice<UInt8>) -> [UInt8]? {
+        let (output, end) = decode(body)
+        return end == body.endIndex ? output : nil
+    }
+
+    /// Decodes `body` as far as it is the contents of a JSON string (see `decodedBody`), or until `limit` bytes came out;
+    /// `end`: where in `body` that was.
+    static func decode(_ body: ArraySlice<UInt8>, limit: Int = .max) -> (output: [UInt8], end: Int) {
         var output: [UInt8] = []
         var index = body.startIndex
         let end = body.endIndex
-        while index < end {
+        while index < end, output.count < limit {
             let byte = body[index]
-            if byte == .quote { return nil }
-            if byte < 0x20, byte != .tab, byte != .lineFeed, byte != .carriageReturn { return nil }
+            if byte == .quote { return (output, index) }
+            if byte < 0x20, byte != .tab, byte != .lineFeed, byte != .carriageReturn { return (output, index) }
             guard byte == .backslash else {
                 output.append(byte)
                 index += 1
                 continue
             }
-            guard index + 1 < end else { return nil }
+            guard index + 1 < end else { return (output, index) }
             switch body[index + 1] {
             case .quote: output.append(.quote)
             case .backslash: output.append(.backslash)
@@ -68,7 +78,7 @@ public enum JSONEscapedText {
             case UInt8(ascii: "r"): output.append(.carriageReturn)
             case UInt8(ascii: "t"): output.append(.tab)
             case UInt8(ascii: "u"):
-                guard let unit = hexUnit(body, at: index + 2) else { return nil }
+                guard let unit = hexUnit(body, at: index + 2) else { return (output, index) }
                 index += 6
                 var scalar: Unicode.Scalar? = Unicode.Scalar(unit)
                 if (0xD800...0xDBFF).contains(unit) {
@@ -82,11 +92,11 @@ public enum JSONEscapedText {
                 UTF8.encode(scalar ?? "\u{FFFD}") { output.append($0) }
                 continue
             default:
-                return nil
+                return (output, index)
             }
             index += 2
         }
-        return output
+        return (output, index)
     }
 
     private static func hexUnit(_ bytes: ArraySlice<UInt8>, at index: Int) -> UInt16? {
@@ -99,7 +109,7 @@ public enum JSONEscapedText {
         return value
     }
 
-    private static func hexValue(_ byte: UInt8) -> UInt8? {
+    static func hexValue(_ byte: UInt8) -> UInt8? {
         switch byte {
         case UInt8(ascii: "0")...UInt8(ascii: "9"): byte - UInt8(ascii: "0")
         case UInt8(ascii: "a")...UInt8(ascii: "f"): byte - UInt8(ascii: "a") + 10
