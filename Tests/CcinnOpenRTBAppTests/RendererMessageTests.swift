@@ -21,8 +21,8 @@ struct RendererMessageTests {
 
     private static let places = [
         Place(name: "banner", size: CGSize(width: 320, height: 50)), Place(name: "narrow banner", size: CGSize(width: 180, height: 50)),
-        Place(name: "in-feed", size: CGSize(width: 300, height: 250)), Place(name: "phone", size: CGSize(width: 402, height: 500), isFullScreen: true),
-        Place(name: "TV", size: CGSize(width: 640, height: 360), scale: 2, isFullScreen: true),
+        Place(name: "in-feed", size: CGSize(width: 300, height: 250)), Place(name: "phone", size: CGSize(width: 402, height: 300), isFullScreen: true),
+        Place(name: "TV", size: CGSize(width: 480, height: 270), scale: 1.5, isFullScreen: true),
     ]
 
     private func message(_ place: Place, over ground: Color) -> some View {
@@ -32,43 +32,50 @@ struct RendererMessageTests {
             .background(ground)
     }
 
+    private func drawn(_ places: [Place], over ground: Color, dark: Bool) async throws -> (picture: Readability, areas: [CGRect]) {
+        try await ViewPicture.readable(places.map { AnyView(message($0, over: ground)) }, sizes: places.map(\.size), dark: dark)
+    }
+
     @Test(arguments: [false, true])
     func readsOnEveryGround(dark: Bool) async throws {
-        for place in Self.places {
-            let onWhite = try Readability(try await ViewPicture.bitmap(of: message(place, over: .white), size: place.size, dark: dark))
-            let onRed = try Readability(try await ViewPicture.bitmap(of: message(place, over: .red), size: place.size, dark: dark))
-            #expect(onWhite.matches(onRed), "\(place.name): what is behind shows through")
-            let lines = onWhite.lines()
+        let (onWhite, areas) = try await drawn(Self.places, over: .white, dark: dark)
+        let (onRed, _) = try await drawn(Self.places, over: .red, dark: dark)
+        for (place, area) in zip(Self.places, areas) {
+            #expect(onWhite.matches(onRed, in: area), "\(place.name): what is behind shows through")
+            let lines = onWhite.lines(in: area)
             #expect(!lines.isEmpty, "\(place.name): nothing is drawn")
             for line in lines { #expect(line >= Self.readable, "\(place.name), dark \(dark): \(lines)") }
             #expect(lines.contains { $0 >= 10 }, "\(place.name), dark \(dark): the title is faint: \(lines)")
         }
     }
 
-    /// A full-screen ad's backdrop is black: a light message would be a flash of white on it.
+    /// A full-screen ad's backdrop is black: a light message would be a flash of white on it. An inline one follows the
+    /// appearance.
     @Test func isDarkOnAFullScreenSurfaceInBothAppearances() async throws {
-        let place = Place(name: "phone", size: CGSize(width: 402, height: 778), isFullScreen: true)
-        let light = try Readability(try await ViewPicture.bitmap(of: message(place, over: .black), size: place.size, dark: false))
-        let dark = try Readability(try await ViewPicture.bitmap(of: message(place, over: .black), size: place.size, dark: true))
-        #expect(light.matches(dark))
-        let inline = Place(name: "in-feed", size: CGSize(width: 300, height: 250))
-        let inlineLight = try Readability(try await ViewPicture.bitmap(of: message(inline, over: .black), size: inline.size, dark: false))
-        let inlineDark = try Readability(try await ViewPicture.bitmap(of: message(inline, over: .black), size: inline.size, dark: true))
-        #expect(!inlineLight.matches(inlineDark), "an inline message follows the appearance")
+        let places = [Place(name: "phone", size: CGSize(width: 300, height: 400), isFullScreen: true), Place(name: "in-feed", size: CGSize(width: 300, height: 250))]
+        let (light, areas) = try await drawn(places, over: .black, dark: false)
+        let (dark, _) = try await drawn(places, over: .black, dark: true)
+        #expect(light.matches(dark, in: areas[0]) && !light.matches(dark, in: areas[1]))
     }
 
     /// The renderers' root says which surface it is.
-    @Test(arguments: [(Placement.interstitial, true), (.rewarded, true), (.ctvInstream, true), (.inlineBanner, false), (.inFeed, false)])
-    func theRootTellsTheSurface(placement: Placement, isFullScreen: Bool) async throws {
-        // No markup: the root's own message.
-        let size = CGSize(width: 320, height: 250)
-        var request = RendererFixtures.request(.none)
-        request.placement = placement
-        request.adSize = size
+    @Test func theRootTellsTheSurface() async throws {
+        let placements: [(Placement, Bool)] = [(.interstitial, true), (.rewarded, true), (.ctvInstream, true), (.inlineBanner, false), (.inFeed, false)]
+        let size = CGSize(width: 320, height: 120)
         let host = RecordingHost()
-        let light = try Readability(try await ViewPicture.bitmap(of: RendererRoot(request: request, host: host), size: size, dark: false))
-        let dark = try Readability(try await ViewPicture.bitmap(of: RendererRoot(request: request, host: host), size: size, dark: true))
-        #expect(light.matches(dark) == isFullScreen, "\(placement)")
+        // No markup: the root's own message.
+        let roots = placements.map { placement, _ -> AnyView in
+            var request = RendererFixtures.request(.none)
+            request.placement = placement
+            request.adSize = size
+            return AnyView(RendererRoot(request: request, host: host))
+        }
+        let sizes = placements.map { _ in size }
+        let (light, areas) = try await ViewPicture.readable(roots, sizes: sizes, dark: false)
+        let (dark, _) = try await ViewPicture.readable(roots, sizes: sizes, dark: true)
+        for (index, (placement, isFullScreen)) in placements.enumerated() {
+            #expect(light.matches(dark, in: areas[index]) == isFullScreen, "\(placement)")
+        }
     }
 
     @Test(arguments: [ColorScheme.light, .dark])

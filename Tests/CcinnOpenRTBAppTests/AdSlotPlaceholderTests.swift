@@ -88,30 +88,34 @@ struct AdSlotPlaceholderTests {
             .background(ground)
     }
 
-    /// The middle of the slot (its card, or all of a small slot but its outline), in pixels.
-    private func cardRect(_ picture: Readability, size: CGSize) -> CGRect {
-        let scale = CGFloat(picture.width) / size.width
+    /// The middle of the slot at `area`: in its card, or all of a small slot but its outline (pixels).
+    private func cardRect(in area: CGRect, size: CGSize) -> CGRect {
+        let scale = area.width / size.width
         let isFloating = size.width >= AdSlotPlaceholder.floatingCardSize.width && size.height >= AdSlotPlaceholder.floatingCardSize.height
         let text = AdSlotPlaceholder.textScale(for: size)
         let card = isFloating ? CGSize(width: 240 * text, height: 100 * text) : CGSize(width: size.width - 8, height: size.height - 8)
-        return CGRect(x: (size.width - card.width) / 2 * scale, y: (size.height - card.height) / 2 * scale, width: card.width * scale, height: card.height * scale)
+        return CGRect(x: area.midX - card.width / 2 * scale, y: area.midY - card.height / 2 * scale, width: card.width * scale, height: card.height * scale)
+    }
+
+    private func drawn(_ contexts: [AdSlotMessage.Context], size: CGSize, over ground: Color, dark: Bool) async throws -> (picture: Readability, areas: [CGRect]) {
+        try await ViewPicture.readable(contexts.map { AnyView(placeholder($0, size: size, over: ground)) }, sizes: contexts.map { _ in size }, dark: dark)
     }
 
     /// Every phase, at the sizes slots have: nothing behind shows through the card, and each line on it reads.
     @Test(arguments: [false, true])
     func readsInEveryPhase(dark: Bool) async throws {
-        for size in [CGSize(width: 320, height: 50), CGSize(width: 300, height: 250), CGSize(width: 402, height: 400), CGSize(width: 720, height: 405)] {
-            for context in Self.contexts {
-                let overWhite = try Readability(try await ViewPicture.bitmap(of: placeholder(context, size: size, over: .white), size: size, dark: dark))
-                let card = cardRect(overWhite, size: size)
-                let lines = overWhite.lines(in: card)
+        for size in [CGSize(width: 320, height: 50), CGSize(width: 300, height: 250), CGSize(width: 402, height: 330), CGSize(width: 720, height: 405)] {
+            let (picture, areas) = try await drawn(Self.contexts, size: size, over: .white, dark: dark)
+            for (context, area) in zip(Self.contexts, areas) {
+                let lines = picture.lines(in: cardRect(in: area, size: size))
                 #expect(!lines.isEmpty, "\(size) \(context.phase): nothing is drawn")
                 #expect(lines.allSatisfy { $0 >= 4.5 }, "\(size), \(context.phase), dark \(dark): \(lines)")
-                // The ground is every phase's: one is enough (and a spinner turns between two pictures).
-                guard context.phase == .idle, context.hasBid, context.mode == .simulated else { continue }
-                let overRed = try Readability(try await ViewPicture.bitmap(of: placeholder(context, size: size, over: .red), size: size, dark: dark))
-                #expect(overWhite.matches(overRed, in: card), "\(size), \(context.phase): what is behind shows through")
             }
+            // The ground is every phase's: one is enough (and a spinner turns between two pictures).
+            let still = [Self.contexts[1]]
+            let (white, whiteAreas) = try await drawn(still, size: size, over: .white, dark: dark)
+            let (red, _) = try await drawn(still, size: size, over: .red, dark: dark)
+            #expect(white.matches(red, in: cardRect(in: whiteAreas[0], size: size)), "\(size): what is behind shows through")
         }
     }
 

@@ -21,6 +21,27 @@ enum ViewPicture {
         return bitmap
     }
 
+    /// Several views in one picture, one under the other (a window and a drawing for each would hold the main actor for
+    /// long), as what can be read on them, and where each is (pixels).
+    static func readable(_ views: [AnyView], sizes: [CGSize], dark: Bool = false) async throws -> (picture: Readability, areas: [CGRect]) {
+        let width = sizes.map(\.width).max() ?? 1
+        let height = sizes.map(\.height).reduce(0, +)
+        let stack = VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(views.enumerated()), id: \.offset) { index, view in
+                view.frame(width: sizes[index].width, height: sizes[index].height)
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+        let bitmap = try await bitmap(of: stack, size: CGSize(width: width, height: height), dark: dark)
+        let scale = CGFloat(bitmap.pixelsWide) / width
+        var top: CGFloat = 0
+        let areas = sizes.map { size -> CGRect in
+            defer { top += size.height }
+            return CGRect(x: 0, y: top * scale, width: size.width * scale, height: size.height * scale)
+        }
+        return (try await Readability.of(bitmap), areas)
+    }
+
     /// Where pictures go when `CCINN_POLISH_SNAPSHOTS=<dir>` is set.
     nonisolated static var directory: URL? {
         ProcessInfo.processInfo.environment["CCINN_POLISH_SNAPSHOTS"].map { URL(fileURLWithPath: $0, isDirectory: true) }

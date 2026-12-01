@@ -10,8 +10,14 @@ struct Readability {
     /// sRGB, 8 bits each, row by row from the top.
     private let pixels: [UInt32]
 
-    init(_ bitmap: NSBitmapImageRep) throws {
+    /// Read off the main actor, which other tests' web views wait for.
+    @MainActor
+    static func of(_ bitmap: NSBitmapImageRep) async throws -> Readability {
         let image = try #require(bitmap.cgImage)
+        return try await Task.detached { try Readability(image) }.value
+    }
+
+    init(_ image: CGImage) throws {
         let width = image.width
         let height = image.height
         var pixels = [UInt32](repeating: 0, count: width * height)

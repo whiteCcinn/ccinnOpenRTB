@@ -206,8 +206,6 @@ struct InspectorPlayTests {
         #expect(marked.count < Set(all.map(\.template)).count, "some have not fired")
         // Simulated: none of them was sent.
         #expect(all.flatMap(firings.firings).allSatisfy { $0.kind == .recorded })
-        let html = NSHostingController(rootView: InspectorPane(session: session)).sizeThatFits(in: CGSize(width: 420, height: 700))
-        #expect(html.width <= 420)
     }
 
     /// The outline's keys, as the table it is drawn with gets them.
@@ -238,6 +236,13 @@ struct InspectorPlayTests {
         #expect(await press("\u{F702}", code: 123, until: closed), "← closes")
         #expect(await press("\u{F703}", code: 124, until: all), "→ opens")
         #expect(await press("\r", code: 36, until: closed), "Return toggles")
+    }
+
+    @Test func fitsTheNarrowestPanel() async throws {
+        let harness = AcceptanceSession(transport: CountingTransport())
+        try await harness.render(#require(SampleLibrary.sample(id: "ortb25-banner-html")))
+        let size = NSHostingController(rootView: InspectorPane(session: harness.session)).sizeThatFits(in: CGSize(width: 420, height: 700))
+        #expect(size.width <= 420)
     }
 
     @Test func noPlayOfTheBidMarksNothing() async throws {
