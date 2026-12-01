@@ -12,7 +12,6 @@ public struct RequestRules {
     let blockedApps: Set<String>
     let allowedSeats: Set<String>
     let blockedSeats: Set<String>
-    let blockedAttributes: Set<Int>
     private let impressions: [String: BidRequestSummary.Impression]
 
     init(_ request: BidRequestSummary) {
@@ -24,7 +23,6 @@ public struct RequestRules {
         blockedApps = Set((terms.blockedApps?.value ?? []).map(Self.app))
         allowedSeats = Set(terms.allowedSeats?.value ?? [])
         blockedSeats = Set(terms.blockedSeats?.value ?? [])
-        blockedAttributes = Set(terms.blockedAttributes?.value ?? [])
         impressions = Dictionary(request.impressions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
