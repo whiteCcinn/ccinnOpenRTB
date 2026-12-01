@@ -753,7 +753,7 @@ final class AdSession: AdRenderingHost {
             let resolved = await services.resolveVAST(source, fetch.fetcher, markupEntryID, fetch.context)
             guard token == generation else { return }
             vast = resolved
-            renderIssues = resolved.issues
+            renderIssues = resolved.issues + RequestRules.vastIssues(resolved, candidate: candidate, request: input.request)
         default:
             break
         }
@@ -1461,7 +1461,8 @@ final class AdSession: AdRenderingHost {
         let resolved = await task.value
         guard token == generation, phase == .ready else { return resolved }
         nativeVideoVAST = resolved
-        renderIssues += resolved.issues
+        renderIssues += resolved.issues + RequestRules.nativeVideoIssues(resolved, source: source, native: prepared.native,
+                                                                         candidate: prepared.candidate, request: renderInput.request)
         openMeasurementHub?.addResources(TrackingPlan.vastVerificationResources(adIndex: 0, candidate: prepared.candidate,
                                                                                 native: prepared.native, vast: resolved), key: 0)
         resolutionFollowUps(resolved, candidate: prepared.candidate, input: renderInput, source: label)

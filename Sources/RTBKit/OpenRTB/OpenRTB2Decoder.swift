@@ -27,6 +27,7 @@ struct OpenRTB2Decoder {
 
         var candidates: [AdCandidate] = []
         var bidReaders: [JSONObjectReader] = []
+        var bidsUnderTest: [BidUnderTest] = []
         let seatbids = root.objects("seatbid", log: &log)
         if let seatbids {
             if seatbids.isEmpty, noBidReason == nil {
@@ -42,8 +43,12 @@ struct OpenRTB2Decoder {
                 }
                 for (bidIndex, bid) in bids {
                     let id = "\(seatIndex).\(bidIndex)"
-                    candidates.append(decodeBid(bid, id: id, seat: seat, currency: currency))
+                    var candidate = decodeBid(bid, id: id, seat: seat, currency: currency)
+                    candidate.declared = BidDeclarationReader.version2(bid, seatbid: seatbid, log: &log)
+                    candidates.append(candidate)
                     bidReaders.append(bid)
+                    bidsUnderTest.append(BidUnderTest(candidate: candidate, places: BidPlaces(seatbid: seatbid.pointer, bid: bid.pointer, dialect: .version2,
+                                                                                             usesAPIs: bid.has("apis"))))
                 }
             }
         } else if noBidReason == nil {
@@ -52,6 +57,7 @@ struct OpenRTB2Decoder {
         }
         ResponseChecks.noBid(noBidReason, hasBids: !candidates.isEmpty, at: root.pointer.appending("nbr"), log: &log)
         ResponseChecks.duplicateBidIDs(candidates, readers: bidReaders, log: &log)
+        RequestRules.check(bidsUnderTest, request: request, log: &log)
 
         let version = inferVersion(root, bids: bidReaders)
         return ParsedInput(kind: .bidResponse(.v2(version)), responseID: responseID, bidResponseID: bidResponseID, currency: currency,

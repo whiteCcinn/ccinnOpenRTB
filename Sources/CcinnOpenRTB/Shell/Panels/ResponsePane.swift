@@ -73,14 +73,14 @@ struct ResponsePane: View {
     private var findings: some View {
         VStack(spacing: 0) {
             InputNotices(session: session, workspace: workspace)
-            if !session.issues.isEmpty { IssuesList(session: session, workspace: workspace) }
+            if session.showsIssues { IssuesList(session: session, workspace: workspace) }
         }
     }
 
     private var isEmpty: Bool { session.responseText.isEmpty }
 
     private var showsFindings: Bool {
-        !session.issues.isEmpty || InputNotices.hasContent(session, workspace)
+        session.showsIssues || InputNotices.hasContent(session, workspace)
     }
 
     private static let placeholder = """

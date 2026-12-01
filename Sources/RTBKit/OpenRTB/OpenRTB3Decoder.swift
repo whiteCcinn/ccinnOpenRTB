@@ -28,6 +28,7 @@ struct OpenRTB3Decoder {
 
         var candidates: [AdCandidate] = []
         var bidReaders: [JSONObjectReader] = []
+        var bidsUnderTest: [BidUnderTest] = []
         if let seatbids = response.objects("seatbid", log: &log) {
             if seatbids.isEmpty, noBidReason == nil {
                 log.warning("openrtb.response.seatbid.empty", "`seatbid` is empty: the response is a no-bid. Add `nbr` to say why.",
@@ -41,8 +42,14 @@ struct OpenRTB3Decoder {
                     continue
                 }
                 for (bidIndex, bid) in bids {
-                    candidates.append(decodeBid(bid, id: "\(seatIndex).\(bidIndex)", seat: seat, currency: currency))
+                    var candidate = decodeBid(bid, id: "\(seatIndex).\(bidIndex)", seat: seat, currency: currency)
+                    var quiet = IssueLog()
+                    candidate.declared = BidDeclarationReader.version3(bid, ad: bid.object("media", log: &quiet)?.object("ad", log: &quiet),
+                                                                       format: candidate.format, seatbid: seatbid, log: &log)
+                    candidates.append(candidate)
                     bidReaders.append(bid)
+                    bidsUnderTest.append(BidUnderTest(candidate: candidate, places: BidPlaces(seatbid: seatbid.pointer, bid: bid.pointer,
+                                                                                             dialect: .version3(media: candidate.format))))
                 }
             }
         } else if noBidReason == nil {
@@ -51,6 +58,7 @@ struct OpenRTB3Decoder {
         }
         ResponseChecks.noBid(noBidReason, hasBids: !candidates.isEmpty, at: response.pointer.appending("nbr"), log: &log)
         ResponseChecks.duplicateBidIDs(candidates, readers: bidReaders, log: &log)
+        RequestRules.check(bidsUnderTest, request: request, log: &log)
         return ParsedInput(kind: .bidResponse(.v3(version)), responseID: responseID, bidResponseID: bidResponseID, currency: currency,
                            noBidReason: noBidReason, candidates: candidates, issues: log.issues, request: request)
     }

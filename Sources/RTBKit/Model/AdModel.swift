@@ -123,6 +123,8 @@ public struct AdCandidate: Sendable, Hashable, Identifiable {
     public var ext: JSONValue?
     /// What the markup plainly is, when the bid (its `mtype`, its impression, its AdCOM media) says otherwise.
     public var apparentMarkup: ApparentMarkup?
+    /// What the bid declares about its ad, for the request rules and the Inspector.
+    public var declared = BidDeclaration()
 
     public init(id: String, bidID: String, impID: String? = nil, seat: String? = nil, price: Double, currency: String = "USD",
                 dealID: String? = nil, adID: String? = nil, creativeID: String? = nil, campaignID: String? = nil,
@@ -236,6 +238,8 @@ public struct BidRequestSummary: Sendable, Hashable {
         public var videoPlacement: VideoPlacement?
         /// The player lets the user skip the video.
         public var videoSkip: VideoSkip?
+        /// What a bid for it can break.
+        public var terms = ImpressionTerms()
 
         /// OpenRTB 2.6 `video.plcmt` (List: Plcmt Subtypes – Video), else 2.x `video.placement` / AdCOM `video.ptype`
         /// (List: Placement Subtypes – Video), as the simulator tells them apart.
@@ -325,6 +329,8 @@ public struct BidRequestSummary: Sendable, Hashable {
     /// `source.ext.omidpn` / `omidpv` (IAB "OpenRTB Advisory for Open Measurement SDK"; a top-level `source.omidpn` is read
     /// too): the OM SDK integration the publisher's app declares. `nil` without a name.
     public var omidPartner: OMPartner?
+    /// What any bid can break.
+    public var terms = RequestTerms()
 
     public init(id: String, impressions: [Impression], currencies: [String] = [], deviceType: Int? = nil, domain: String? = nil,
                 pageURL: String? = nil, appBundle: String? = nil, ifa: String? = nil, limitAdTracking: Bool? = nil,

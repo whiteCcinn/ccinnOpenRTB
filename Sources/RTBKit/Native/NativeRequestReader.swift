@@ -42,6 +42,7 @@ enum NativeRequestReader {
                                          maxLength: data.int("len", log: &log))
             }
         }
+        hints.terms = RequestTermsReader.native(body, assets: assets.map(\.reader), log: &log)
         return hints
     }
 }

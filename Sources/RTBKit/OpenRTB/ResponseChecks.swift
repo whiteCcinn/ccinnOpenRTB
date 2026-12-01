@@ -84,6 +84,7 @@ enum ResponseChecks {
     static func nativeMarkup(_ json: String, impression: BidRequestSummary.Impression?, at pointer: JSONPointer, log: inout IssueLog) {
         let (decoded, nativeIssues) = NativeParser.decode(json, hints: impression?.nativeHints)
         log.append(contentsOf: nativeIssues, under: pointer)
+        if let decoded, let terms = impression?.nativeHints?.terms { RequestRules.checkNative(decoded, terms: terms, at: pointer, log: &log) }
         guard let decoded, impression?.secure == true else { return }
         for item in NativeValidator.clientSideURLs(decoded) where URLRules.isHTTP(item.url) {
             insecure(item.url, isTracker: item.isTracker, at: pointer.appending(pointer: item.pointer.description), log: &log)

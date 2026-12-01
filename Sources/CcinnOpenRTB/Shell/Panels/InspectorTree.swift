@@ -21,7 +21,8 @@ struct InspectorNode: Identifiable, Hashable, Sendable {
 
 /// The Inspector's outline of one bid (pure): bid → markup → Native assets / VAST chain → creatives → trackers.
 enum InspectorTree {
-    static func build(candidate: AdCandidate, native: NativeAd?, vastDocument: VASTDocument?, resolved: ResolvedVAST?) -> [InspectorNode] {
+    static func build(candidate: AdCandidate, native: NativeAd?, vastDocument: VASTDocument?, resolved: ResolvedVAST?,
+                      request: BidRequestSummary? = nil) -> [InspectorNode] {
         var nodes = [bidNode(candidate), auctionNode(candidate)].compactMap { $0 }
         if let native { nodes.append(nativeNode(native)) }
         if let resolved {
@@ -29,6 +30,7 @@ enum InspectorTree {
         } else if let vastDocument {
             nodes.append(documentNode(vastDocument, id: "vast", title: "VAST \(vastDocument.version ?? "")".trimmingCharacters(in: .whitespaces)))
         }
+        nodes += InspectorExtensions.nodes(candidate: candidate, request: request)
         return uniquified(nodes, parent: "")
     }
 
@@ -49,6 +51,8 @@ enum InspectorTree {
             field("size", candidate.size.map { "\($0.width)×\($0.height)" }),
             field("format", InputSummary.formatTitle(candidate.format) + (candidate.markupType.map { " (mtype \($0))" } ?? "")),
             field("exp", candidate.expirySeconds.map { "\($0) s" }),
+            field("cat", candidate.declared.categories.joined(separator: ", ")),
+            field("attr", candidate.declared.attributes.map(String.init).joined(separator: ", ")),
         ].compactMap { $0 }
         fields.append(InspectorNode("markup", detail: markupSummary(candidate), symbol: "doc.text"))
         if let markupURL = candidate.markupURL { fields.append(InspectorNode("display.curl", detail: markupURL, symbol: "link")) }

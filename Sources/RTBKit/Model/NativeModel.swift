@@ -120,6 +120,8 @@ public struct NativeRequestHints: Sendable, Hashable {
     public var version: String?
     public var assets: [Int: AssetHint]
     public var required: Set<Int>
+    /// What else the request accepts (`RequestRules`).
+    public var terms = NativeTerms()
 
     public init(version: String? = nil, assets: [Int: AssetHint] = [:], required: Set<Int> = []) {
         self.version = version

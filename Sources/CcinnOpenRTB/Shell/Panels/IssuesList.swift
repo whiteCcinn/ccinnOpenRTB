@@ -24,12 +24,16 @@ struct IssuesList: View {
             .frame(height: 26)
             .background(.bar)
             Divider()
-            List(Array(shown.enumerated()), id: \.offset) { _, issue in
-                IssueRow(issue: issue) { workspace.show(issue, in: session) }
+            let verdict = session.bidVerdict
+            List {
+                if let verdict { BidVerdictRow(verdict: verdict) }
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, issue in
+                    IssueRow(issue: issue) { workspace.show(issue, in: session) }
+                }
             }
             .listStyle(.plain)
             .overlay {
-                if shown.isEmpty { Text("No issues about this bid").font(.callout).foregroundStyle(.secondary) }
+                if shown.isEmpty, verdict == nil { Text("No issues about this bid").font(.callout).foregroundStyle(.secondary) }
             }
         }
     }
