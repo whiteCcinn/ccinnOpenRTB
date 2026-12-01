@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Clicks on the device land where things are drawn, at every zoom.** At any zoom but 100 % (Fit usually is one) the device's controls, taps and HTML creatives responded beside where they were drawn: 5 pt off at 95 %, 13–16 pt at 86 %, off the screen at 150 %. The canvas now zooms with a scale effect instead of the scroll view's magnification; pinching, Fit, fixed levels and scrolling work as before, and pinching keeps what is under the pointer in place.
+- **Back from a store, an app or the browser works.** Android's Back lay over the page's scroll view, which took its clicks; it is a bar under the page now, and the bars' ←, ✕ and Done have full touch targets.
+
+### Changed
+
+- **The mode switch carries its own colour**: the selected segment is red in Real mode and grey Offline. The REAL and OFFLINE badges beside it, which did not fit the toolbar, are gone; the red ribbon over the device stays.
+
 ## [1.9.1] - 2026-12-01
 
 ### Fixed
