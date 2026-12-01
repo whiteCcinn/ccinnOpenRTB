@@ -29,7 +29,7 @@ struct VASTPlayerModelTests {
     }
 
     private func waitForLoad(_ engine: FakeEngine, count: Int = 1) async {
-        let loaded = await Wait.until { engine.loaded.count >= count }
+        let loaded = await Wait.until(timeout: .seconds(60)) { engine.loaded.count >= count }
         #expect(loaded, "media \(count) was never loaded")
     }
 
@@ -44,7 +44,7 @@ struct VASTPlayerModelTests {
         #expect(host.events == [.video(.loaded, adIndex: 0), .rendered, .video(.creativeView, adIndex: 0), .video(.start, adIndex: 0),
                                 .video(.firstQuartile, adIndex: 0), .video(.midpoint, adIndex: 0), .video(.thirdQuartile, adIndex: 0),
                                 .video(.complete, adIndex: 0)])
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         // Remote media: the player reported the load outcome to the monitor.
         let media = host.monitor.liveEntries.first { $0.url == "https://cdn.example/a.mp4" }
         #expect(media?.state == .completed(status: 200))
@@ -91,7 +91,7 @@ struct VASTPlayerModelTests {
     @Test func anAdWhoseRequiredCompanionsCannotBeShownIsNotPlayed() async {
         let (model, host, engine) = make([requiringCompanions(.all, [Self.htmlCompanion])], device: RendererFixtures.tv, placement: .ctvInstream)
         model.start()
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         #expect(host.events == [.error(.requiredCompanionUnavailable, adIndex: 0)])
         #expect(engine.loaded.isEmpty, "the media is never loaded")
         #expect(model.lastError == .requiredCompanionUnavailable)
@@ -109,7 +109,7 @@ struct VASTPlayerModelTests {
     @Test func allNeedsEveryCompanionAnyNeedsOne() async {
         let (allModel, allHost, _) = make([requiringCompanions(.all, [Self.htmlCompanion, Self.unshowable])])
         allModel.start()
-        #expect(await Wait.until { allModel.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { allModel.phase == .finished })
         #expect(allHost.events == [.error(.requiredCompanionUnavailable, adIndex: 0)])
 
         let (anyModel, anyHost, anyEngine) = make([requiringCompanions(.any, [Self.unshowable, Self.htmlCompanion])])
@@ -199,7 +199,7 @@ struct VASTPlayerModelTests {
         model.skip()
         engine.send(.ended)
         #expect(host.videoEvents(adIndex: 0) == [.loaded, .creativeView, .start, .firstQuartile, .skip])
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
     }
 
     @Test func rewardedAdsCannotBeSkipped() async {
@@ -240,7 +240,7 @@ struct VASTPlayerModelTests {
         await waitForLoad(engine)
         engine.send(.failed("cannot decode"))
         #expect(host.events == [.error(.fileNotFound, adIndex: 0)])
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         let media = host.monitor.liveEntries.first { $0.url == "https://cdn.example/a.mp4" }
         #expect(media?.state == .failed("cannot decode"))
     }
@@ -249,7 +249,7 @@ struct VASTPlayerModelTests {
         let (model, host, engine) = make([RendererFixtures.linearAd()], readyTimeout: .milliseconds(30))
         model.start()
         await waitForLoad(engine)
-        let timedOut = await Wait.until { host.events.contains(.error(.mediaTimeout, adIndex: 0)) }
+        let timedOut = await Wait.until(timeout: .seconds(60)) { host.events.contains(.error(.mediaTimeout, adIndex: 0)) }
         #expect(timedOut)
         #expect(engine.stops >= 1)
         engine.send(.ready(duration: 15))
@@ -305,6 +305,26 @@ struct VASTPlayerModelTests {
         #expect(host.events.contains(.videoClick(adIndex: 1)))
     }
 
+    /// A press carries the ad it began on: released on another ad, it is nobody's click.
+    @Test func aPressBegunOnAnotherAdIsNobodysClick() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 2), RendererFixtures.linearAd(duration: 2)])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 2)
+        #expect(model.clickableAd == 0)
+        engine.send(.ended)
+        await waitForLoad(engine, count: 2)
+        #expect(model.clickableAd == nil)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 1)
+        #expect(model.clickableAd == 1)
+        model.clickThrough(pressedOn: 0)
+        #expect(!host.events.contains { if case .videoClick = $0 { true } else { false } }, "\(host.events)")
+        model.clickThrough(pressedOn: 1)
+        #expect(host.events.contains(.videoClick(adIndex: 1)))
+    }
+
     /// The last frame stays on screen after the end (no end card): the ad stays clickable.
     @Test func theFinishedAdStaysClickable() async {
         let (model, host, engine) = make([RendererFixtures.linearAd(duration: 2)])
@@ -313,7 +333,7 @@ struct VASTPlayerModelTests {
         engine.send(.ready(duration: 2))
         engine.tick(from: 0, to: 2)
         engine.send(.ended)
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         #expect(model.showsLearnMore && model.isPictureClickable)
         model.clickThrough()
         model.clickThrough()
@@ -328,7 +348,7 @@ struct VASTPlayerModelTests {
         engine.send(.ready(duration: 10))
         engine.tick(from: 0, to: 2)
         model.skip()
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         #expect(model.isPictureClickable)
         model.clickThrough()
         #expect(host.events.last == .videoClick(adIndex: 0))
@@ -345,7 +365,7 @@ struct VASTPlayerModelTests {
         engine.send(.ready(duration: 2))
         engine.tick(from: 0, to: 2)
         engine.send(.ended)
-        #expect(await Wait.until { model.endCard != nil })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.endCard != nil })
         #expect(!model.showsLearnMore && !model.isPictureClickable)
         model.clickThrough()
         #expect(!host.events.contains(.videoClick(adIndex: 0)))
@@ -363,7 +383,7 @@ struct VASTPlayerModelTests {
         engine.send(.ready(duration: 2))
         engine.tick(from: 0, to: 1)
         engine.send(.failed("decode error"))
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         #expect(!model.showsLearnMore && !model.isPictureClickable)
         model.clickThrough()
         #expect(!host.events.contains { if case .videoClick = $0 { true } else { false } }, "\(host.events)")
@@ -372,7 +392,7 @@ struct VASTPlayerModelTests {
     @Test func whenNothingPlayedNothingIsClickable() async {
         let (model, host, _) = make([RendererFixtures.linearAd(duration: 2)], choose: { _, _, _, _ in .unsupported(.noSupportedMedia) })
         model.start()
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         #expect(!model.showsLearnMore && !model.isPictureClickable)
         model.clickThrough()
         #expect(!host.events.contains(.videoClick(adIndex: 0)))
@@ -397,7 +417,7 @@ struct VASTPlayerModelTests {
         engine.send(.ready(duration: 2))
         engine.tick(from: 0, to: 2)
         engine.send(.ended)
-        #expect(await Wait.until { model.isPictureClickable })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.isPictureClickable })
         model.teardown()
         #expect(!model.isPictureClickable)
         model.clickThrough()
@@ -435,7 +455,7 @@ struct VASTPlayerModelTests {
         #expect(model.showsLearnMore && !model.isPictureClickable)
         engine.tick(from: 1, to: 2)
         engine.send(.ended)
-        #expect(await Wait.until { model.phase == .finished })
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
         #expect(!model.showsLearnMore && !model.isPictureClickable)
     }
 

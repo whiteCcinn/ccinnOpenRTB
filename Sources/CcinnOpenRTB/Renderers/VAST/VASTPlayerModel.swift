@@ -131,6 +131,9 @@ final class VASTPlayerModel {
     /// A tap on the picture is a click on the ad.
     var isPictureClickable: Bool { configuration.clicksOnPicture && clickableItem != nil }
 
+    /// The pod index of the ad a click belongs to now: what is drawn to be clicked carries it (`clickThrough(pressedOn:)`).
+    var clickableAd: Int? { clickableItem?.adIndex }
+
     /// The ad a click belongs to now: the current ad from its first frame (its impression) on; after the pod, the ad whose
     /// last frame is still on screen, unless an end card replaced it. `nil`: there is no ad to click.
     private var clickableItem: VASTPodItem? {
@@ -232,8 +235,10 @@ final class VASTPlayerModel {
     /// "Learn more" / a tap on the picture (VAST 2.0 XSD: both URLs are for "when user clicks on the video"): `.videoClick`,
     /// whose tracking plan fires the merged `ClickTracking` and then records the `ClickThrough` navigation (decisions.md),
     /// so the player does not navigate itself. Without a `ClickThrough` nothing opens over the ad, so it plays on.
-    func clickThrough() {
-        guard let item = clickableItem else { return }
+    /// - Parameter pressedAd: the pod index of the ad the press began on. The pod can move on before SwiftUI draws again; a
+    ///   press released on another ad is nobody's click.
+    func clickThrough(pressedOn pressedAd: Int? = nil) {
+        guard let item = clickableItem, pressedAd == nil || pressedAd == item.adIndex else { return }
         host?.report(.videoClick(adIndex: item.adIndex))
         guard let url = item.clickThrough else {
             log(.warning, "Ad \(item.adIndex &+ 1) clicked without a ClickThrough URL: ClickTracking only")

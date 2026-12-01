@@ -111,8 +111,10 @@ private struct VideoPlayerLayout: View {
                 if model.endCard == nil {
                     PlayerLayerView(player: model.avPlayer.player)
                         .frame(width: arrangement.playerFrame.width, height: arrangement.playerFrame.height)
-                    if model.isPictureClickable {
-                        PictureTapArea(action: model.clickThrough)
+                    if model.isPictureClickable, let ad = model.clickableAd {
+                        // Another ad is another view: a press does not carry over.
+                        PictureTapArea { model.clickThrough(pressedOn: ad) }
+                            .id(ad)
                             .frame(width: arrangement.playerFrame.width, height: arrangement.playerFrame.height)
                     }
                 }
@@ -246,8 +248,9 @@ private struct PlayerOverlay: View {
                                         label: model.isMuted ? "Unmute" : "Mute", size: compact ? 22 : 28, action: model.toggleMute)
                         }
                         Spacer()
-                        if model.showsLearnMore {
-                            LearnMoreButton(compact: compact, action: model.clickThrough)
+                        if model.showsLearnMore, let ad = model.clickableAd {
+                            LearnMoreButton(compact: compact) { model.clickThrough(pressedOn: ad) }
+                                .id(ad)
                         }
                     }
                     .padding(.horizontal, compact ? 4 : 8)

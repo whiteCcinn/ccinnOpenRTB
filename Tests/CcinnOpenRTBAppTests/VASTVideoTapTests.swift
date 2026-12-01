@@ -190,26 +190,47 @@ struct VASTVideoTapTests {
         #expect(await stage.clicked(1), "a finger trembles: two points are a tap \(stage.host.events)")
     }
 
-    /// A press on ad 1 released after ad 2 started is nobody's click. Quick (no settling in between): SwiftUI drops a long
-    /// press for its length alone.
-    @Test func aPressDoesNotOutliveItsAd() async throws {
+    /// When SwiftUI draws while the pod moves from ad 1 to ad 2.
+    enum Drawing: CaseIterable {
+        /// At each step, as a rule.
+        case throughout
+        /// Not before the release: a busy main thread goes from one ad to the next without a turn of the run loop (CI did),
+        /// which yielding instead of sleeping does here.
+        case never
+        /// Only once ad 2 plays, before the release.
+        case afterwards
+    }
+
+    /// A press on ad 1 released after ad 2 started is nobody's click, whatever SwiftUI drew in between. Quick: SwiftUI drops
+    /// a long press for its length alone.
+    @Test(arguments: Drawing.allCases, [true, false])
+    func aPressDoesNotOutliveItsAd(drawing: Drawing, onLearnMore: Bool) async throws {
+        let point = onLearnMore ? Self.learnMore : Self.center
         let stage = Stage([RendererFixtures.linearAd(duration: 2), RendererFixtures.linearAd(duration: 10)])
         defer { stage.window.close() }
         try await stage.play(duration: 2)
         try #require(await stage.pictureTakesTaps())
-        stage.window.send(.leftMouseDown, Self.center)
+        stage.window.send(.leftMouseDown, point)
         stage.engine.tick(from: 1, to: 2)
         stage.engine.send(.ended)
-        try #require(await stage.eventually { stage.engine.loaded.count == 2 })
-        stage.window.window.contentView?.layoutSubtreeIfNeeded()
+        if drawing == .throughout {
+            try #require(await stage.eventually { stage.engine.loaded.count == 2 })
+            stage.window.window.contentView?.layoutSubtreeIfNeeded()
+        } else {
+            for _ in 0..<100_000 where stage.engine.loaded.count < 2 { await Task.yield() }
+            try #require(stage.engine.loaded.count == 2)
+        }
         stage.engine.send(.ready(duration: 10))
         stage.engine.tick(from: 0, to: 1)
-        stage.window.window.contentView?.layoutSubtreeIfNeeded()
-        stage.window.send(.leftMouseUp, Self.center)
+        if drawing != .never {
+            try await Task.sleep(for: .milliseconds(50))
+            stage.window.window.contentView?.layoutSubtreeIfNeeded()
+        }
+        stage.window.send(.leftMouseUp, point)
         await stage.settle()
         #expect(!stage.host.events.contains(.videoClick(adIndex: 0)) && !stage.host.events.contains(.videoClick(adIndex: 1)), "\(stage.host.events)")
         try #require(await stage.pictureTakesTaps())
-        await stage.tap(Self.center)
+        await stage.tap(point)
         #expect(await stage.eventually { stage.host.events.contains(.videoClick(adIndex: 1)) })
     }
 
