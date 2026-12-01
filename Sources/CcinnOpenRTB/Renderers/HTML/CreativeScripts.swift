@@ -353,6 +353,8 @@ enum CreativeScripts {
       if (!handler || window.mraid) { return; }
       var postMessage = handler.postMessage.bind(handler);
       var schedule = window.setTimeout.bind(window);
+      var listen = window.addEventListener.bind(window);
+      var unlisten = window.removeEventListener.bind(window);
       var parse = JSON.parse;
       var stringify = JSON.stringify;
       var defineSecret = Object.defineProperty;
@@ -368,9 +370,13 @@ enum CreativeScripts {
       var exposure = env.exposedPercentage;
       var position = copy(env.defaultPosition);
       var expandProperties = { width: env.maxSize.width, height: env.maxSize.height, useCustomClose: false, isModal: true };
+      // The sides of the expanded size the creative chose; the others follow the screen.
+      var expandChosen = { width: false, height: false };
       var resizeProperties = null;
       var orientationProperties = { allowOrientationChange: true, forceOrientation: 'none' };
       var throttled = {};
+      var LAYOUT_LIMIT = 500;
+      var layoutTurn = 0;
 
       function copy(value) { return value === undefined || value === null ? value : parse(stringify(value)); }
       function isNumber(value) { return typeof value === 'number' && isFinite(value); }
@@ -427,11 +433,70 @@ enum CreativeScripts {
       function setPosition(next) {
         var resized = next.width !== position.width || next.height !== position.height;
         position = next;
+        layoutTurn++;
         if (resized) { fire('sizeChange', next.width, next.height); }
+      }
+      // Runs `done` once the page is laid out in `width` × `height`, as a container does after its layout, or after
+      // LAYOUT_LIMIT ms (an ad drawn at another size). Another position drops it.
+      function afterLayout(width, height, done) {
+        var turn = ++layoutTurn;
+        function laidOut() { return Math.abs(window.innerWidth - width) <= 1 && Math.abs(window.innerHeight - height) <= 1; }
+        function finish() {
+          if (turn !== layoutTurn) { return; }
+          layoutTurn++;
+          done();
+        }
+        if (laidOut()) { finish(); return; }
+        listen('resize', function check() {
+          if (turn === layoutTurn && !laidOut()) { return; }
+          unlisten('resize', check);
+          finish();
+        });
+        schedule(finish, LAYOUT_LIMIT);
       }
       function fireExposure() {
         var rect = exposure > 0 ? { x: 0, y: 0, width: position.width, height: Math.round(position.height * exposure) / 100 } : null;
         fire('exposureChange', exposure, rect, null);
+      }
+      function expandedPosition() {
+        return { x: 0, y: 0, width: Math.min(expandProperties.width, env.maxSize.width), height: Math.min(expandProperties.height, env.maxSize.height) };
+      }
+      // Where resize() puts the ad; null when it may not leave the screen and does not fit it.
+      function resizedPosition() {
+        var next = { x: env.defaultPosition.x + resizeProperties.offsetX, y: env.defaultPosition.y + resizeProperties.offsetY,
+                     width: resizeProperties.width, height: resizeProperties.height };
+        if (resizeProperties.allowOffscreen) { return next; }
+        if (next.width > env.maxSize.width || next.height > env.maxSize.height) { return null; }
+        next.x = Math.min(Math.max(0, next.x), env.maxSize.width - next.width);
+        next.y = Math.min(Math.max(0, next.y), env.maxSize.height - next.height);
+        return next;
+      }
+      // The device turned around the ad: an expanded ad fills the new screen, a resized one stays on it (or goes back to
+      // its place when it no longer fits), any other has its new place.
+      function setGeometry(next) {
+        if (!next || !next.screenSize || !next.maxSize || !next.defaultPosition) { return; }
+        env.screenSize = copy(next.screenSize);
+        env.maxSize = copy(next.maxSize);
+        env.defaultPosition = copy(next.defaultPosition);
+        env.orientation = next.orientation;
+        if (!expandChosen.width) { expandProperties.width = env.maxSize.width; }
+        if (!expandChosen.height) { expandProperties.height = env.maxSize.height; }
+        var width = position.width, height = position.height;
+        if (state === 'resized') {
+          var resized = resizedPosition();
+          if (resized) { position = resized; } else { backToDefault(); return; }
+        } else if (state === 'expanded') {
+          position = expandedPosition();
+          announce();
+        } else {
+          position = copy(env.defaultPosition);
+        }
+        if (state === 'loading' || state === 'hidden') { return; }
+        if (position.width === width && position.height === height) { return; }
+        afterLayout(position.width, position.height, function () {
+          fire('sizeChange', position.width, position.height);
+          fireExposure();
+        });
       }
       function backToDefault() {
         setPosition(copy(env.defaultPosition));
@@ -483,7 +548,7 @@ enum CreativeScripts {
           call('expand', url === undefined ? [] : [href || url], undefined, { url: href || '' });
           if (env.placementType === 'interstitial') { error('expand() is not allowed for interstitials', 'expand'); return; }
           if (state !== 'default' && state !== 'resized') { error('expand() is not allowed in the ' + state + ' state', 'expand'); return; }
-          setPosition({ x: 0, y: 0, width: Math.min(expandProperties.width, env.maxSize.width), height: Math.min(expandProperties.height, env.maxSize.height) });
+          setPosition(expandedPosition());
           setState('expanded');
         },
         resize: function () {
@@ -491,13 +556,8 @@ enum CreativeScripts {
           if (env.placementType === 'interstitial') { error('resize() is not allowed for interstitials', 'resize'); return; }
           if (!resizeProperties) { error('setResizeProperties() must be called before resize()', 'resize'); return; }
           if (state !== 'default' && state !== 'resized') { error('resize() is not allowed in the ' + state + ' state', 'resize'); return; }
-          var next = { x: env.defaultPosition.x + resizeProperties.offsetX, y: env.defaultPosition.y + resizeProperties.offsetY,
-                       width: resizeProperties.width, height: resizeProperties.height };
-          if (!resizeProperties.allowOffscreen) {
-            if (next.width > env.maxSize.width || next.height > env.maxSize.height) { error('The resized ad does not fit the max size', 'resize'); return; }
-            next.x = Math.min(Math.max(0, next.x), env.maxSize.width - next.width);
-            next.y = Math.min(Math.max(0, next.y), env.maxSize.height - next.height);
-          }
+          var next = resizedPosition();
+          if (!next) { error('The resized ad does not fit the max size', 'resize'); return; }
           setPosition(next);
           setState('resized');
         },
@@ -517,8 +577,8 @@ enum CreativeScripts {
         setExpandProperties: function (properties) {
           call('setExpandProperties', [properties]);
           if (!properties || typeof properties !== 'object') { error('Expand properties must be an object', 'setExpandProperties'); return; }
-          if (isNumber(properties.width) && properties.width > 0) { expandProperties.width = properties.width; }
-          if (isNumber(properties.height) && properties.height > 0) { expandProperties.height = properties.height; }
+          if (isNumber(properties.width) && properties.width > 0) { expandProperties.width = properties.width; expandChosen.width = true; }
+          if (isNumber(properties.height) && properties.height > 0) { expandProperties.height = properties.height; expandChosen.height = true; }
           if (typeof properties.useCustomClose === 'boolean') {
             expandProperties.useCustomClose = properties.useCustomClose;
             customClose = properties.useCustomClose;
@@ -565,6 +625,7 @@ enum CreativeScripts {
           if (wasViewable !== (exposure > 0)) { fire('viewableChange', exposure > 0); }
           fireExposure();
         },
+        setGeometry: setGeometry,
         containerClose: function () {
           if (state === 'expanded' || state === 'resized') { backToDefault(); }
           else if (state === 'default') { setState('hidden'); }

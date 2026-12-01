@@ -103,12 +103,19 @@ final class VASTPlayerModel {
     /// The current ad's icons already shown (IconViewTracking fires once per icon).
     @ObservationIgnored private var shownIcons: Set<Int> = []
     @ObservationIgnored private var lastStatus: PlaybackStatus?
-    @ObservationIgnored private var userPaused = false
-    @ObservationIgnored private var hiddenPaused = false
-    /// Another screen covers the publisher app (a click-through opened it): paused until it is gone.
-    @ObservationIgnored private var covered = false
-    @ObservationIgnored private var coveredPaused = false
+    @ObservationIgnored private var pauseReasons: PauseReasons = []
     @ObservationIgnored private var visibleFraction = 1.0
+
+    /// What keeps the ad from playing: it plays while nothing does.
+    private struct PauseReasons: OptionSet {
+        let rawValue: Int
+        /// The user paused it. Theirs to undo, and the ad's own: the next pod ad starts without it.
+        static let user = PauseReasons(rawValue: 1 << 0)
+        /// Less than half of an inline player is in view.
+        static let hidden = PauseReasons(rawValue: 1 << 1)
+        /// Another app, a store or the in-app browser covers the publisher app.
+        static let covered = PauseReasons(rawValue: 1 << 2)
+    }
 
     init(vast: ResolvedVAST, configuration: VASTPlayerConfiguration, host: any AdRenderingHost, engine: any PlaybackEngine,
          chooseMedia: @escaping VASTMediaChooser = VASTMediaSelector.choose) {
@@ -205,13 +212,11 @@ final class VASTPlayerModel {
     func togglePlayback() {
         guard adActive, isReady else { return }
         if isPlaying {
-            userPaused = true
-            pausePlayback()
+            pauseReasons.insert(.user)
         } else {
-            userPaused = false
-            hiddenPaused = false
-            resumePlayback()
+            pauseReasons.subtract([.user, .hidden])
         }
+        followPauseReasons()
     }
 
     func toggleMute() {
@@ -234,7 +239,8 @@ final class VASTPlayerModel {
 
     /// "Learn more" / a tap on the picture (VAST 2.0 XSD: both URLs are for "when user clicks on the video"): `.videoClick`,
     /// whose tracking plan fires the merged `ClickTracking` and then records the `ClickThrough` navigation (decisions.md),
-    /// so the player does not navigate itself. Without a `ClickThrough` nothing opens over the ad, so it plays on.
+    /// so the player does not navigate itself. Nor does it pause: what the click opens covers it (`setCovered`), and a click
+    /// that opens nothing — no `ClickThrough`, no app for it — leaves the ad on screen and playing.
     /// - Parameter pressedAd: the pod index of the ad the press began on. The pod can move on before SwiftUI draws again; a
     ///   press released on another ad is nobody's click.
     func clickThrough(pressedOn pressedAd: Int? = nil) {
@@ -245,10 +251,6 @@ final class VASTPlayerModel {
             return
         }
         log(.info, "Ad \(item.adIndex &+ 1) clicked: ClickThrough \(url)")
-        if isPlaying {
-            userPaused = true
-            pausePlayback()
-        }
     }
 
     /// The user closed the ad (close button, CTV Back): `closeLinear` while an ad plays, then `.closed`.
@@ -270,28 +272,29 @@ final class VASTPlayerModel {
     /// The shell's visible fraction: inline players pause below 50% and resume above it (unless the user paused).
     func setVisibleFraction(_ fraction: Double) {
         visibleFraction = fraction.isFinite ? min(1, max(0, fraction)) : 0
-        guard configuration.isInline, adActive, isReady else { return }
-        let visible = visibleFraction >= VASTPlayerConfiguration.visibilityThreshold
-        if !visible, isPlaying {
-            hiddenPaused = true
-            pausePlayback()
-        } else if visible, hiddenPaused, !userPaused, !covered {
-            hiddenPaused = false
-            resumePlayback()
-        }
+        noteVisibility()
+        followPauseReasons()
     }
 
     /// Another app, a store or the in-app browser covers the publisher app (a click-through): any player pauses, as an
-    /// SDK's does when its app leaves the screen, and resumes when the app is back — unless the user paused it.
+    /// SDK's does when its app leaves the screen, and plays on when the app is back.
     func setCovered(_ isCovered: Bool) {
-        covered = isCovered
+        if isCovered { pauseReasons.insert(.covered) } else { pauseReasons.remove(.covered) }
+        followPauseReasons()
+    }
+
+    private func noteVisibility() {
+        let hidden = configuration.isInline && visibleFraction < VASTPlayerConfiguration.visibilityThreshold
+        if hidden { pauseReasons.insert(.hidden) } else { pauseReasons.remove(.hidden) }
+    }
+
+    /// Plays or pauses the ad, as the reasons say.
+    private func followPauseReasons() {
         guard adActive, isReady else { return }
-        if isCovered, isPlaying {
-            coveredPaused = true
+        if pauseReasons.isEmpty {
+            if !isPlaying { resumePlayback() }
+        } else if isPlaying {
             pausePlayback()
-        } else if !isCovered, coveredPaused {
-            coveredPaused = false
-            if !userPaused, !hiddenPaused { resumePlayback() }
         }
     }
 
@@ -404,9 +407,8 @@ final class VASTPlayerModel {
         duration = item.declaredDuration
         isReady = false
         isPlaying = false
-        userPaused = false
-        hiddenPaused = false
-        coveredPaused = false
+        pauseReasons.remove(.user)
+        noteVisibility()
         tracker = nil
         skipState = .hidden
         lastStatus = nil
@@ -453,11 +455,7 @@ final class VASTPlayerModel {
                 if let events = tracker?.setDuration(mediaDuration) { emit(events, item) }
             }
             phase = .playing
-            if covered {
-                coveredPaused = true
-            } else if configuration.isInline, visibleFraction < VASTPlayerConfiguration.visibilityThreshold {
-                hiddenPaused = true
-            } else {
+            if pauseReasons.isEmpty {
                 engine.play()
                 isPlaying = true
             }

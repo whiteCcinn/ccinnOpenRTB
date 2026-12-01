@@ -264,8 +264,51 @@ struct VASTPlayerModelTests {
         engine.send(.ready(duration: 10))
         engine.tick(from: 0, to: 1)
         model.clickThrough()
-        #expect(host.events.suffix(2) == [.videoClick(adIndex: 0), .video(.pause, adIndex: 0)])
+        #expect(host.events.last == .videoClick(adIndex: 0))
         #expect(host.navigations.isEmpty, "the .videoClick tracking plan records the ClickThrough navigation")
+    }
+
+    /// What pauses the video is the app, store or page the click opens over it, so Back plays it on.
+    @Test func theVideoPlaysOnAfterBackFromAClick() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10)], placement: .interstitial)
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 10))
+        engine.tick(from: 0, to: 1)
+        model.clickThrough()
+        model.setCovered(true)
+        #expect(!engine.isPlaying)
+        #expect(host.events.suffix(2) == [.videoClick(adIndex: 0), .video(.pause, adIndex: 0)])
+        model.setCovered(false)
+        #expect(engine.isPlaying)
+        #expect(host.videoEvents(adIndex: 0).suffix(2) == [.pause, .resume])
+    }
+
+    /// A market link on an iPhone, an app that is not installed: the publisher app stays on screen, and so does the ad.
+    @Test func aClickThatOpensNothingLeavesTheVideoPlaying() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10)], placement: .interstitial)
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 10))
+        engine.tick(from: 0, to: 1)
+        model.clickThrough()
+        #expect(engine.isPlaying)
+        #expect(!host.videoEvents(adIndex: 0).contains(.pause))
+    }
+
+    /// Paused by the user, then clicked: Back leaves it paused.
+    @Test func aPausedVideoThatIsClickedStaysPaused() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10)], placement: .interstitial)
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 10))
+        engine.tick(from: 0, to: 1)
+        model.togglePlayback()
+        model.clickThrough()
+        model.setCovered(true)
+        model.setCovered(false)
+        #expect(!engine.isPlaying)
+        #expect(host.videoEvents(adIndex: 0).filter { $0 == .pause }.count == 1)
     }
 
     /// No click before the ad's first frame: its impression has not fired, and what is on screen is not the ad yet.
@@ -544,6 +587,45 @@ struct VASTPlayerModelTests {
         model.setCovered(true)
         model.setCovered(false)
         #expect(!engine.isPlaying, "the user's pause stands")
+    }
+
+    /// The reasons to pause are independent: the video plays once none of them is left, whatever order they went in.
+    @Test func theVideoPlaysOnceNothingKeepsItPaused() async {
+        let (model, _, engine) = make([RendererFixtures.linearAd(duration: 10)], placement: .inFeed)
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 10))
+        engine.tick(from: 0, to: 1)
+        model.setVisibleFraction(0.2)
+        model.setCovered(true)
+        model.setVisibleFraction(0.9)
+        #expect(!engine.isPlaying, "still covered")
+        model.setCovered(false)
+        #expect(engine.isPlaying, "in view again and uncovered")
+        model.setCovered(true)
+        model.setVisibleFraction(0.2)
+        model.setCovered(false)
+        #expect(!engine.isPlaying, "uncovered, scrolled out of view meanwhile")
+        model.setVisibleFraction(0.9)
+        #expect(engine.isPlaying)
+        model.setCovered(true)
+        model.togglePlayback()
+        #expect(!engine.isPlaying, "nobody plays what another app covers")
+        model.setCovered(false)
+        #expect(engine.isPlaying)
+    }
+
+    /// Covered before its media is ready, then uncovered: it starts.
+    @Test func aVideoCoveredWhileItLoadsStartsOnceUncovered() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10)], placement: .interstitial)
+        model.start()
+        await waitForLoad(engine)
+        model.setCovered(true)
+        engine.send(.ready(duration: 10))
+        #expect(!engine.isPlaying)
+        model.setCovered(false)
+        #expect(engine.isPlaying)
+        #expect(!host.videoEvents(adIndex: 0).contains(.resume), "it had not played yet: \(host.videoEvents(adIndex: 0))")
     }
 
     @Test func companionViewAndClickFireOncePerCompanion() async {

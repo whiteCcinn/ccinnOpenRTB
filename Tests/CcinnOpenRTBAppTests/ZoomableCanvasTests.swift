@@ -93,9 +93,16 @@ struct ZoomableCanvasTests {
         for (x, y) in [(290, 290), (255, 255), (325, 325)] as [(CGFloat, CGFloat)] { await click(x, y) }
         let clicks = probe.clicks.map { CGPoint(x: $0.x.rounded(), y: $0.y.rounded()) }
         #expect(clicks == [CGPoint(x: 40, y: 40), CGPoint(x: 5, y: 5), CGPoint(x: 75, y: 75)], "AppKit \(probe.clicks) at \(scale)")
-        for (x, y) in [(150, 300), (110, 260), (190, 340)] as [(CGFloat, CGFloat)] { await click(x, y) }
+        // The page hears a click later, or not at all from a web process that was not up yet: then it is sent again.
+        func heard() async -> [[Int]] { (try? await web.evaluateJavaScript("window.got") as? [[Int]]) ?? [] }
+        for (index, point) in ([(150, 300), (110, 260), (190, 340)] as [(CGFloat, CGFloat)]).enumerated() {
+            for _ in 0..<5 {
+                await click(point.0, point.1)
+                if await Wait.until(timeout: .seconds(4), { await heard().count > index }) { break }
+            }
+        }
         // `clientX` is a whole CSS pixel: one off at a fractional scale.
-        let got = try await web.evaluateJavaScript("window.got") as? [[Int]] ?? []
+        let got = await heard()
         let wanted = [[50, 50], [10, 10], [90, 90]]
         #expect(got.count == wanted.count && zip(got, wanted).allSatisfy { abs($0[0] - $1[0]) <= 1 && abs($0[1] - $1[1]) <= 1 }, "web \(got) at \(scale)")
     }

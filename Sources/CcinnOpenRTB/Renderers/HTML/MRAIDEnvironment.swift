@@ -14,6 +14,23 @@ struct MRAIDSize: Equatable, Codable, Sendable {
     var height: Double
 }
 
+/// What of the MRAID environment changes when the device turns, folds or spans: told to the running page, never a reload.
+struct MRAIDGeometry: Equatable, Sendable {
+    var screenSize: MRAIDSize
+    var maxSize: MRAIDSize
+    var defaultPosition: MRAIDRect
+    var orientation: String
+
+    /// As a JavaScript argument.
+    var argument: [String: Any] {
+        ["screenSize": ["width": screenSize.width, "height": screenSize.height],
+         "maxSize": ["width": maxSize.width, "height": maxSize.height],
+         "defaultPosition": ["x": defaultPosition.x, "y": defaultPosition.y,
+                             "width": defaultPosition.width, "height": defaultPosition.height],
+         "orientation": orientation]
+    }
+}
+
 /// Everything the MRAID shim needs to answer its getters, derived from the render request (pure).
 struct MRAIDEnvironment: Equatable, Codable, Sendable {
     var version = "3.0"
@@ -60,6 +77,10 @@ struct MRAIDEnvironment: Equatable, Codable, Sendable {
         // MRAID 3.0 §3.2: the publisher's app, never the advertiser's bid.bundle.
         appID = request.publisherAppBundle ?? request.placement.simulatedAppBundle
         disableScroll = !interstitial
+    }
+
+    var geometry: MRAIDGeometry {
+        MRAIDGeometry(screenSize: screenSize, maxSize: maxSize, defaultPosition: defaultPosition, orientation: orientation)
     }
 
     static func isInterstitial(_ placement: Placement) -> Bool {

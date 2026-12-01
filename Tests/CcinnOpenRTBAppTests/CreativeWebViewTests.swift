@@ -156,6 +156,143 @@ struct CreativeWebViewTests {
         #expect(custom)
     }
 
+    private func geometry(adSize: CGSize, landscape: Bool = true, placement: Placement = .inlineBanner) -> MRAIDGeometry {
+        MRAIDEnvironment(request: RendererFixtures.request(.html(""), placement: placement, landscape: landscape, adSize: adSize)).geometry
+    }
+
+    private func noted(_ name: String, in harness: Harness) async throws -> [[Double]] {
+        let script = "return JSON.stringify(window.__events.filter(function (e) { return e[0] === '\(name)'; }).map(function (e) { return e.slice(1, 3); }))"
+        let text = try await harness.evaluate(script) as? String ?? "[]"
+        return (try? JSONDecoder().decode([[Double?]].self, from: Data(text.utf8)))?.map { $0.compactMap { $0 } } ?? []
+    }
+
+    /// The device turned around a running creative: MRAID 3.0 §6.3 `sizeChange` is "the result of … an orientation change",
+    /// and every geometry getter answers for the device as it is now.
+    @Test func aTurnedDeviceTellsTheRunningCreative() async throws {
+        let harness = await load(Self.recorder, placement: .interstitial)
+        defer { harness.controller.teardown() }
+        _ = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        _ = try await harness.evaluate("window.__marker = 1")
+        let turned = geometry(adSize: CGSize(width: 734, height: 372), placement: .interstitial)
+        harness.controller.updateGeometry(turned)
+        let told = await Wait.until(timeout: .seconds(60)) { (try? await noted("sizeChange", in: harness)) == [[734, 372]] }
+        #expect(told)
+        #expect(try await harness.evaluate("return window.__marker") as? Int == 1, "the same document")
+        #expect(try await harness.evaluate("return mraid.getScreenSize().width") as? Double == turned.screenSize.width)
+        #expect(try await harness.evaluate("return mraid.getMaxSize().height") as? Double == turned.maxSize.height)
+        #expect(try await harness.evaluate("return mraid.getDefaultPosition().width") as? Double == 734)
+        #expect(try await harness.evaluate("return mraid.getCurrentPosition().height") as? Double == 372)
+        #expect(try await harness.evaluate("return mraid.getCurrentAppOrientation().orientation") as? String == "landscape")
+        #expect(try await harness.evaluate("return mraid.getState()") as? String == "default")
+        let exposures = try await harness.evaluate("return window.__events.filter(function (e) { return e[0] === 'exposureChange'; }).length")
+        #expect(exposures as? Int == 2, "the visible rectangle is another one")
+    }
+
+    /// A banner keeps its size when the device turns: the screen's is told, and there is no `sizeChange`.
+    @Test func aBannerThatKeepsItsSizeHasNoSizeChange() async throws {
+        let harness = await load(Self.recorder)
+        defer { harness.controller.teardown() }
+        _ = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        let turned = geometry(adSize: CGSize(width: 320, height: 50))
+        harness.controller.updateGeometry(turned)
+        let told = await Wait.until(timeout: .seconds(60)) {
+            (try? await harness.evaluate("return mraid.getScreenSize().width")) as? Double == turned.screenSize.width
+        }
+        #expect(told)
+        #expect(try await noted("sizeChange", in: harness).isEmpty)
+        #expect(try await harness.evaluate("return mraid.getCurrentPosition().x") as? Double == turned.defaultPosition.x)
+    }
+
+    /// Expanded, the ad fills the turned screen (unless the creative asked for a size); closing it goes back to the new
+    /// default position.
+    @Test func anExpandedAdFollowsTheTurnedScreen() async throws {
+        let harness = await load(Self.recorder)
+        defer { harness.controller.teardown() }
+        _ = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        _ = try await harness.evaluate("mraid.expand()")
+        let turned = geometry(adSize: CGSize(width: 320, height: 50))
+        harness.controller.updateGeometry(turned)
+        let shown = await Wait.until(timeout: .seconds(60)) {
+            harness.events.events.contains(.mraidState("expanded", customClose: false, size: turned.maxSize))
+        }
+        #expect(shown, "\(harness.events.events)")
+        #expect(try await harness.evaluate("return mraid.getState()") as? String == "expanded")
+        _ = try await harness.evaluate("mraid.close()")
+        #expect(try await harness.evaluate("return mraid.getCurrentPosition().x") as? Double == turned.defaultPosition.x)
+    }
+
+    @Test func anExpandedAdKeepsTheSizeItAskedFor() async throws {
+        let harness = await load(Self.recorder)
+        defer { harness.controller.teardown() }
+        _ = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        _ = try await harness.evaluate("mraid.setExpandProperties({ width: 300, height: 600 }); mraid.expand()")
+        harness.controller.updateGeometry(geometry(adSize: CGSize(width: 320, height: 50)))
+        let turnedMax = geometry(adSize: CGSize(width: 320, height: 50)).maxSize
+        let clamped = MRAIDSize(width: 300, height: min(600, turnedMax.height))
+        let shown = await Wait.until(timeout: .seconds(60)) {
+            harness.events.events.contains(.mraidState("expanded", customClose: false, size: clamped))
+        }
+        #expect(shown, "\(harness.events.events)")
+    }
+
+    /// A resized ad keeps its size and is moved back onto the turned screen.
+    @Test func aResizedAdStaysOnTheTurnedScreen() async throws {
+        let harness = await load(Self.recorder)
+        defer { harness.controller.teardown() }
+        _ = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        _ = try await harness.evaluate("""
+        mraid.setResizeProperties({ width: 320, height: 250, offsetX: 0, offsetY: 500, allowOffscreen: false }); mraid.resize()
+        """)
+        let turned = geometry(adSize: CGSize(width: 320, height: 50))
+        harness.controller.updateGeometry(turned)
+        let moved = await Wait.until(timeout: .seconds(60)) {
+            (try? await harness.evaluate("return mraid.getCurrentPosition().y")) as? Double == turned.maxSize.height - 250
+        }
+        #expect(moved)
+        #expect(try await harness.evaluate("return mraid.getState()") as? String == "resized")
+        #expect(try await noted("sizeChange", in: harness) == [[320, 250]], "only the resize itself")
+    }
+
+    /// Resized taller than the turned screen and not allowed off it: back to its place, as the device has it now.
+    @Test func aResizedAdThatNoLongerFitsGoesBack() async throws {
+        let harness = await load(Self.recorder)
+        defer { harness.controller.teardown() }
+        _ = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        _ = try await harness.evaluate("""
+        mraid.setResizeProperties({ width: 300, height: 600, offsetX: 0, offsetY: 0, allowOffscreen: false }); mraid.resize()
+        """)
+        #expect(try await harness.evaluate("return mraid.getState()") as? String == "resized")
+        let turned = geometry(adSize: CGSize(width: 320, height: 50))
+        harness.controller.updateGeometry(turned)
+        let back = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        #expect(back)
+        #expect(try await harness.evaluate("return mraid.getCurrentPosition().x") as? Double == turned.defaultPosition.x)
+        #expect(try await noted("sizeChange", in: harness) == [[300, 600], [320, 50]])
+    }
+
+    /// Turned while the creative loads: it starts on the turned device, without a `sizeChange`.
+    @Test func aDeviceTurnedWhileTheCreativeLoadsIsWhatItStartsOn() async throws {
+        let host = RecordingHost()
+        let controller = CreativeWebController(host: host)
+        defer { controller.teardown() }
+        let events = ControllerEvents()
+        events.attach(controller)
+        let request = RendererFixtures.request(.html(Self.recorder), placement: .interstitial)
+        controller.load(CreativeWebController.Content(document: HTMLDocumentBuilder.document(for: Self.recorder),
+                                                      mraid: MRAIDEnvironment(request: request), blocksNetwork: true, disableScroll: true,
+                                                      networkParentID: nil, source: "bid 0.0 › adm"))
+        let turned = geometry(adSize: CGSize(width: 734, height: 372), placement: .interstitial)
+        controller.updateGeometry(turned)
+        controller.updateExposure(40)
+        try #require(await Wait.until(timeout: .seconds(60)) { events.loaded })
+        let harness = Harness(controller: controller, host: host, events: events)
+        _ = await Wait.until(timeout: .seconds(60)) { (try? await harness.evaluate("return mraid.getState()")) as? String == "default" }
+        #expect(try await harness.evaluate("return mraid.getScreenSize().width") as? Double == turned.screenSize.width)
+        #expect(try await harness.evaluate("return mraid.getCurrentPosition().width") as? Double == 734)
+        #expect(try await harness.evaluate("return mraid.getExposure()") as? Double == 40)
+        #expect(try await noted("sizeChange", in: harness).isEmpty)
+    }
+
     @Test func openIsAClickAndTheCreativeStaysInPlace() async throws {
         let harness = await load(Self.recorder)
         defer { harness.controller.teardown() }

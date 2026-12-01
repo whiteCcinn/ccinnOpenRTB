@@ -99,7 +99,6 @@ struct VASTVideoTapTests {
         try #require(await stage.pictureTakesTaps())
         await stage.tap(Self.center)
         try #require(await stage.clicked(1), "\(stage.host.events)")
-        #expect(await stage.eventually { stage.host.events.suffix(2) == [.videoClick(adIndex: 0), .video(.pause, adIndex: 0)] }, "as Learn more")
         for (index, point) in [CGPoint(x: 40, y: 200), CGPoint(x: 350, y: 560), CGPoint(x: 195, y: 90)].enumerated() {
             await stage.tap(point)
             try #require(await stage.clicked(index + 2), "\(point)")

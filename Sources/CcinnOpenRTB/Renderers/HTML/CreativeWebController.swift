@@ -84,6 +84,9 @@ final class CreativeWebController: NSObject {
     private var awaitingInitialLoad = false
     private var initialNavigation: WKNavigation?
     private var controllerName = ""
+    /// The MRAID geometry and exposure the page has, or gets once its script is there.
+    private var geometry: MRAIDGeometry?
+    private var exposure = 0.0
     private var loadToken = 0
     private var loadTask: Task<Void, Never>?
     private var tornDown = false
@@ -196,6 +199,8 @@ final class CreativeWebController: NSObject {
         }
         if let environment = content.mraid {
             controllerName = "__ccinnMRAID_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            geometry = environment.geometry
+            exposure = environment.exposedPercentage
             userContent.addUserScript(WKUserScript(source: CreativeScripts.mraid(environment: environment, controller: controllerName, nonce: bridgeNonce),
                                                    injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         } else {
@@ -242,7 +247,22 @@ final class CreativeWebController: NSObject {
     /// MRAID exposure (0…100) from the shell's visible fraction.
     func updateExposure(_ percentage: Double) {
         guard !controllerName.isEmpty, percentage.isFinite else { return }
-        callController("update(update)", arguments: ["update": ["exposure": min(100, max(0, percentage))]])
+        exposure = min(100, max(0, percentage))
+        callController("update(update)", arguments: ["update": ["exposure": exposure]])
+    }
+
+    /// The device turned, folded or spanned: MRAID's sizes and positions, `sizeChange` when the ad's own size changed.
+    func updateGeometry(_ next: MRAIDGeometry) {
+        guard !controllerName.isEmpty, next != geometry else { return }
+        geometry = next
+        callController("setGeometry(geometry)", arguments: ["geometry": next.argument])
+    }
+
+    /// What changed while the document loaded (its script answers only from the document's start), then `ready`.
+    private func becomeReady() {
+        if let geometry { callController("setGeometry(geometry)", arguments: ["geometry": geometry.argument]) }
+        callController("update(update)", arguments: ["update": ["exposure": exposure]])
+        callController("ready()")
     }
 
     /// Publishes OM events (a JSON array of `{adSessionId, timestamp, type, data}`) to the page's service: at once when it
@@ -466,7 +486,7 @@ extension CreativeWebController: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         guard let navigation, navigation === initialNavigation else { return }
         initialNavigation = nil
-        callController("ready()")
+        becomeReady()
         onEvent?(.loaded)
     }
 

@@ -24,9 +24,9 @@ struct HTMLAdView: View {
         .task(id: key) {
             let active = activeModel()
             active.load(markup: markup, request: request, blocksNetwork: blocksNetwork)
-            active.setVisibleFraction(request.visibleFraction)
+            active.follow(request)
         }
-        .onChange(of: request.visibleFraction) { _, fraction in model?.setVisibleFraction(fraction) }
+        .onChange(of: MRAIDEnvironment(request: request)) { model?.follow(request) }
         .onDisappear {
             model?.teardown()
         }
@@ -103,25 +103,37 @@ struct CreativeWebViewHost: NSViewRepresentable {
     let webView: WKWebView
     let isActive: Bool
 
-    func makeNSView(context: Context) -> NSView {
-        let container = NSView()
+    func makeNSView(context: Context) -> CreativeContainer {
+        let container = CreativeContainer()
         container.wantsLayer = true
         return container
     }
 
-    func updateNSView(_ container: NSView, context: Context) {
+    func updateNSView(_ container: CreativeContainer, context: Context) {
         if isActive {
             guard webView.superview !== container else { return }
             webView.removeFromSuperview()
-            webView.frame = container.bounds
-            webView.autoresizingMask = [.width, .height]
+            webView.autoresizingMask = []
             container.addSubview(webView)
+            container.fit(webView)
         } else if webView.superview === container {
             webView.removeFromSuperview()
         }
     }
 
-    static func dismantleNSView(_ container: NSView, coordinator: ()) {
+    static func dismantleNSView(_ container: CreativeContainer, coordinator: ()) {
         for subview in container.subviews { subview.removeFromSuperview() }
+    }
+}
+
+/// Gives the web view in it whole points. Autoresizing keeps the fractions of every size it goes through, and WebKit cuts
+/// a viewport's down: 360 points would become a `min-width: 360px` rule that no longer holds.
+final class CreativeContainer: NSView {
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        for subview in subviews { fit(subview) }
+    }
+
+    func fit(_ view: NSView) {
+        view.frame = NSRect(x: 0, y: 0, width: bounds.width.rounded(), height: bounds.height.rounded())
     }
 }

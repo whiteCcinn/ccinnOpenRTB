@@ -151,12 +151,13 @@ struct ClientPaneTests {
         let harness = WindowHarness(popover, size: CGSize(width: 380, height: 440))
         harness.window.appearance = NSAppearance(named: .darkAqua)
         defer { harness.close() }
-        try await Task.sleep(for: .milliseconds(400))
-
+        let listed = await Wait.until(timeout: .seconds(60)) {
+            let table = Self.table(in: harness.hosting)
+            return table?.numberOfRows == names.count && table?.selectedRowIndexes == IndexSet([0, 2])
+        }
         let table = try #require(Self.table(in: harness.hosting))
+        #expect(listed, "\(table.numberOfRows) rows, selected \(Array(table.selectedRowIndexes))")
         #expect(table.allowsMultipleSelection)
-        #expect(table.numberOfRows == names.count)
-        #expect(table.selectedRowIndexes == IndexSet([0, 2]))
 
         if let path = ProcessInfo.processInfo.environment["CCINN_CLIENT_SNAPSHOTS"] {
             let directory = URL(fileURLWithPath: path, isDirectory: true)
@@ -189,13 +190,14 @@ struct ClientPaneTests {
         let harness = WindowHarness(popover, size: CGSize(width: 380, height: 440))
         harness.window.appearance = NSAppearance(named: .darkAqua)
         defer { harness.close() }
-        try await Task.sleep(for: .milliseconds(400))
-
-        let table = try #require(Self.table(in: harness.hosting))
         // Banner, G24 (2 rows), No Group (1 row): 3 headers + 3 rows; Banner's row is folded away.
-        #expect(table.numberOfRows == 6)
+        let listed = await Wait.until(timeout: .seconds(60)) {
+            let table = Self.table(in: harness.hosting)
+            return table?.numberOfRows == 6 && table?.selectedRowIndexes == IndexSet([3])
+        }
+        let table = try #require(Self.table(in: harness.hosting))
+        #expect(listed, "\(table.numberOfRows) rows, selected \(Array(table.selectedRowIndexes))")
         #expect(table.allowsMultipleSelection)
-        #expect(table.selectedRowIndexes == IndexSet([3]))
 
         if let path = ProcessInfo.processInfo.environment["CCINN_CLIENT_SNAPSHOTS"] {
             let directory = URL(fileURLWithPath: path, isDirectory: true)

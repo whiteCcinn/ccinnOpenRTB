@@ -37,6 +37,35 @@ struct HTMLAdModelTests {
         #expect(host.logs.filter { $0.message.hasPrefix("Reloading") }.count == 1, "an unchanged request does not reload")
     }
 
+    /// Turning, folding or spanning the device changes what the creative is told, never the document: a reload would lose
+    /// its state and, in Real mode, send its pixels again without a Render.
+    @Test func turningTheDeviceKeepsTheDocument() async throws {
+        let (model, host, request) = await load("<p>ad</p>", placement: .interstitial)
+        defer { model.teardown() }
+        _ = try await evaluate(model, "window.__marker = 7")
+        var turned = request
+        turned.landscape = true
+        turned.adSize = CGSize(width: 734, height: 372)
+        turned.visibleFraction = 0.4
+        #expect(HTMLAdModel.loadKey(markup: "<p>ad</p>", request: turned, blocksNetwork: true)
+            == HTMLAdModel.loadKey(markup: "<p>ad</p>", request: request, blocksNetwork: true))
+        model.load(markup: "<p>ad</p>", request: turned, blocksNetwork: true)
+        model.follow(turned)
+        let told = await Wait.until(timeout: .seconds(60)) {
+            (try? await evaluate(model, "return mraid.getCurrentAppOrientation().orientation")) as? String == "landscape"
+        }
+        #expect(told)
+        #expect(try await evaluate(model, "return window.__marker") as? Int == 7)
+        #expect(try await evaluate(model, "return mraid.getExposure()") as? Double == 40)
+        #expect(!host.logs.contains { $0.message.hasPrefix("Reloading") })
+        var another = turned
+        another.generation += 1
+        #expect(HTMLAdModel.loadKey(markup: "<p>ad</p>", request: another, blocksNetwork: true)
+            != HTMLAdModel.loadKey(markup: "<p>ad</p>", request: turned, blocksNetwork: true), "a Render loads it again")
+        #expect(HTMLAdModel.loadKey(markup: "<p>ad</p>", request: turned, blocksNetwork: false)
+            != HTMLAdModel.loadKey(markup: "<p>ad</p>", request: turned, blocksNetwork: true), "so does another sandbox")
+    }
+
     /// The creative's own requests are URLs of the markup's document: they hang under the request that delivered it
     /// (nurl or `display.curl`), and have no parent for inline `adm` (decisions.md, "Network relationships").
     @Test func theCreativesOwnRequestsHangUnderTheMarkupRequest() async throws {

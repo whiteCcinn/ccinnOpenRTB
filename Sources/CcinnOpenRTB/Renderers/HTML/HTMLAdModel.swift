@@ -18,11 +18,13 @@ final class HTMLAdModel {
         case failed(String)
     }
 
-    /// What decides a (re)load of the document: the markup, the sandbox and the MRAID environment.
+    /// What decides a (re)load of the document. Not the device's geometry or the share in view: those are told to the
+    /// running page (`follow`), as on a phone — a reload would lose its state and request its pixels again.
     struct LoadKey: Equatable {
         var markup: String
         var blocksNetwork: Bool
-        var environment: MRAIDEnvironment
+        var placement: Placement
+        var publisherAppBundle: String?
         var generation: Int
     }
 
@@ -57,13 +59,11 @@ final class HTMLAdModel {
     }
 
     static func loadKey(markup: String, request: RenderRequest, blocksNetwork: Bool) -> LoadKey {
-        var environment = MRAIDEnvironment(request: request)
-        // Exposure changes are pushed to the page; they never reload it.
-        environment.exposedPercentage = 0
-        return LoadKey(markup: markup, blocksNetwork: blocksNetwork, environment: environment, generation: request.generation)
+        LoadKey(markup: markup, blocksNetwork: blocksNetwork, placement: request.placement,
+                publisherAppBundle: request.publisherAppBundle, generation: request.generation)
     }
 
-    /// Loads the creative, or reloads it when the markup, sandbox, device geometry or generation changed.
+    /// Loads the creative, or reloads it when its `LoadKey` changed.
     func load(markup: String, request: RenderRequest, blocksNetwork: Bool) {
         guard !isTornDown else { return }
         let key = Self.loadKey(markup: markup, request: request, blocksNetwork: blocksNetwork)
@@ -78,7 +78,7 @@ final class HTMLAdModel {
         resizedSize = nil
         isExpanded = false
         expandedSize = nil
-        if reload { log(.info, "Reloading the creative (markup, sandbox or device changed)") }
+        if reload { log(.info, "Reloading the creative (markup, sandbox or placement changed)") }
         if blocksNetwork {
             log(.info, "Simulated mode: the creative's own network is blocked; attempts are recorded as blocked")
         }
@@ -92,8 +92,12 @@ final class HTMLAdModel {
         openMeasurement?.attachCreative(controller)
     }
 
-    func setVisibleFraction(_ fraction: Double) {
-        controller.updateExposure(MRAIDEnvironment.percentage(fraction))
+    /// The device scrolled, turned, folded or spanned around the creative: it is told, and runs on.
+    func follow(_ request: RenderRequest) {
+        guard !isTornDown else { return }
+        let environment = MRAIDEnvironment(request: request)
+        controller.updateGeometry(environment.geometry)
+        controller.updateExposure(environment.exposedPercentage)
     }
 
     /// The container's close (chrome X, the expanded view's close): MRAID goes back to `default` from expanded / resized,
