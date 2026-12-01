@@ -59,6 +59,7 @@ struct MainView: View {
             RealModeSheetHost(session: session)
         }
         .modifier(FollowConfirmationAlert(session: session))
+        .knownToAgents(session)
         .navigationTitle("CcinnOpenRTB")
         .providesNetworkLog(networkLog)
         .focusedSceneValue(\.adSession, session)

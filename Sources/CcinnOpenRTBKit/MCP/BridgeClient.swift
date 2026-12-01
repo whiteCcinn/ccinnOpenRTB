@@ -4,18 +4,18 @@ import os
 import RTBKit
 
 /// The messages between a proxy and the app: JSON-RPC 2.0 on the socket.
-enum BridgeWire {
-    static let version: Int64 = 1
+public enum BridgeProtocol {
+    public static let version: Int64 = 1
     /// proxy → app: who connects.
-    static let hello = "hello"
+    public static let hello = "hello"
     /// proxy → app: a tool call.
-    static let call = "call"
+    public static let call = "call"
     /// proxy → app: a call nobody waits for any more.
-    static let cancel = "cancel"
+    public static let cancel = "cancel"
     /// app → proxy: something the client may want to know.
-    static let event = "event"
+    public static let event = "event"
     /// app → proxy: the connection ends, and why.
-    static let goodbye = "goodbye"
+    public static let goodbye = "goodbye"
 }
 
 /// Why a tool did not reach the app.
@@ -125,7 +125,7 @@ public final class BridgeClient: MCPBackend {
     public func call(_ tool: String, arguments: JSONValue) async -> MCPToolResult {
         do {
             let (connection, link) = try await link()
-            let answer = try await Self.ask(BridgeWire.call, ["tool": .string(tool), "arguments": arguments], connection, link, seconds: answerSeconds)
+            let answer = try await Self.ask(BridgeProtocol.call, ["tool": .string(tool), "arguments": arguments], connection, link, seconds: answerSeconds)
             return MCPToolResult(json: answer) ?? .failure("\(AppInfo.productName) answered something else than a result.", code: "bad_answer")
         } catch let problem as BridgeProblem {
             return problem.result
@@ -170,7 +170,7 @@ public final class BridgeClient: MCPBackend {
         connection.start()
         let client = state.withLockUnchecked { $0.client } ?? MCPClientInfo(name: "unnamed client", version: "")
         do {
-            _ = try await Self.ask(BridgeWire.hello, ["protocol": .int(BridgeWire.version), "name": .string(client.name), "version": .string(client.version),
+            _ = try await Self.ask(BridgeProtocol.hello, ["protocol": .int(BridgeProtocol.version), "name": .string(client.name), "version": .string(client.version),
                                                       "pid": .int(Int64(getpid()))], connection, link, seconds: AgentLimits.helloSeconds)
         } catch {
             connection.close()
@@ -187,9 +187,9 @@ public final class BridgeClient: MCPBackend {
             case let .response(id, result, error):
                 let waiting = link.state.withLock { $0.waiting.removeValue(forKey: id) }
                 waiting?.resume(returning: result.map { .success($0) } ?? .failure(.refused(error?.message ?? "Refused.")))
-            case let .notification(BridgeWire.event, params):
+            case let .notification(BridgeProtocol.event, params):
                 onEvent(params["resource"]?.stringValue ?? MCPGuides.questionsURI, (params["text"]?.stringValue ?? "").bounded(to: 2_000))
-            case let .notification(BridgeWire.goodbye, params):
+            case let .notification(BridgeProtocol.goodbye, params):
                 let byUser = params["reason"]?.stringValue == "user"
                 link.state.withLock { $0.goodbye = byUser ? .disconnectedByUser : .bridgeOff }
                 if byUser { state.withLockUnchecked { $0.isBanned = true } }
@@ -211,7 +211,7 @@ public final class BridgeClient: MCPBackend {
         }
         func giveUp(_ problem: BridgeProblem) {
             guard let waiting = link.state.withLock({ $0.waiting.removeValue(forKey: id) }) else { return }
-            connection.send(JSONRPCMessage.notification(BridgeWire.cancel, ["id": id.json]))
+            connection.send(JSONRPCMessage.notification(BridgeProtocol.cancel, ["id": id.json]))
             waiting.resume(returning: .failure(problem))
         }
         let timer = Task {
