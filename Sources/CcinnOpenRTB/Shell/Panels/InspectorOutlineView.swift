@@ -29,6 +29,11 @@ struct InspectorOutlineView: View {
             }
             .onKeyPress(.rightArrow) { arrow(open: true, rows) }
             .onKeyPress(.leftArrow) { arrow(open: false, rows) }
+            .onKeyPress(.return) {
+                guard let row = rows.first(where: { $0.id == selection }) else { return .ignored }
+                toggle(row)
+                return .handled
+            }
             .onCopyCommand { copied(rows) }
         }
         .onAppear { expansion = storedExpansion }

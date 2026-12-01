@@ -196,6 +196,36 @@ struct InspectorPlayTests {
         #expect(html.width <= 420)
     }
 
+    /// The outline's keys, as the table it is drawn with gets them.
+    @Test func theKeysOpenAndClose() async throws {
+        let harness = AcceptanceSession(transport: CountingTransport())
+        await harness.session.load(try #require(SampleLibrary.sample(id: "ortb25-banner-html")), render: false)
+        let nodes = nodes(harness.session)
+        let window = ClickWindow(InspectorOutlineView(nodes: nodes, firings: nil), size: CGSize(width: 420, height: 700))
+        defer { window.close() }
+        func find(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(find).first }
+        func table() -> NSTableView? { window.window.contentView.flatMap(find) }
+        let all = InspectorOutline.rows(nodes, expansion: InspectorExpansion(), firings: nil).count
+        let closed = all - (nodes.first?.children?.count ?? 0)
+        #expect(await Wait.until(timeout: .seconds(60)) { table()?.numberOfRows == all }, "\(table()?.numberOfRows ?? -1) of \(all)")
+        let outline = try #require(table())
+        window.window.makeFirstResponder(outline)
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        func press(_ key: String, code: UInt16, until rows: Int) async -> Bool {
+            for _ in 0..<3 {
+                guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: code == 36 ? [] : [.function, .numericPad], timestamp: 0,
+                                                   windowNumber: window.window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+                                                   isARepeat: false, keyCode: code) else { return false }
+                window.window.sendEvent(event)
+                if await Wait.until(timeout: .seconds(20), { outline.numberOfRows == rows }) { return true }
+            }
+            return false
+        }
+        #expect(await press("\u{F702}", code: 123, until: closed), "← closes")
+        #expect(await press("\u{F703}", code: 124, until: all), "→ opens")
+        #expect(await press("\r", code: 36, until: closed), "Return toggles")
+    }
+
     @Test func noPlayOfTheBidMarksNothing() async throws {
         let harness = AcceptanceSession(transport: CountingTransport())
         await harness.session.load(try #require(SampleLibrary.sample(id: "ortb25-banner-html")), render: false)
