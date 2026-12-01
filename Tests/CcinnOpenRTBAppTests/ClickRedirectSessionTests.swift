@@ -60,9 +60,9 @@ struct ClickRedirectSessionTests {
 
         func click() { session.fireManually(.click(assetID: nil)) }
 
-        /// The requests that were not the ad's own trackers.
+        /// The requests that were not the ad's own trackers, nor the public listing a store screen asks for.
         func navigated(to hosts: [String]) -> [String] {
-            transport.requests.map(\.url.absoluteString).filter { url in hosts.contains { url.contains($0) } }
+            transport.requests.map(\.url.absoluteString).filter { url in hosts.contains { url.contains($0) } && !StoreAnswers.isListing(url) }
         }
 
         var navigations: [NetworkEntry] { monitor.liveEntries.filter { $0.category == .navigation } }

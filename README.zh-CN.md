@@ -45,7 +45,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 
 ## 离线、模拟与真实模式
 
-每个会话都从**模拟模式**（Simulated）开始。**模拟模式永远不会发出监测请求或通知；但它会从广告素材中的 URL 加载广告内容（VAST、图片、视频），广告服务器能够看到这些请求。选择离线模式（Offline）则什么都不加载。**监测请求永不发出这一点由代码结构本身保证，而不仅仅依靠测试：HTTP 传输层只能凭“发送许可”调用，而模拟模式和离线模式下的监测请求根本拿不到这种许可。（点击跳转的落地链接不是监测请求，但点击服务器会计为一次点击：模拟模式只有在你点击 **Follow redirects…** 并确认这一次点击后才会请求它。）只有当你确实希望监测请求到达其服务器时，才切换到**真实模式**（Real）。
+每个会话都从**模拟模式**（Simulated）开始。**模拟模式永远不会发出监测请求或通知；但它会从广告素材中的 URL 加载广告内容（VAST、图片、视频），广告服务器能够看到这些请求。选择离线模式（Offline）则什么都不加载。**监测请求永不发出这一点由代码结构本身保证，而不仅仅依靠测试：HTTP 传输层只能凭“发送许可”调用，而模拟模式和离线模式下的监测请求根本拿不到这种许可。（点击跳转的落地链接不是监测请求，但点击服务器会计为一次点击：模拟模式只有在你点击 **Follow redirects…** 并确认这一次点击后才会请求它。当点击在设备上打开应用商店时，会仅凭应用 ID 从商店加载该应用的公开商品页信息，绝不使用点击链接本身。）只有当你确实希望监测请求到达其服务器时，才切换到**真实模式**（Real）。
 
 工具栏显示 **Offline · Simulated · Real**，每一段的提示文字都会说明该模式会加载什么、发出什么。Simulator 菜单中也有同样的选择。窗口会记住离线模式，但永远不会记住真实模式。
 
@@ -59,7 +59,8 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 | **广告内容**：VAST 标签与 Wrapper 请求、图片、媒体文件、Native `assetsurl`、按引用提供的素材（AdCOM `display.curl`） | **不加载**。记录为 `offline`，广告位上会说明缺少什么 | 从素材中的 URL 加载 | 从素材中的 URL 加载 |
 | **由竞价成功通知返回的广告素材**（有 `nurl` 但没有 `adm` 的出价） | 不请求 | 不请求：竞价成功通知本身是监测请求。广告位上会说明原因，切换到真实模式后才会请求 | 使用 `nurl` 的响应体作为广告素材，素材中的 URL 都挂在该请求之下 |
 | **`data:` URL 与内置示例媒体**（`ccinn-sample://`） | 在本机解码或生成 | 在本机解码或生成 | 在本机解码或生成 |
-| **点击跳转** | 记录为导航；设备上显示它本来会打开的内容（应用、应用商店或应用内浏览器） | 与 Offline 相同；设备上的 **Follow redirects…** 会在确认之后发出这一次点击的链接并跟随重定向 | 同上；另外会**请求设备打开的网页（链接本身或出价中的备用链接）并跟随其 HTTP 重定向**，使用模拟设备的 User-Agent、不带 cookie；设备打开重定向的最终目标（应用商店与应用链接不会被请求）。点击服务器会把这次请求计为一次点击。在开启 **Settings ▸ Network ▸ Open click-throughs in browser in Real mode** 时（默认关闭），改由 Mac 用默认 Web 浏览器打开该网页，模拟器不再请求它——即打开网页链接的那个应用，绝不会交给声明了该链接的其他应用。深度链接永远不会在 Mac 上打开。 |
+| **点击跳转** | 记录为导航；设备上显示它本来会打开的内容（应用、应用商店或应用内浏览器） | 与 Offline 相同；设备上的 **Follow redirects…** 会在确认之后发出这一次点击的链接并跟随重定向 | 同上；另外会**请求设备打开的网页（链接本身或出价中的备用链接）并跟随其 HTTP 重定向**，使用模拟设备的 User-Agent、不带 cookie；设备打开重定向的最终目标（应用商店的链接与应用链接不会被请求）。点击服务器会把这次请求计为一次点击。在开启 **Settings ▸ Network ▸ Open click-throughs in browser in Real mode** 时（默认关闭），改由 Mac 用默认 Web 浏览器打开该网页，模拟器不再请求它——即打开网页链接的那个应用，绝不会交给声明了该链接的其他应用。深度链接永远不会在 Mac 上打开。 |
+| **点击所打开的应用商店页面的公开信息**（应用名称、图标、截图、评分） | **不加载**。记录为 `offline`，页面显示链接中的信息 | 仅凭应用 ID 请求：`play.google.com/store/apps/details?id=…&hl=en` 或 `itunes.apple.com/lookup?id=…&country=us`，其图片来自 `*.googleusercontent.com` / `*.ggpht.com` 或 `*.mzstatic.com`，使用模拟设备的 User-Agent、不带 cookie。绝不使用点击链接、其 `referrer` 或其他参数（它们可能归因一次安装）；如果应用 ID 由所粘贴请求中的标识符拼成，则完全不请求 | 同左 |
 | **你在 [Client](#client-标签页) 标签页中发送的竞价请求** | 记录为 `offline`，**不发出** | 按你输入的内容发往你填写的 URL | 按你输入的内容发往你填写的 URL |
 | **[Sync](#sync-标签页) 标签页中的 Cookie 同步运行** | 记录为 `offline`，**不发出** | 带着该窗口内存中的 Cookie 罐发出，跟随每一次重定向 | 带着该窗口内存中的 Cookie 罐发出，跟随每一次重定向 |
 | **[Prebid](#prebid-标签页) 标签页中的 Prebid.js 竞价** | 若该版本此前加载过（已缓存），Prebid.js 照常运行；各竞价方的请求记录为 `offline`，**不发出** | 每个版本从 jsDelivr 获取一次 Prebid.js；各竞价方的请求发往其端点，不带 Cookie | 与模拟模式相同 |
@@ -105,6 +106,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
     - 深度链接（`lazada://product/123`）会打开对应的应用，并显示该链接、它的路由和参数。设备下方的 **Apps** 菜单用来选择深度链接对应的应用是否已安装；未安装时会打开出价中的备用链接（Native `link.fallback`、AdCOM `urlfb`），如果没有可打开的内容，设备会说明原因。
     - Android 的 `intent://…#Intent;scheme=…;package=…;end` 链接在应用已安装时打开应用（由 `package`、`component` 或 `scheme` 指定），否则打开其 `S.browser_fallback_url`，再否则打开出价中的备用链接，最后才打开该包名在 Google Play 的页面；`scheme=https` 是普通网页，iOS 无法打开这类链接。`javascript:`、`about:` 和 `data:` 链接不会打开任何内容，`mraid.playVideo` 由 SDK 自带的播放器播放，不算跳转。
     - App Store 链接（`apps.apple.com/…/id…`、`itms-apps:`）在 iOS 上打开 App Store 页面，Google Play 链接（`play.google.com/store/apps/details?id=…`、`market:`）在 Android 上打开 Google Play；在另一个平台上它们是普通网页，或者没有任何应用能打开。
+    - 商店页面的外观与真实商店一致：Android 上是 Google Play 应用（图标、标题、开发者、"Contains ads"、评分、下载量、年龄分级、**Install**、截图、"About this app"），iOS 上是 App Store（图标、名称、**GET** 或价格、评分数、年龄、类别、大小、截图、描述；SDK 弹出的页面带 **Done**，由 `itms-apps:` 打开 App Store 应用时带有它的标签栏），支持浅色与深色，以及手机、折叠屏和平板。内容来自该应用的公开商品页，仅凭应用 ID 加载，并在你的 Mac 上解析；商品页没有的信息不会显示。页面末尾的 **Link details** 给出点击自身的链接及其解码后的参数（`referrer`）。离线时或加载失败时，页面会说明原因，并显示链接中的信息。商品页请求是该点击在 Network 中条目的子条目（"store listing"），图片是商品页请求的子条目；返回、Render、Reset 或另一次点击会取消它们，会话会记住最近的几个应用。Install 与 GET 不做任何事。
     - 网页在应用内浏览器（SFSafariViewController、Chrome Custom Tab）中打开，显示 URL 及其参数，但不会展示页面本身。真实模式下——或在模拟模式下点击浏览器中的 **Follow redirects…**（发出这一次点击之前会先确认，并且不带所粘贴请求中的标识符）——浏览器会跟随该网页的重定向：HTTP 重定向（最多 10 次），以及页面自身的跳转（脚本、`<meta>` 刷新、`Refresh` 响应头；最多 5 个页面）。页面自身的跳转通过在一个无法访问任何网络的隔离 Web 视图中运行已收到的 HTML（最多 5 秒）得到，同一次点击不会重复请求同一个 URL：重定向到 Google Play 的点击服务器在 Android 上会打开 Google Play，以深度链接结尾的会打开对应应用，否则浏览器显示最后的 URL 及其 HTTP 状态码，或停止的原因。每一跳都是该点击在 Network 中条目的子条目；返回、Render、Reset、Lose、Offline 以及离开真实模式都会立即停止跟随。Universal Links 与 App Links 按网页打开：模拟器无法知道某个应用声明了哪些域名。`tel:`、`sms:` 和 `mailto:` 分别打开电话、信息和邮件。
     - 跳转到其他应用后，iOS 会在状态栏显示 "◀ The Daily Brief"，Android 则提供返回按钮；应用内浏览器和应用商店页面带有 Done 或关闭按钮。在发布者应用被覆盖期间，广告不在视野内：可见性计时停止、MRAID 曝光为 0、视频暂停（全屏视频也一样），直到返回为止，随后继续播放。
     - 该点击在 Network 中的条目以及生命周期日志会说明打开了什么、原因是什么（例如 "Deep link: no installed app opens lazada: links → Fallback https://…: Opens in the in-app browser"）。
@@ -206,7 +208,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 | `navigation` | 点击跳转目标：Native `link.url`、VAST `ClickThrough`、`mraid.open`、`window.open`、链接 |
 | `error` | 带 `[ERRORCODE]` 的 VAST `Error` URL |
 | `verification` | VAST `AdVerifications` 的监测，例如 `verificationNotExecuted`，以及 OM 验证脚本本身 |
-| `content` | 应用为渲染广告而请求的内容：VAST Wrapper 与标签、图片、媒体文件、Native `assetsurl`、`display.curl` 素材；Prebid.js 的文件及其版本列表 |
+| `content` | 应用为渲染广告而请求的内容：VAST Wrapper 与标签、图片、媒体文件、Native `assetsurl`、`display.curl` 素材；应用商店页面所显示的公开商品页信息及其图片；Prebid.js 的文件及其版本列表 |
 | `creative` | HTML 创意自己加载或尝试加载的一切 |
 | `bidRequest` | 你在 Client 标签页中发送的竞价请求，或 Prebid.js 适配器在 Prebid 标签页中发出的请求，包括方法、请求头与请求体 |
 | `userSync` | Sync 标签页发出的 Cookie 同步请求，每一跳都带有发送与设置的 Cookie |

@@ -50,7 +50,8 @@ struct ConfirmedFollowTests {
 
         func confirm() throws { session.confirmFollowRedirects(try #require(session.followConfirmation)) }
         func eventually(_ condition: () -> Bool) async -> Bool { await Wait.until(timeout: .seconds(60), condition) }
-        var sent: [String] { transport.requests.map(\.url.absoluteString) }
+        /// But for the public listing a store screen asks for.
+        var sent: [String] { transport.requests.map(\.url.absoluteString).filter { !StoreAnswers.isListing($0) } }
         var isStore: Bool { if case .store = session.foreground?.screen { true } else { false } }
         var navigations: [NetworkEntry] { monitor.liveEntries.filter { $0.category == .navigation } }
     }

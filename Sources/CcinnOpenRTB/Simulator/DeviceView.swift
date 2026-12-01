@@ -208,12 +208,18 @@ private struct AppJumpLayer: View {
         return { session.requestFollowRedirects() }
     }
 
+    private var onRetryListing: (() -> Void)? {
+        guard !session.monitor.offline else { return nil }
+        return { session.storeListings.retry() }
+    }
+
     var body: some View {
         let area = Self.area(in: layout)
         ZStack(alignment: .bottom) {
             if let foreground = session.foreground {
                 AppJumpView(foreground: foreground, layout: layout, size: area.size, publisherApp: MockAppNames.publisher(for: session.placement),
-                            onBack: session.returnToApp, onFollow: onFollow)
+                            onBack: session.returnToApp, onFollow: onFollow, storeListing: session.storeListings.page,
+                            onRetryListing: onRetryListing)
                     .transition(.move(edge: .trailing))
             }
             if let notice = session.clickThroughNotice {

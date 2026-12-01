@@ -28,6 +28,8 @@ final class AdSession: AdRenderingHost {
     // MARK: Dependencies
 
     let monitor: NetworkMonitor
+    /// The public listing of the app whose store page is on the device.
+    let storeListings: StoreListingLoader
     @ObservationIgnored let services: AdKitServices
     @ObservationIgnored private let clock: any SessionClock
     @ObservationIgnored private let browser: any BrowserOpening
@@ -75,7 +77,13 @@ final class AdSession: AdRenderingHost {
     /// `[OMIDPARTNER]` / `[APIFRAMEWORKS]` say so. Changing it re-renders in Simulated mode and resets in Real mode.
     var openMeasurement = true { didSet { if oldValue != openMeasurement { openMeasurementChanged() } } }
     /// What a click-through opened on the device, covering the publisher app until `returnToApp()`.
-    private(set) var foreground: DeviceForeground? { didSet { if oldValue != foreground { visibilityInputsChanged() } } }
+    private(set) var foreground: DeviceForeground? {
+        didSet {
+            guard oldValue != foreground else { return }
+            storeListings.deviceShows(foreground, on: device)
+            visibilityInputsChanged()
+        }
+    }
     /// A click-through that opened nothing: the device says why.
     private(set) var clickThroughNotice: ClickThroughNotice?
     /// The click-through whose redirects the in-app browser follows now (Real mode, or confirmed in Simulated mode).
@@ -170,6 +178,7 @@ final class AdSession: AdRenderingHost {
         self.services = services
         let monitor = monitor ?? NetworkMonitor()
         self.monitor = monitor
+        storeListings = StoreListingLoader(monitor: monitor)
         rendererHost = RendererHostProxy(generation: 0, monitor: monitor, device: DeviceCatalog.defaultDevice)
         self.clock = clock
         self.browser = browser ?? WorkspaceBrowser()
@@ -830,7 +839,7 @@ final class AdSession: AdRenderingHost {
                                                   markupRequestID: prepared.markupEntryID, runsOMIDVerifications: openMeasurement)
                 let requests = services.trackingRequests(event, prepared.candidate, prepared.native, vast(for: event), context, options)
                 // What a click-through may be requested as in Simulated mode (if the user asks): the same plan without the
-                // pasted request's identifiers, made only then.
+                // pasted request's identifiers, made only then (and for a store's page: does its app id hold any?).
                 let withheld = { [services, native = prepared.native, vast = vast(for: event), candidate = prepared.candidate] in
                     services.trackingRequests(event, candidate, native, vast, context.withoutRequestIdentifiers(), options)
                         .first { $0.category == .navigation }
@@ -920,7 +929,8 @@ final class AdSession: AdRenderingHost {
         } else {
             recorded = record()
         }
-        show(resolution, of: click, opened: opened, follow: follow)
+        show(resolution, of: click, opened: opened, follow: follow,
+             listing: listingSource(of: resolution, clickEntryID: recorded, withheld: withheld))
         if follow == nil, !opened, let recorded, case let .browser(page)? = foreground?.screen, let shown = foreground?.id {
             followable = FollowableClick(foregroundID: shown, navigationID: recorded, page: page, click: click, bidFallback: fallback,
                                          withheld: withheld)
@@ -928,7 +938,8 @@ final class AdSession: AdRenderingHost {
     }
 
     /// The device opens `resolution`'s screen (or says why there is none); `follow`: its page's redirects are followed.
-    private func show(_ resolution: ClickThroughResolution, of click: FollowedClick, opened: Bool = false, follow: NavigationFollow?) {
+    private func show(_ resolution: ClickThroughResolution, of click: FollowedClick, opened: Bool = false, follow: NavigationFollow?,
+                      listing: StoreListingSource? = nil) {
         log(resolution.summary, origin: "device", outcome: resolution.screen == nil ? .ignored("nothing opens") : .fired(requests: 0))
         guard let screen = resolution.screen else {
             foreground = nil
@@ -937,8 +948,22 @@ final class AdSession: AdRenderingHost {
         }
         clickThroughNotice = nil
         foreground = DeviceForeground(screen: screen, platform: device.platform, usedFallback: click.usedFallback || resolution.usedFallback,
-                                      openedOnMac: opened, load: follow == nil ? nil : .following)
+                                      openedOnMac: opened, load: follow == nil ? nil : .following, listing: listing)
         if let follow { awaitEnd(of: follow, click: click) }
+    }
+
+    /// The listing a store screen may ask for. Without the pasted request's identifiers the click must name the same app:
+    /// otherwise the app's id is made of them, and they are sent in Real mode only.
+    private func listingSource(of resolution: ClickThroughResolution, clickEntryID: UUID?, withheld: (() -> TrackerRequest?)?) -> StoreListingSource? {
+        guard var source = StoreListingSource(resolution.screen, requiresRealMode: false, clickEntryID: clickEntryID) else { return nil }
+        if let withheld {
+            let without = withheld().map {
+                ClickThroughResolver.resolve($0.url, fallback: $0.fallback, platform: device.platform, appsInstalled: appsInstalled).screen
+            }
+            let named = StoreListingSource(without ?? nil, requiresRealMode: false, clickEntryID: clickEntryID)?.app
+            source.requiresRealMode = named != source.app
+        }
+        return source
     }
 
     // MARK: Following redirects
@@ -1045,7 +1070,9 @@ final class AdSession: AdRenderingHost {
         resolution.steps = click.steps + resolution.steps
         annotate(click, resolution.summary)
         guard case let .browser(page)? = resolution.screen else {
-            show(resolution, of: click, follow: nil)
+            // A chain that was not confirmed in Simulated mode went out in Real mode, with the request's values in it.
+            show(resolution, of: click, follow: nil,
+                 listing: StoreListingSource(resolution.screen, requiresRealMode: !click.userConfirmed, clickEntryID: click.entryID))
             foreground?.clickedURL = click.url
             return
         }
