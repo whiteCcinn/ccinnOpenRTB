@@ -5,10 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-01
+
 ### Fixed
 
 - **A tap on a VAST video is a click.** Only the **Learn more** button, shown while the video played, opened the `ClickThrough`; a tap on the picture did nothing, and neither the picture nor a button was left after the end, so an ad without a companion looked unclickable. The picture is now the click area on phones, foldables and tablets, under the player's controls, icons and companions (a drag is a swipe, not a click). After the end the last frame and **Learn more** stay clickable, unless an end card replaces the player. A tap on a Native ad's video is still the Native ad's click, and CTV has none. In Real mode a tap on the video now sends the ad's `ClickTracking`.
-- A VAST click counts only for an ad that is on screen: from its first frame (its impression), not while the next pod ad loads, and never for an ad that failed.
+- A VAST click counts only for an ad that is on screen: from its first frame (its impression), not while the next pod ad loads, never for an ad that failed, and never from a press that began on another pod ad.
 - A click on a VAST ad without a `ClickThrough` (`ClickTracking` only) no longer pauses it: nothing opens over it.
 
 ## [1.8.0] - 2026-11-29
@@ -150,7 +152,8 @@ First public release.
 - **Check for Updates…** in the app menu, a quiet daily check that can be turned off, **Skip This Version**, and **Download & Open**, which verifies the disk image against the release's `SHA256SUMS.txt`. Project links in the Help menu and the About window.
 - Launch arguments for checks: `--sample`, `--device`, `--placement`, `--mode offline|simulated|real`, `--landscape`, `--folded`, `--spanned`, `--visibility`, `--zoom`, `--no-render`, `--snapshot <file.png>` (the current video frame and any sheet drawn in; `--snapshot-delay`, `--quit-after-snapshot`), `--export-har <file.har>`, `--open-network`, `--demo-network`, `--snapshot-network <file.png>` (with `--network-layout`, `--network-select`) and `--no-update-check`.
 
-[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.5.0...v1.6.0
