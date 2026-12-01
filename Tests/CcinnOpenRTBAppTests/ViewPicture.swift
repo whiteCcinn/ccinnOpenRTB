@@ -8,6 +8,8 @@ import Testing
 @MainActor
 enum ViewPicture {
     static func bitmap(of view: some View, size: CGSize, dark: Bool = false, settling: Duration = .zero) async throws -> NSBitmapImageRep {
+        // Drawing holds the main actor, which web views in other tests wait for: a turn for them before each picture.
+        try await Task.sleep(for: .milliseconds(5))
         let harness = WindowHarness(view.tint(Theme.accent), size: size)
         defer { harness.close() }
         harness.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

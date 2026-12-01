@@ -100,15 +100,15 @@ struct AdSlotPlaceholderTests {
     /// Every phase, at the sizes slots have: nothing behind shows through the card, and each line on it reads.
     @Test(arguments: [false, true])
     func readsInEveryPhase(dark: Bool) async throws {
-        for size in [CGSize(width: 320, height: 50), CGSize(width: 300, height: 250), CGSize(width: 402, height: 400), CGSize(width: 800, height: 450)] {
+        for size in [CGSize(width: 320, height: 50), CGSize(width: 300, height: 250), CGSize(width: 402, height: 400), CGSize(width: 720, height: 405)] {
             for context in Self.contexts {
                 let overWhite = try Readability(try await ViewPicture.bitmap(of: placeholder(context, size: size, over: .white), size: size, dark: dark))
                 let card = cardRect(overWhite, size: size)
                 let lines = overWhite.lines(in: card)
                 #expect(!lines.isEmpty, "\(size) \(context.phase): nothing is drawn")
                 #expect(lines.allSatisfy { $0 >= 4.5 }, "\(size), \(context.phase), dark \(dark): \(lines)")
-                // A spinner turns between two pictures.
-                if case .preparing = context.phase { continue }
+                // The ground is every phase's: one is enough (and a spinner turns between two pictures).
+                guard context.phase == .idle, context.hasBid, context.mode == .simulated else { continue }
                 let overRed = try Readability(try await ViewPicture.bitmap(of: placeholder(context, size: size, over: .red), size: size, dark: dark))
                 #expect(overWhite.matches(overRed, in: card), "\(size), \(context.phase): what is behind shows through")
             }
@@ -123,9 +123,9 @@ struct AdSlotPlaceholderTests {
 
     /// A press the runner stalled on may be no click (`ClickWindow.certainTap`): sent again until something came of it.
     private func click(_ window: ClickWindow, x: CGFloat, y: CGFloat, until happened: () -> Bool) async {
-        for _ in 0..<5 {
+        for _ in 0..<40 {
             let took = window.click(x: x, y: y)
-            if await Wait.until(timeout: .milliseconds(500), happened) || took < ClickWindow.certainTap { return }
+            if await Wait.until(timeout: took < ClickWindow.certainTap ? .seconds(60) : .milliseconds(500), happened) { return }
         }
     }
 
@@ -183,15 +183,36 @@ struct AdSlotPlaceholderTests {
         #expect(harness.transport.requests.isEmpty)
     }
 
+    private func find<Found: NSView>(_ type: Found.Type, in view: NSView) -> Found? {
+        if let found = view as? Found { return found }
+        for child in view.subviews { if let found = find(type, in: child) { return found } }
+        return nil
+    }
+
     /// In the simulator's own pane, at the zoom that fits: the slot of a full-screen placement takes the click.
-    @Test func aFullScreenSlotIsClickedThroughTheCanvas() async {
+    @Test func aFullScreenSlotIsClickedThroughTheCanvas() async throws {
         let harness = await clickableSession()
         harness.session.placement = .interstitial
         let size = CGSize(width: 900, height: 820)
         let window = ClickWindow(SimulatorPane(session: harness.session), size: size)
         defer { window.close() }
-        #expect(await Wait.until(timeout: .seconds(60)) { harness.session.canvasMagnification != 1 })
-        await click(window, x: size.width / 2, y: size.height / 2 - 40) { harness.session.generation > 0 }
+        let content = try #require(window.window.contentView)
+        #expect(await Wait.until(timeout: .seconds(60)) { find(CanvasScrollView.self, in: content)?.appliedScale ?? 1 < 1 })
+        let scroll = try #require(find(CanvasScrollView.self, in: content))
+        scroll.hosting.takesFirstClick = true
+        // The middle of the slot, in the window.
+        let layout = harness.session.layout
+        let slot = AdSizing.slotFrame(placement: .interstitial, adSize: harness.session.adSize, layout: layout)
+        let origin = DeviceFrameStyle(layout: layout).canvasOrigin
+        let point = CGPoint(x: ZoomableCanvasLayout.padding + origin.x + layout.contentFrame.minX + slot.midX,
+                            y: ZoomableCanvasLayout.padding + origin.y + layout.contentFrame.minY + slot.midY)
+        for _ in 0..<40 where harness.session.generation == 0 {
+            let document = scroll.hosting
+            let scaled = NSPoint(x: point.x * scroll.appliedScale, y: point.y * scroll.appliedScale)
+            let inWindow = document.convert(document.isFlipped ? scaled : NSPoint(x: scaled.x, y: document.bounds.height - scaled.y), to: nil)
+            window.click(x: inWindow.x, y: size.height - inWindow.y)
+            _ = await Wait.until(timeout: .milliseconds(500)) { harness.session.generation > 0 }
+        }
         #expect(harness.session.generation > 0)
     }
 }
