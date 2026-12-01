@@ -82,7 +82,8 @@ struct TimelineSectionView: View {
             }
         } header: {
             if let play = section.play {
-                TimelinePlayHeader(play: play, summary: section.summary, tally: RequestTally(session.current(section.requests)), isOpen: isOpen,
+                TimelinePlayHeader(play: play, summary: section.summary, tally: RequestTally(session.current(section.requests)),
+                                   isFirst: section.id == session.timeline.plays.first?.id, isOpen: isOpen,
                                    toggle: { model.toggle(play: play.id, isNewest: isNewest) }, copy: copy)
             }
         }
@@ -99,6 +100,7 @@ struct TimelinePlayHeader: View {
     let summary: ExpectedEvents.Summary
     /// How its requests went.
     let tally: RequestTally
+    var isFirst = false
     let isOpen: Bool
     let toggle: () -> Void
     let copy: () -> Void
@@ -126,6 +128,7 @@ struct TimelinePlayHeader: View {
         }
         .buttonStyle(.plain)
         .background(.bar)
+        .overlay(alignment: .top) { if !isFirst { Divider() } }
         .overlay(alignment: .bottom) { Divider() }
         .help(play.startedAt.formatted(date: .abbreviated, time: .standard))
         .contextMenu { Button("Copy This Play", action: copy) }

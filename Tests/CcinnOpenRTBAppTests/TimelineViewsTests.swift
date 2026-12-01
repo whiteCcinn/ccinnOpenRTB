@@ -60,6 +60,21 @@ struct TimelineViewsTests {
         return harness
     }
 
+    /// Real mode: trackers the server answers with an error, and the viewability the in-app browser holds back.
+    private func failingSession() async throws -> AcceptanceSession {
+        let harness = AcceptanceSession(transport: ScriptedTransport())
+        try await harness.render(#require(SampleLibrary.sample(id: "ortb30-display-banner")))
+        try harness.confirmRealMode()
+        harness.session.render()
+        await harness.waitUntilSettled()
+        harness.clock.set(0.3)
+        harness.session.report(.rendered)
+        harness.session.report(.click(assetID: nil))
+        await harness.monitor.waitUntilIdle()
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.session.timeline.currentPlay?.catalogue != nil })
+        return harness
+    }
+
     private func bitmap(of session: AdSession, model: TimelineViewModel, width: CGFloat, height: CGFloat, dark: Bool) async throws -> NSBitmapImageRep {
         let view = LogPane(session: session, model: model).background(Color(nsColor: .windowBackgroundColor)).tint(Theme.accent)
         let harness = WindowHarness(view, size: CGSize(width: width, height: height))
@@ -125,11 +140,12 @@ struct TimelineViewsTests {
         defer { player.teardown() }
         let long = try await longSession()
         let empty = AcceptanceSession(transport: CountingTransport())
+        let failing = try await failingSession()
         for dark in [false, true] {
             let mode = dark ? "dark" : "light"
             func write(_ name: String, _ session: AdSession, _ model: TimelineViewModel, _ width: CGFloat, _ height: CGFloat) async throws {
-                let bitmap = try await bitmap(of: session, model: model, width: width, height: height, dark: dark)
-                try #require(bitmap.representation(using: .png, properties: [:])).write(to: directory.appendingPathComponent("\(name)-\(mode).png"))
+                let picture = try await bitmap(of: session, model: model, width: width, height: height, dark: dark)
+                try #require(picture.representation(using: .png, properties: [:])).write(to: directory.appendingPathComponent("\(name)-\(mode).png"))
             }
             for width in [320.0, 480.0] {
                 try await write("playing-\(Int(width))", playing.session, TimelineViewModel(), width, 900)
@@ -147,6 +163,9 @@ struct TimelineViewsTests {
                 let problems = TimelineViewModel()
                 problems.filter.kind = .problems
                 try await write("problems-\(Int(width))", long.session, problems, width, 700)
+                let failed = TimelineViewModel()
+                if let rendered = failing.session.lifecycleLog.last(where: { $0.event == .rendered }) { failed.toggle(row: rendered.id) }
+                try await write("failing-\(Int(width))", failing.session, failed, width, 1_500)
                 try await write("empty-\(Int(width))", empty.session, TimelineViewModel(), width, 400)
             }
         }

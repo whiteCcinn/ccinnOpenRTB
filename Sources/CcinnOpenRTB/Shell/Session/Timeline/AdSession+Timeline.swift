@@ -75,8 +75,8 @@ extension AdSession {
 
     // MARK: Rows
 
-    func log(_ label: String, origin: String, outcome: LifecycleLogEntry.Outcome, requests: [UUID] = []) {
-        timeline.append(label, origin: origin, outcome: outcome, mode: sessionMode, requests: requests.compactMap { monitor.entry(id: $0) })
+    func log(_ label: String, origin: String, outcome: LifecycleLogEntry.Outcome, event: AdLifecycleEvent? = nil, requests: [UUID] = []) {
+        timeline.append(label, origin: origin, outcome: outcome, event: event, mode: sessionMode, requests: requests.compactMap { monitor.entry(id: $0) })
     }
 
     /// A row for `event`, before anything is dispatched for it.

@@ -172,7 +172,7 @@ struct RequestTallyView: View {
 /// Symbol and text with the gap of a line of text.
 struct TightLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
             configuration.icon.imageScale(.small)
             configuration.title
         }

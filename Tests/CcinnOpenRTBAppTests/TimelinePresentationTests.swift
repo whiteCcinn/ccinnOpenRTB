@@ -28,7 +28,8 @@ struct TimelinePresentationTests {
         #expect(RequestOutcome(request(.content, .blocked, delivery: .offline)).text == "recorded, not sent (Offline)")
         #expect(RequestOutcome(request(.navigation, note: "Opens Google Play")).text == "not requested: Opens Google Play")
         #expect(RequestOutcome(request(.navigation, delivery: .browser)).text == "opened in the Mac's browser")
-        #expect(RequestOutcome(request(mode: .real, note: "a new render started")).text == "not sent: a new render started")
+        #expect(RequestOutcome(request(mode: .real, note: "Not sent: a new render started")).text == "not sent: a new render started")
+        #expect(RequestOutcome(request(mode: .real, note: "Not sent")).text == "not sent")
         #expect(RequestOutcome(request(.creative, .blocked, delivery: .blocked)).text == "blocked")
         for entry in [request(), request(delivery: .offline), request(.navigation), request(.creative, .blocked, delivery: .blocked), request(mode: .real)] {
             #expect(RequestOutcome(entry).kind != .sent)

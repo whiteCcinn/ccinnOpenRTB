@@ -19,7 +19,7 @@ struct LifecycleLogEntry: Identifiable, Equatable, Sendable {
     }
 
     /// Requests kept per row; the outcome counts them all.
-    static let requestLimit = 200
+    static let requestLimit = 100
     /// The origin of a change of the session around the ad: its mode, its device.
     static let modeOrigin = "mode"
     static let manualOrigin = "manual"

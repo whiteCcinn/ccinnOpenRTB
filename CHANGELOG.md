@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **The Log tab is a timeline.** One section per play (replay number, device, placement, mode) with how many of the expected events fired; each row has its time since the render, the event, why it happened and what it produced, and opens to every request (template → value, macros left as they are, "recorded, not sent" or the HTTP status, a button to the Network log). Filter by trackers or problems, search, copy a row, a play or the whole timeline as text. It says how many rows its limit of 500 dropped.
+- **What has not happened yet.** Computed from the tracking plan for the ad, the device and the placement: the events still to come and when, the ones held back and by what (not enough in view, paused, covered, skipped, needs Real mode), and the ones that cannot happen here and why. What has not happened is never called a failure.
+- **A render that fails or waits is a row of the log**, with the reason: no bid, invalid or empty input, no markup, markup that does not load, a win notice that needs Real mode, unreadable Native, a VAST without a playable ad, an image, Native assets or a creative that does not load, Real mode ended before the ad was ready.
+
+### Fixed
+
+- The log put an effect before its cause: "Opens in the in-app browser" came before the click that opened it. A row is now made before its requests are dispatched.
+- "rendered (billing, impressions)" named what it might send, and "—" meant both a note and an event without a tracker. A row now says what went out ("billing: 1 recorded"), an event without a tracker "sends nothing", and a note claims nothing.
+- A page the creative opens itself (`mraid.open`, AdChoices) is a row with its navigation; a win notice that delivers the markup is a row with its request.
+
 ## [1.9.1] - 2026-12-01
 
 ### Fixed

@@ -76,6 +76,23 @@ struct ExpectedDisplayEventsTests {
                                                        source: "bid 0.0 › win notice")])
     }
 
+    @Test func aBidWithoutNoticesSaysSo() {
+        var candidate = TrackingFixtures.banner
+        (candidate.winURL, candidate.billingURL) = (nil, nil)
+        let catalogue = Expected.catalogue(candidate)
+        #expect(Expected.state(.won, in: catalogue, Progress()) == .notApplicable("the bid has no win notice"))
+        #expect(Expected.state(.rendered, in: catalogue, Progress()) == .notApplicable("the bid has no billing notice or impression tracker"))
+    }
+
+    /// The win notice delivers the markup: what else the ad does is known then.
+    @Test func markupThatIsNotDeliveredYet() {
+        var candidate = TrackingFixtures.banner
+        candidate.markup = .none
+        let catalogue = Expected.catalogue(candidate)
+        #expect(catalogue.events.compactMap(\.event) == [.won, .rendered, .loss(reason: 0)])
+        #expect(Expected.state(.rendered, in: catalogue, Progress()) == .notYet("once the markup is delivered and on screen"))
+    }
+
     @Test func noWinNoticeWhenTheExchangeSendsItItself() {
         let catalogue = Expected.catalogue(TrackingFixtures.banner, exchangeSendsWinNotice: false)
         #expect(Expected.state(.won, in: catalogue, Progress()) == .notApplicable("the simulator does not send the win notice (Macros)"))

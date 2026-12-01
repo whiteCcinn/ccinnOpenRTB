@@ -783,7 +783,7 @@ final class AdSession: AdRenderingHost {
     /// Renderer-reported indices are untrusted: an ad or companion index outside the resolved VAST is refused here, so
     /// it never reaches the tracking plan (or a gate key that blocks the real event).
     private func invalidIndex(in event: AdLifecycleEvent) -> String? {
-        guard let adIndex = Self.adIndex(of: event) else { return nil }
+        guard let adIndex = event.vastAdIndex else { return nil }
         guard adIndex >= 0 else { return "negative ad index" }
         guard let vast = vast(for: event) else { return nil }
         guard let ad = vast.ads[safe: adIndex] else { return "no ad \(adIndex &+ 1) in the VAST (\(vast.ads.count))" }
@@ -814,13 +814,13 @@ final class AdSession: AdRenderingHost {
             let verdict = gate.admit(event)
             switch verdict {
             case .alreadyFired:
-                log(event.label, origin: origin, outcome: .alreadyFired)
+                log(event.label, origin: origin, outcome: .alreadyFired, event: event)
             case .contradictsOutcome:
-                log(event.label, origin: origin, outcome: .contradictsOutcome)
+                log(event.label, origin: origin, outcome: .contradictsOutcome, event: event)
             case .admitted:
                 if index == 0 { firstFired = true }
                 let lossReason = if case let .loss(reason) = event { reason } else { LossReason.bidWon.code }
-                let context = macroContext(for: prepared.candidate, input: input ?? renderInput, adIndex: Self.adIndex(of: event),
+                let context = macroContext(for: prepared.candidate, input: input ?? renderInput, adIndex: event.vastAdIndex,
                                            lossReason: lossReason)
                 let options = TrackingPlanOptions(exchangeSendsWinNotice: macros.exchangeSendsWinNotice && !prepared.markupFromWinNotice,
                                                   markupRequestID: prepared.markupEntryID, runsOMIDVerifications: openMeasurement)
@@ -841,20 +841,6 @@ final class AdSession: AdRenderingHost {
 
     private func vast(for event: AdLifecycleEvent) -> ResolvedVAST? {
         prepared?.native != nil ? nativeVideoVAST : prepared?.vast
-    }
-
-    private static func adIndex(of event: AdLifecycleEvent) -> Int? {
-        switch event {
-        case let .video(_, adIndex), let .videoViewability(_, adIndex), let .videoClick(adIndex), let .companionView(adIndex, _),
-             let .companionClick(adIndex, _), let .iconView(adIndex, _), let .iconClick(adIndex, _):
-            adIndex
-        case let .error(_, adIndex):
-            adIndex
-        case let .verificationNotExecuted(adIndex, _, _):
-            adIndex
-        default:
-            nil
-        }
     }
 
     /// Dispatches trackers with the device's User-Agent; navigations are recorded (and opened only when allowed). Each

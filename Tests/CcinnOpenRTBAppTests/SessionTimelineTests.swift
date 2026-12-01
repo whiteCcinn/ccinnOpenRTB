@@ -438,7 +438,7 @@ struct SessionTimelineTests {
         let row = harness.session.lifecycleLog.first { $0.event == .rendered }
         #expect(row?.outcome == .fired(requests: 350))
         #expect(row?.requests.count == LifecycleLogEntry.requestLimit)
-        #expect(row.map { TimelineText.outcome($0, requests: $0.requests) } == "impression ×200, 150 more: 200 recorded")
+        #expect(row.map { TimelineText.outcome($0, requests: $0.requests) } == "impression ×100, 250 more: 100 recorded")
     }
 
     @Test func clearingKeepsThePlayOnTheDevice() async {

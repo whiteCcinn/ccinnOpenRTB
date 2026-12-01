@@ -122,18 +122,26 @@ extension ExpectedEvents {
 
     private static func impossible(_ expected: ExpectedEvent, in progress: Progress) -> String? {
         if case let .never(reason) = expected.moment { return reason }
-        if expected.requestCount == 0 { return "no tracker in the ad asks for it" }
+        if expected.requestCount == 0 { return nothingToSend(expected.event) }
         if progress.stage == .lost { return "the bid lost the auction" }
         switch expected.event {
         case let .videoViewability(.notViewable, adIndex)?:
             return progress.count(of: .videoViewability(.viewable, adIndex: adIndex)) > 0 ? "the ad was viewable" : nil
         case let .video(.progress(offset), adIndex)?:
-            guard let duration = duration(of: expected, in: progress), offset.seconds(inAdOf: duration) > duration else { return nil }
-            return "at \(ExpectedEventText.time(of: offset, duration: duration)): ad \(adIndex &+ 1) ends at \(ExpectedEventText.seconds(duration))"
+            guard let length = duration(of: expected, in: progress), offset.seconds(inAdOf: length) > length else { return nil }
+            return "at \(ExpectedEventText.time(of: offset, duration: length)): ad \(adIndex &+ 1) ends at \(ExpectedEventText.seconds(length))"
         case let .error(_, adIndex?)?:
             return progress.count(of: .video(.complete, adIndex: adIndex)) > 0 ? "the ad played to its end" : nil
         default:
             return nil
+        }
+    }
+
+    private static func nothingToSend(_ event: AdLifecycleEvent?) -> String {
+        switch event {
+        case .won?: "the bid has no win notice"
+        case .rendered?: "the bid has no billing notice or impression tracker"
+        default: "no tracker in the ad asks for it"
         }
     }
 
@@ -156,8 +164,8 @@ extension ExpectedEvents {
     /// Why nothing more of VAST ad `adIndex` comes.
     private static func adOver(_ expected: ExpectedEvent, adIndex: Int, in progress: Progress) -> String? {
         let code = progress.fired.keys.lazy.compactMap { key -> VASTErrorCode? in
-            if case let .error(code, adIndex) = key, adIndex == expected.event?.vastAdIndex { code } else { nil }
-        }.first
+            if case .error(let code, adIndex) = key { code } else { nil }
+        }.min { $0.rawValue < $1.rawValue }
         switch expected.event {
         case .companionView?, .companionClick?, .verificationNotExecuted?, .error?, nil:
             // An end card shows whatever became of the ad.
@@ -186,7 +194,7 @@ extension ExpectedEvents {
     // MARK: Not yet
 
     private static func when(_ expected: ExpectedEvent, in progress: Progress) -> String {
-        let duration = duration(of: expected, in: progress)
+        let length = duration(of: expected, in: progress)
         switch expected.moment {
         case .win: return "when the bid wins"
         case .mediaReady: return "when the media is ready"
@@ -196,10 +204,10 @@ extension ExpectedEvents {
             let playback = adIndex == nil ? "" : " of playback"
             return "after \(seconds) s\(playback) with \(percent) % in view" + pause(adIndex, in: progress)
         case let .playhead(offset):
-            let end = duration.map { " of \(ExpectedEventText.seconds($0))" } ?? ""
-            return "at " + ExpectedEventText.time(of: offset, duration: duration) + end + pause(expected.event?.vastAdIndex, in: progress)
+            let end = length.map { " of \(ExpectedEventText.seconds($0))" } ?? ""
+            return "at " + ExpectedEventText.time(of: offset, duration: length) + end + pause(expected.event?.vastAdIndex, in: progress)
         case .adEnd:
-            return "at the end" + (duration.map { " (\(ExpectedEventText.seconds($0)))" } ?? "") + pause(expected.event?.vastAdIndex, in: progress)
+            return "at the end" + (length.map { " (\(ExpectedEventText.seconds($0)))" } ?? "") + pause(expected.event?.vastAdIndex, in: progress)
         }
     }
 

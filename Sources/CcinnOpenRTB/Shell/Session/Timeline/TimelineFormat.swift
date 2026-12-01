@@ -66,7 +66,12 @@ struct RequestOutcome: Equatable, Sendable {
     }
 
     private static func noted(_ entry: NetworkEntry) -> String {
-        entry.note.map { ": " + $0 } ?? ""
+        guard var note = entry.note else { return "" }
+        for opening in ["Not sent: ", "Not sent"] where note.hasPrefix(opening) {
+            note.removeFirst(opening.count)
+            break
+        }
+        return note.isEmpty ? "" : ": " + note
     }
 }
 

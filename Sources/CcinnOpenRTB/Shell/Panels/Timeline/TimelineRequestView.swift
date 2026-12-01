@@ -37,7 +37,8 @@ struct TimelineRequestView: View {
                 .labelStyle(TightLabelStyle())
                 .font(.caption)
                 .foregroundStyle(TimelineStyle.color(for: outcome.kind))
-                .lineLimit(3)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
                 .help(outcome.text)
             if entry.template != entry.url { line("Template", MacroHighlighter.template(entry)) }
             line(entry.template == entry.url ? "URL" : "Value", MacroHighlighter.expanded(entry))
@@ -47,6 +48,7 @@ struct TimelineRequestView: View {
                     .font(.caption)
                     .foregroundStyle(Color(nsColor: .macroUnknown))
                     .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(entry.source)
                 .font(.caption2)
