@@ -21,12 +21,17 @@ struct RequestRuleCase: Sendable, CustomTestStringConvertible {
 
     static let bidPath = "/seatbid/0/bid/0"
 
+    /// Further members of an object.
+    private static func more(_ members: String) -> String { members.isEmpty ? "" : "," + members }
+
     static func response(_ bid: String, seat: String = #""seat":"s1","#, currency: String = "") -> String {
-        #"{"id":"r","# + currency + #""seatbid":[{"# + seat + #""bid":[{"id":"b1","impid":"1","price":1.5"# + (bid.isEmpty ? "" : "," + bid) + "}]}]}"
+        let members = Self.more(bid)
+        return #"{"id":"r",\#(currency)"seatbid":[{\#(seat)"bid":[{"id":"b1","impid":"1","price":1.5\#(members)}]}]}"#
     }
 
     static func request(_ imp: String, _ members: String = "") -> String {
-        #"{"id":"r","imp":[{"id":"1""# + (imp.isEmpty ? "" : "," + imp) + "}]" + (members.isEmpty ? "" : "," + members) + "}"
+        let imp = Self.more(imp), members = Self.more(members)
+        return #"{"id":"r","imp":[{"id":"1"\#(imp)}]\#(members)}"#
     }
 
     static let banner = #""banner":{"w":320,"h":50}"#
@@ -57,13 +62,13 @@ struct RequestRuleCase: Sendable, CustomTestStringConvertible {
     static let bid3Path = "/openrtb/response/seatbid/0/bid/0"
 
     static func response3(_ ad: String, bid: String = "") -> String {
-        #"{"openrtb":{"ver":"3.0","domainspec":"adcom","domainver":"1.0","response":{"id":"r","seatbid":[{"seat":"s1","bid":[{"id":"b","item":"1","price":1.5"#
-            + (bid.isEmpty ? "" : "," + bid) + #","media":{"ad":{"id":"a","# + ad + "}}}]}]}}}"
+        let bid = Self.more(bid)
+        return #"{"openrtb":{"ver":"3.0","domainspec":"adcom","domainver":"1.0","response":{"id":"r","seatbid":[{"seat":"s1","bid":[{"id":"b","item":"1","price":1.5\#(bid),"media":{"ad":{"id":"a",\#(ad)}}}]}]}}}"#
     }
 
     static func request3(placement: String, item: String = "", request members: String = "", restrictions: String = "{}", regs: String = "{}") -> String {
-        #"{"openrtb":{"ver":"3.0","request":{"id":"r","item":[{"id":"1""# + (item.isEmpty ? "" : "," + item) + #","spec":{"placement":{"# + placement
-            + #"}}}],"context":{"restrictions":"# + restrictions + #","regs":"# + regs + "}" + (members.isEmpty ? "" : "," + members) + "}}}"
+        let item = Self.more(item), members = Self.more(members)
+        return #"{"openrtb":{"ver":"3.0","request":{"id":"r","item":[{"id":"1"\#(item),"spec":{"placement":{\#(placement)}}}],"context":{"restrictions":\#(restrictions),"regs":\#(regs)}\#(members)}}}"#
     }
 }
 

@@ -156,7 +156,8 @@ struct InspectorOutlineTests {
         for expansion in [closed, open, InspectorExpansion()] {
             for row in rows(nodes, expansion, fired) { #expect(row.tally == InspectorOutline.tally(of: row.node, fired), "\(row.node.title)") }
         }
-        #expect(rows(nodes, closed, fired).map(\.tally.fired).reduce(0, +) == 2)
+        let firedOfClosed: [Int] = rows(nodes, closed, fired).map(\.tally.fired)
+        #expect(firedOfClosed.reduce(0, +) == 2)
     }
 
     @Test func theSummaryAndTheBadgesSayIt() throws {

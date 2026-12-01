@@ -117,8 +117,13 @@ struct AdExplanationSampleTests {
         #expect(!explanation.money.isEmpty && !explanation.terms.isEmpty, "\(context)")
         #expect(Set(explanation.terms).count == explanation.terms.count && explanation.terms.count <= 16, "\(context)")
         #expect(Set(explanation.money.map(\.moment)).count == explanation.money.count, "\(context)")
-        let texts = [explanation.title, explanation.summary] + explanation.evidence.flatMap { [$0.code, $0.meaning] } + explanation.assumptions
-            + explanation.steps + explanation.money.flatMap { [$0.moment, $0.effect] } + explanation.warnings + explanation.terms.flatMap { [$0.name, $0.text] }
+        var texts: [String] = [explanation.title, explanation.summary]
+        for evidence in explanation.evidence { texts += [evidence.code, evidence.meaning] }
+        texts += explanation.assumptions
+        texts += explanation.steps
+        for money in explanation.money { texts += [money.moment, money.effect] }
+        texts += explanation.warnings
+        for term in explanation.terms { texts += [term.name, term.text] }
         for text in texts {
             #expect(!text.trimmingCharacters(in: .whitespaces).isEmpty && text.count < 420, "\(context): \(text)")
             #expect(!text.contains("Optional(") && !text.contains("nil") && !text.contains("  "), "\(context): \(text)")

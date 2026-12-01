@@ -65,9 +65,11 @@ struct ModeFactsTests {
         let contexts: [AdSlotMessage.Context] = [.init(), .init(format: .video), .init(format: .audio), .init(format: .native), .init(phase: .ready),
                                                  .init(phase: .noBid(reason: nil)), .init(phase: .needsRealMode("")), .init(phase: .failed("")),
                                                  .init(phase: .lost(.lostToHigherBid)), .init(phase: .preparing(""))]
-        let symbols = contexts.map { AdSlotMessage($0, size: CGSize(width: 320, height: 50)).message.symbol }
-            + PrebidPresentation.Result.allCases.map(\.symbol) + (PrebidPresentation.setupFacts + SyncPresentation.noRunFacts).map(\.symbol)
-            + ["rectangle.3.group", "text.insert", "link", "tray", "paperplane", "network", "wifi.slash", "shield.lefthalf.filled"]
+        var symbols: [String] = contexts.map { AdSlotMessage($0, size: CGSize(width: 320, height: 50)).message.symbol }
+        symbols += PrebidPresentation.Result.allCases.map(\.symbol)
+        symbols += PrebidPresentation.setupFacts.map(\.symbol)
+        symbols += SyncPresentation.noRunFacts.map(\.symbol)
+        symbols += ["rectangle.3.group", "text.insert", "link", "tray", "paperplane", "network", "wifi.slash", "shield.lefthalf.filled"]
         for symbol in symbols { #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)") }
     }
 }
