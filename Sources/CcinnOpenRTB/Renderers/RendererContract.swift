@@ -124,11 +124,18 @@ protocol AdRenderingHost: AnyObject {
     /// Takes charge of an injector running this render's script trackers: the session tears it down in the same turn
     /// as Real mode ends (or a new render or reset starts), not when a view next updates.
     func adopt(_ injector: ScriptTrackerInjector)
+    /// Takes charge of a creative whose page may use the network: the session ends that in the same turn as Real mode ends,
+    /// not when a view next updates.
+    func adopt(_ creative: CreativeWebController)
     /// The render's Open Measurement side while Open Measurement is on: an HTML creative attaches its web view (the OM
     /// service is injected into it) and reports what its scripts register. `nil`: off, or not this render any more.
     var openMeasurement: OpenMeasurementHub? { get }
     /// MRAID `forceOrientation`: the app turns for the ad; `nil`: as the user holds the device.
     func forceOrientation(_ orientation: ForcedOrientation?)
+}
+
+extension AdRenderingHost {
+    func adopt(_ creative: CreativeWebController) {}
 }
 
 extension AdRenderingHost {

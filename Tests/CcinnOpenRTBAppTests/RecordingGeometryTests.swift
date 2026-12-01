@@ -184,8 +184,11 @@ struct DeviceLocatorTests {
         }, "found \(String(describing: locator.locate()?.device)), drawn \(drawn())")
         let geometry = try #require(locator.locate())
         #expect(geometry.window == host.window.frame.size)
-        // The canvas, below the 40 points above it, title bar aside.
-        #expect(abs(geometry.viewport.height - 560) < 1 && abs(geometry.viewport.maxY - host.window.frame.height) < 1, "\(geometry.viewport)")
+        // The canvas, below the 40 points above it, title bar aside; without its scrollers, where they take room (a mouse).
+        let clip = scrollView.contentView.frame.size
+        #expect(clip.height > 500 && abs(geometry.viewport.height - clip.height) < 1, "\(geometry.viewport)")
+        let below = scrollView.bounds.height - clip.height
+        #expect(abs(geometry.viewport.maxY + below - host.window.frame.height) < 1, "\(geometry.viewport)")
         let corner = try #require(locator.windowPoint(ofScreenPoint: .zero))
         #expect(abs(corner.x - (geometry.device.minX + style.canvasOrigin.x * geometry.scale)) < 0.01)
         #expect(abs((host.window.frame.height - corner.y) - (geometry.device.minY + style.canvasOrigin.y * geometry.scale)) < 0.01)

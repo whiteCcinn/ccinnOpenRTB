@@ -617,7 +617,9 @@ struct AdSessionTests {
         await harness.renderAndWait()
         harness.session.report(.rendered)
         await harness.monitor.waitUntilIdle()
-        #expect(harness.transport.requests.map(\.url.host) == ["win.dsp.example", "bill.dsp.example", "imp.example"])
+        // Each on its own task: which of them the transport has first is nobody's.
+        let hosts = harness.transport.requests.compactMap(\.url.host).sorted()
+        #expect(hosts == ["bill.dsp.example", "imp.example", "win.dsp.example"])
         #expect(harness.transport.requests.allSatisfy { $0.headers["User-Agent"] == tablet.userAgent })
     }
 

@@ -66,6 +66,15 @@ final class RendererHostProxy: AdRenderingHost {
         session.adopt(injector)
     }
 
+    /// Nor does its page use the network.
+    func adopt(_ creative: CreativeWebController) {
+        guard let session = current else {
+            creative.endNetwork()
+            return
+        }
+        session.adopt(creative)
+    }
+
     func resolveVAST(_ source: VASTSource) async -> ResolvedVAST {
         guard let session = current else { return ResolvedVAST() }
         return await session.resolveVAST(source)

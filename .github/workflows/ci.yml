@@ -28,8 +28,24 @@ jobs:
       - name: Build
         run: swift build
 
-      - name: Unit tests
-        run: swift test --skip IntegrationTests
+      - name: Build the tests
+        run: swift build --build-tests
+
+      # In processes of their own: the app's tests share one main thread, and 3 cores are few for all of them at once.
+      - name: Unit tests (RTBKit)
+        run: swift test --skip-build --skip IntegrationTests --filter '^RTBKitTests\.'
+
+      - name: Unit tests (CcinnOpenRTBKit)
+        run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBKitTests\.'
+
+      - name: Unit tests (app, A–D)
+        run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBAppTests\.[A-D]'
+
+      - name: Unit tests (app, E–N)
+        run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBAppTests\.[E-N]'
+
+      - name: Unit tests (app, O–Z)
+        run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBAppTests\.[O-Z]'
 
       - name: App bundle
         run: scripts/build-app.sh

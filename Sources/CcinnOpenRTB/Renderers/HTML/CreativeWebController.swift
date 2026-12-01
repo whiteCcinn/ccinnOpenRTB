@@ -83,6 +83,8 @@ final class CreativeWebController: NSObject {
     private var bridgeNonce = ""
     private var messageBudget = CreativeWebController.messageCapacity
     private var forgedReported = false
+    /// Blocks every load; compiled before a page that may use the network is loaded.
+    private var networkSeal: WKContentRuleList?
     private var awaitingInitialLoad = false
     /// The old page is being replaced by an empty one.
     private var emptiesPage = false
@@ -229,6 +231,8 @@ final class CreativeWebController: NSObject {
         } else {
             controllerName = ""
         }
+        // The page being replaced has the network no more, also until the new one's sandbox is there.
+        if content.blocksNetwork, let networkSeal { userContent.add(networkSeal) }
         if content.blocksNetwork {
             userContent.addUserScript(WKUserScript(source: CreativeScripts.blockWebRTC(nonce: bridgeNonce), injectionTime: .atDocumentStart, forMainFrameOnly: false,
                                                    in: .page))
@@ -250,6 +254,11 @@ final class CreativeWebController: NSObject {
         loadTask = Task { [weak self] in
             var lists: [WKContentRuleList] = []
             if let mraidJS = try? await CreativeContentRules.mraidJS() { lists.append(mraidJS) }
+            if !content.blocksNetwork {
+                // At hand for the moment it may use the network no more (`endNetwork`).
+                let seal = try? await CreativeContentRules.blockNetwork()
+                self?.networkSeal = seal
+            }
             if content.blocksNetwork {
                 do {
                     lists.append(try await CreativeContentRules.blockNetwork())
@@ -265,6 +274,7 @@ final class CreativeWebController: NSObject {
             self.awaitingInitialLoad = true
             self.initialNavigation = self.webView.loadHTMLString(content.document, baseURL: content.baseURL)
         }
+        if !content.blocksNetwork { host?.adopt(self) }
     }
 
     /// MRAID exposure (0…100) from the shell's visible fraction.
@@ -373,6 +383,21 @@ final class CreativeWebController: NSObject {
     /// The container's own close control (chrome X, expanded-state close).
     func containerClose() {
         callController("containerClose()")
+    }
+
+    /// The page may use the network no more: whatever it still asks for is blocked from now on, and it goes. A page that is
+    /// about to be loaded is not.
+    func endNetwork() {
+        guard !tornDown, content?.blocksNetwork == false else { return }
+        loadToken &+= 1
+        loadTask?.cancel()
+        loadTask = nil
+        awaitingInitialLoad = false
+        initialNavigation = nil
+        if let networkSeal { webView.configuration.userContentController.add(networkSeal) }
+        webView.stopLoading()
+        emptiesPage = true
+        webView.loadHTMLString("", baseURL: nil)
     }
 
     func teardown() {

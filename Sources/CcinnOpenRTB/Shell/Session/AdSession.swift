@@ -142,6 +142,8 @@ final class AdSession: AdRenderingHost {
     /// once each and report with `monitor.finishRendererLoad` (host requirement). Simulated mode records them and never
     /// lists them; a new render starts an empty list.
     private(set) var scriptTrackers: [ScriptTracker] = []
+    /// The creatives whose pages may use the network (Real mode; weak).
+    @ObservationIgnored private let networkedCreatives = NSHashTable<CreativeWebController>.weakObjects()
     /// The injectors running this render's script trackers (weak): torn down with the list, in the same turn — never left
     /// to a view's next update, which a hidden or busy window delays (`endScriptTrackers`).
     @ObservationIgnored private var trackerInjectors = NSHashTable<ScriptTrackerInjector>.weakObjects()
@@ -1632,8 +1634,24 @@ final class AdSession: AdRenderingHost {
         monitor.offline = true
         if wasReal { stopRenderStartedInRealMode() }
         endScriptTrackers()
+        endCreativesNetwork()
         openMeasurementHub?.stopScripts(reason: Self.realModeEndedBeforeLoad)
         log("Offline: nothing is loaded or sent; only data: URLs and built-in samples", origin: "mode", outcome: .note)
+    }
+
+    func adopt(_ creative: CreativeWebController) {
+        guard monitor.mode == .real else {
+            creative.endNetwork()
+            return
+        }
+        networkedCreatives.add(creative)
+    }
+
+    /// No page of an ad uses the network any more: each is emptied now, and the sandboxed one takes its place.
+    private func endCreativesNetwork() {
+        let creatives = networkedCreatives.allObjects
+        networkedCreatives.removeAllObjects()
+        for creative in creatives { creative.endNetwork() }
     }
 
     func adopt(_ injector: ScriptTrackerInjector) {
@@ -1660,6 +1678,7 @@ final class AdSession: AdRenderingHost {
         monitor.mode = .simulated
         stopRenderStartedInRealMode()
         endScriptTrackers()
+        endCreativesNetwork()
         openMeasurementHub?.stopScripts(reason: Self.realModeEndedBeforeLoad)
         log("Simulated mode: trackers are recorded, not sent", origin: "mode", outcome: .note)
     }

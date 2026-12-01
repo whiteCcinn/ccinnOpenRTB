@@ -155,7 +155,8 @@ struct StorePageViewsTests {
         var listing = StoreListingPage(foregroundID: UUID(), state: .loaded(StoreListing(name: "Paper Boats")), screenshots: (0..<8).map { "s\($0)" })
         for url in listing.screenshots { listing.images[url] = .loading }
         let page = StorePage(store: store, appID: "com.a.b", url: String(repeating: "https://a.example/", count: 60), parameters: [])
-        let size = CGSize(width: 380, height: 420)
+        // Shorter than the page on every system.
+        let size = CGSize(width: 380, height: 300)
         let window = ClickWindow(StoreScreen(page: page, listing: listing, usedFallback: false, showsClose: true, insets: EdgeInsets(), size: size, onBack: {}, onRetry: nil),
                                  size: size)
         defer { window.close() }

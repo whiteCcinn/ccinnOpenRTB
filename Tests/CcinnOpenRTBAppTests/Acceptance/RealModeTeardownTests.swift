@@ -116,6 +116,37 @@ struct RealModeTeardownTests {
         try await expectSilence(server, after: change)
     }
 
+    /// In the turn Real mode ends, whatever the window has to draw first: here no view is there to reload the creative.
+    @Test(arguments: ["simulated", "offline"])
+    func theSessionItselfEndsACreativesNetwork(_ change: String) async throws {
+        let server = try EchoServer()
+        let port = try #require(await server.start())
+        defer { server.stop() }
+        let markup = #"<script>setInterval(function () { new Image().src = 'http://127.0.0.1:\#(port)/creative?' + Date.now(); }, 100);</script>"#
+        let adm = JSONValue.string(markup).serialized()
+        let response = """
+        {"id": "req-1", "seatbid": [{"seat": "dsp", "bid": [{"id": "bid-1", "impid": "1", "price": 1, "mtype": 1, "w": 320, "h": 50, "adm": \(adm)}]}]}
+        """
+        let harness = AcceptanceSession(transport: URLSessionTransport())
+        await harness.session.load(Sample(id: "creative", title: "creative", group: "test", response: response), render: false)
+        try harness.confirmRealMode()
+        harness.session.render()
+        await harness.waitUntilSettled()
+        let model = HTMLAdModel(host: harness.session.rendererHost)
+        defer { model.teardown() }
+        model.load(markup: markup, request: try #require(harness.session.renderRequest), blocksNetwork: false)
+        #expect(await Wait.until(timeout: .seconds(60)) { server.requests.filter { $0.target.hasPrefix("/creative") }.count >= 3 })
+        harness.session.choose(change == "offline" ? .offline : .simulated)
+        try await expectSilence(server, after: change)
+        // Nor does a page that would be loaded now with the network.
+        let late = HTMLAdModel(host: harness.session.rendererHost)
+        defer { late.teardown() }
+        let before = server.requests.count
+        late.load(markup: markup, request: try #require(harness.session.renderRequest), blocksNetwork: false)
+        try await Task.sleep(for: .seconds(2))
+        #expect(server.requests.count == before)
+    }
+
     /// Safety review B1 (on 0864bf9): an HTML VAST companion created in Real mode (its sandbox off) kept beaconing after
     /// the switch to Simulated or Offline. It reloads with the sandbox on as soon as the mode leaves Real, like the HTML ad.
     @Test(arguments: ["simulated", "offline"])
