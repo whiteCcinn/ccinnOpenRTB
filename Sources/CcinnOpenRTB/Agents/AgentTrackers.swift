@@ -78,15 +78,17 @@ enum AgentTrackers {
         return (request.impressions.first { $0.id == candidate?.impID } ?? (request.impressions.count == 1 ? request.impressions.first : nil))?.secure ?? false
     }
 
-    /// Off the main actor: a delivery may declare a thousand trackers.
-    nonisolated static func audit(_ delivery: TrackerAudit.Delivery) async -> TrackerAudit { TrackerAudit(delivery) }
+    /// The audit as a tool answers it, off the main actor: a delivery may declare a thousand trackers.
+    nonisolated static func result(of delivery: TrackerAudit.Delivery, title: String, writer: AgentWriter) async -> MCPToolResult {
+        result(TrackerAudit(delivery), title: title, writer: writer)
+    }
 
     // MARK: Text
 
-    private static let shownTrackers = 150
-    private static let listedTrackers = 60
+    private nonisolated static let shownTrackers = 150
+    private nonisolated static let listedTrackers = 60
 
-    static func result(_ audit: TrackerAudit, title: String, writer: AgentWriter) -> MCPToolResult {
+    private nonisolated static func result(_ audit: TrackerAudit, title: String, writer: AgentWriter) -> MCPToolResult {
         let problems = audit.trackers.filter { $0.worst == .problem }, warnings = audit.trackers.filter { $0.worst == .warning }
         let trackers = audit.trackers.filter { $0.category != .navigation }
         let fired = audit.trackers.filter { if case .fired = $0.state { true } else { false } }
@@ -115,7 +117,7 @@ enum AgentTrackers {
         ])
     }
 
-    private static func lines(_ tracker: TrackerAudit.Tracker, _ writer: AgentWriter) -> [String] {
+    private nonisolated static func lines(_ tracker: TrackerAudit.Tracker, _ writer: AgentWriter) -> [String] {
         var head = "T\(tracker.id) \(tracker.category.rawValue) · fired by: \(tracker.event.label(120)) · \(text(tracker.state, writer))"
         if tracker.isScript { head += " · script" }
         var lines = [head, "    url: \(writer.url(tracker.url))"]
@@ -125,7 +127,7 @@ enum AgentTrackers {
         return lines
     }
 
-    private static func text(_ state: TrackerAudit.State, _ writer: AgentWriter) -> String {
+    private nonisolated static func text(_ state: TrackerAudit.State, _ writer: AgentWriter) -> String {
         switch state {
         case let .fired(outcome, entry): "fired: \(writer.cut(outcome, 200))" + (entry.map { " (entry #\($0))" } ?? "")
         case let .notYet(when): "not fired yet: \(writer.cut(when, 200))"
@@ -134,7 +136,7 @@ enum AgentTrackers {
         }
     }
 
-    private static func json(_ tracker: TrackerAudit.Tracker, _ writer: AgentWriter) -> JSONValue {
+    private nonisolated static func json(_ tracker: TrackerAudit.Tracker, _ writer: AgentWriter) -> JSONValue {
         var entry: Int?
         var why: String?
         switch tracker.state {

@@ -182,7 +182,7 @@ final class AgentToolbox {
         guard let report = try? report(of: entry, writer) else { return nil }
         var parts = [report.report(play: nil).text]
         if let play = session.timeline.plays.last, let delivery = await AgentTrackers.delivery(of: play, in: session) {
-            parts.append(AgentTrackers.result(await AgentTrackers.audit(delivery), title: "this play", writer: writer).text)
+            parts.append(await AgentTrackers.result(of: delivery, title: "this play", writer: writer).text)
         }
         // Redacted a second time as a whole, before it is cut.
         return parts.map { redactor.redact($0).bounded(to: AgentLimits.resultCharacters / 2) }.joined(separator: "\n\n")
@@ -371,7 +371,7 @@ final class AgentToolbox {
                 return .failure("There is no such bid.\n" + writer.bids(parsed).joined(separator: "\n"), code: "no_bid")
             }
             let delivery = await AgentTrackers.delivery(of: candidate, in: parsed, services: services)
-            return AgentTrackers.result(await AgentTrackers.audit(delivery), title: "bid \(candidate.id) of the response given (nothing was rendered)", writer: writer)
+            return await AgentTrackers.result(of: delivery, title: "bid \(candidate.id) of the response given (nothing was rendered)", writer: writer)
         }
         let entry = try entry(arguments)
         guard let session = entry.session else { throw AgentRefusal.closed }
@@ -382,7 +382,7 @@ final class AgentToolbox {
         guard let delivery = await AgentTrackers.delivery(of: play, in: session) else {
             return .failure("What play \(play.id) of \(entry.id) declares is not known (yet): its ad was not prepared. get_report says why.", code: "not_prepared")
         }
-        return AgentTrackers.result(await AgentTrackers.audit(delivery), title: "session \(entry.id), play \(play.id) (\(play.subtitle))", writer: writer)
+        return await AgentTrackers.result(of: delivery, title: "session \(entry.id), play \(play.id) (\(play.subtitle))", writer: writer)
     }
 
     // MARK: Network
