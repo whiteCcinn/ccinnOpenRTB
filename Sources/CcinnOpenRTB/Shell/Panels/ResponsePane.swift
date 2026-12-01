@@ -18,7 +18,7 @@ struct ResponsePane: View {
                 if isEmpty {
                     beginning
                 } else if showsFindings {
-                    findings.frame(minHeight: 64, idealHeight: 190, maxHeight: session.issues.isEmpty ? 120 : 340, alignment: .top)
+                    findings.frame(minHeight: 64, idealHeight: 190, maxHeight: session.showsIssues ? 340 : 120, alignment: .top)
                 }
             }
         }
@@ -73,14 +73,14 @@ struct ResponsePane: View {
     private var findings: some View {
         VStack(spacing: 0) {
             InputNotices(session: session, workspace: workspace)
-            if !session.issues.isEmpty { IssuesList(session: session, workspace: workspace) }
+            if session.showsIssues { IssuesList(session: session, workspace: workspace) }
         }
     }
 
     private var isEmpty: Bool { session.responseText.isEmpty }
 
     private var showsFindings: Bool {
-        !session.issues.isEmpty || InputNotices.hasContent(session, workspace)
+        session.showsIssues || InputNotices.hasContent(session, workspace)
     }
 
     private static let placeholder = """
