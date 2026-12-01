@@ -289,14 +289,20 @@ final class CreativeWebController: NSObject {
     private func endLayoutWait(of geometry: MRAIDGeometry, token: Int, checksLeft: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutCheckInterval) { [weak self] in
             guard let self, self.loadToken == token, self.geometry == geometry, !self.tornDown else { return }
-            let size = self.webView.bounds.size, wanted = geometry.defaultPosition.size
-            let isWanted = abs(Double(size.width) - wanted.width) <= 1 && abs(Double(size.height) - wanted.height) <= 1
+            let wanted = geometry.defaultPosition.size
+            // The window's turn to lay out comes after everything else the main thread has to do.
+            if !self.hasSize(wanted) { self.webView.window?.contentView?.layoutSubtreeIfNeeded() }
+            let size = self.webView.bounds.size, isWanted = self.hasSize(wanted)
             if !isWanted, self.webView.window != nil, checksLeft > 1 {
                 self.endLayoutWait(of: geometry, token: token, checksLeft: checksLeft - 1)
             } else {
                 self.callController("layoutDone(width, height)", arguments: ["width": size.width, "height": size.height])
             }
         }
+    }
+
+    private func hasSize(_ size: MRAIDSize) -> Bool {
+        abs(Double(webView.bounds.width) - size.width) <= 1 && abs(Double(webView.bounds.height) - size.height) <= 1
     }
 
     private static let layoutCheckInterval = 0.5

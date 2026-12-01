@@ -33,7 +33,7 @@ struct OfflineZeroTrafficTests {
             if original.response.contains(SampleURL.scheme + "://") {
                 // WebKit can take longer than 2 s to start on a busy CI runner: wait (bounded) until the content the
                 // sample carries has been met, so the zero-connection check below measures real attempts.
-                let deadline = ContinuousClock.now + .seconds(20)
+                let deadline = ContinuousClock.now + .seconds(60)
                 while ContinuousClock.now < deadline,
                       !harness.monitor.liveEntries.contains(where: { $0.delivery == .offline || $0.delivery == .blocked }) {
                     try await Task.sleep(for: .milliseconds(100))

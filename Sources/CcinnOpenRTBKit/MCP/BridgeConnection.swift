@@ -81,7 +81,7 @@ public final class BridgeConnection: Sendable {
     }
 
     /// How long a peer has to take what was sent to it before the connection closes anyway.
-    private static let lastWordsTime = DispatchTimeInterval.seconds(2)
+    private static let lastWordsTime = DispatchTimeInterval.seconds(5)
 
     /// Closes it once what was sent is written, or the peer does not take it; `closed` follows.
     public func closeAfterSending() {

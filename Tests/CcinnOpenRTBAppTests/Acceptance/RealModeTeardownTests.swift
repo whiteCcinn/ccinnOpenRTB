@@ -40,17 +40,18 @@ struct RealModeTeardownTests {
         return (harness, server, window)
     }
 
-    /// The page stopped: no beacon was *made* after the change. Each beacon carries the page's `Date.now()`, so a beacon
+    /// The page stopped: no beacon was *made* long after the change. Each beacon carries the page's `Date.now()`, so a beacon
     /// made before teardown that lands late (on a loaded 3-core CI runner one arrived after more than 1 s) is told apart
-    /// from a page still running, which would make about 20 in the last 2 s of the window. Teardown happens in the
-    /// change's turn on the UI side; the web content process acts on it over IPC, which a starved runner has delayed by
-    /// just over 1 s, so beacons made within 2 s of the change are allowed.
+    /// from a page still running, which makes one every second for as long as it runs. Teardown happens in the change's turn
+    /// on the UI side; the web content process acts on it over IPC, which a starved machine has delayed by 2 to 4 s (WebKit
+    /// runs the page of a window off screen at background priority).
     private func expectSilence(_ server: EchoServer, after change: String) async throws {
         let changedAt = Date().timeIntervalSince1970 * 1000
-        try await Task.sleep(for: .milliseconds(4000))
+        func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+        _ = await Wait.until(timeout: .seconds(20)) { now() - max(changedAt, self.beaconTimes(server).max() ?? 0) > 4000 }
         let made = beaconTimes(server)
-        let afterTeardown = made.filter { $0 > changedAt + 2000 }
-        #expect(afterTeardown.isEmpty, "\(change): \(afterTeardown.count) beacons made more than 2 s after the change (\(made.count) in all)")
+        let afterTeardown = made.filter { $0 > changedAt + 6000 }
+        #expect(afterTeardown.isEmpty, "\(change): \(afterTeardown.count) beacons made more than 6 s after the change (\(made.count) in all)")
         #expect(!made.isEmpty, "\(change): the beacons carry the page's clock")
     }
 
@@ -60,7 +61,7 @@ struct RealModeTeardownTests {
     ///   entry already carries the teardown's outcome.
     /// - WebKit's part, loosely: WebKit runs a hidden web view's content process at background priority (its timers tick
     ///   once a second: CI's late beacons were 1000 ms apart), so on a starved 3-core runner it acted on the teardown
-    ///   2–4 s late, while the visible creative and companion stop within `expectSilence`'s 2 s. The page must still be
+    ///   2–4 s late. The page must still be
     ///   silent long before the regression this guards, a tracker running to its 15 s timeout plus the 2 s linger.
     private func expectTrackerStopped(_ harness: AcceptanceSession, _ server: EchoServer, after change: String,
                                       _ perform: () -> Void) async throws {
