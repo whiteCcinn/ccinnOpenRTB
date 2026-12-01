@@ -11,7 +11,7 @@ struct NavigationFollowTests {
     /// What the device opens itself: anything but http(s), and Google Play's pages.
     private static let handsOver: @Sendable (String) -> Bool = { !$0.hasPrefix("http") || $0.hasPrefix("https://play.google.com/") }
 
-    private func follow(_ monitor: NetworkMonitor, _ url: String = start, parentID: UUID? = nil, userConfirmed: Bool = false) -> NavigationFollow? {
+    private func begin(_ monitor: NetworkMonitor, _ url: String = start, parentID: UUID? = nil, userConfirmed: Bool = false) -> NavigationFollow? {
         monitor.followNavigation(url: url, trigger: "VAST click", source: "bid 0.0", parentID: parentID, userAgent: deviceUA,
                                  note: "Opens in the in-app browser", userConfirmed: userConfirmed, handsOver: Self.handsOver)
     }
@@ -30,9 +30,9 @@ struct NavigationFollowTests {
 
     @Test func simulatedAndOfflineSendAndRecordNothing() async {
         let monitor = makeMonitor(transport: FailingTransport())
-        #expect(follow(monitor) == nil)
+        #expect(begin(monitor) == nil)
         monitor.offline = true
-        #expect(follow(monitor) == nil)
+        #expect(begin(monitor) == nil)
         await monitor.waitUntilIdle()
         #expect(monitor.liveEntries.isEmpty, "the caller records it")
     }
@@ -52,7 +52,7 @@ struct NavigationFollowTests {
         transport.redirect(Self.start, to: "https://mid.example/")
         transport.redirect("https://mid.example/", to: "market://details?id=com.a")
         let monitor = makeMonitor(transport: transport)
-        let follow = try #require(follow(monitor, userConfirmed: true))
+        let follow = try #require(begin(monitor, userConfirmed: true))
         #expect(await follow.outcome.value == NavigationOutcome(url: "market://details?id=com.a", redirects: 2, end: .handedOver))
         #expect(transport.requestedURLs == [Self.start, "https://mid.example/"])
         #expect(monitor.entry(id: follow.entryID)?.sessionMode == .simulated)
@@ -65,7 +65,7 @@ struct NavigationFollowTests {
         let transport = FakeTransport()
         let monitor = makeMonitor(transport: transport)
         transport.respond(Self.start, status: 302, headers: ["Location": "https://next.example/"]) { monitor.offline = true }
-        let follow = try #require(follow(monitor, userConfirmed: true))
+        let follow = try #require(begin(monitor, userConfirmed: true))
         _ = await follow.outcome.value
         #expect(transport.requestedURLs == [Self.start])
     }
@@ -85,7 +85,7 @@ struct NavigationFollowTests {
         let monitor = makeMonitor(transport: transport)
         monitor.mode = .real
         let parent = UUID()
-        let follow = try #require(follow(monitor, parentID: parent))
+        let follow = try #require(begin(monitor, parentID: parent))
         let root = try #require(monitor.entry(id: follow.entryID))
         #expect(root.state == .pending && root.delivery == .network && root.category == .navigation && root.parentID == parent)
         let outcome = await follow.outcome.value
@@ -104,7 +104,7 @@ struct NavigationFollowTests {
             transport.redirect(Self.start, to: target)
             let monitor = makeMonitor(transport: transport)
             monitor.mode = .real
-            let follow = try #require(follow(monitor))
+            let follow = try #require(begin(monitor))
             let outcome = await follow.outcome.value
             #expect(outcome == NavigationOutcome(url: target, redirects: 1, end: .handedOver), "\(target)")
             #expect(transport.requestedURLs == [Self.start], "\(target) must not be requested")
@@ -120,7 +120,7 @@ struct NavigationFollowTests {
         transport.respond(Self.start, status: 404, body: "gone")
         let monitor = makeMonitor(transport: transport)
         monitor.mode = .real
-        let outcome = try #require(follow(monitor)).outcome
+        let outcome = try #require(begin(monitor)).outcome
         #expect(await outcome.value == NavigationOutcome(url: Self.start, redirects: 0, end: .page(status: 404)))
     }
 
@@ -130,7 +130,7 @@ struct NavigationFollowTests {
         loop.redirect("https://b.example/2", to: Self.start)
         let looping = makeMonitor(transport: loop)
         looping.mode = .real
-        let looped = await (try #require(follow(looping))).outcome.value
+        let looped = await (try #require(begin(looping))).outcome.value
         #expect(looped.redirects == 1 && looped.url == "https://b.example/2")
         if case let .stopped(reason) = looped.end { #expect(reason.lowercased().contains("loop")) } else { Issue.record("\(looped)") }
 
@@ -139,7 +139,7 @@ struct NavigationFollowTests {
         for index in 0...12 { many.redirect("https://r.example/\(index)", to: "https://r.example/\(index + 1)") }
         let tooMany = makeMonitor(transport: many)
         tooMany.mode = .real
-        let stopped = await (try #require(follow(tooMany))).outcome.value
+        let stopped = await (try #require(begin(tooMany))).outcome.value
         #expect(stopped.redirects == NetworkMonitor.maxRedirects && many.requests.count == NetworkMonitor.maxRedirects + 1)
         if case .stopped = stopped.end {} else { Issue.record("\(stopped)") }
 
@@ -147,7 +147,7 @@ struct NavigationFollowTests {
         dead.redirect(Self.start, to: "https://dead.example/")
         let failing = makeMonitor(transport: dead)
         failing.mode = .real
-        let failed = await (try #require(follow(failing))).outcome.value
+        let failed = await (try #require(begin(failing))).outcome.value
         #expect(failed.url == "https://dead.example/" && failed.redirects == 1)
         if case .stopped = failed.end {} else { Issue.record("\(failed)") }
     }
@@ -155,7 +155,7 @@ struct NavigationFollowTests {
     @Test func onlyHTTPURLsWithAHostAreFollowed() {
         let monitor = makeMonitor(transport: FailingTransport())
         monitor.mode = .real
-        for url in ["lazada://p", "about:blank", "", "https://", "data:text/html,x"] { #expect(follow(monitor, url) == nil, "\(url)") }
+        for url in ["lazada://p", "about:blank", "", "https://", "data:text/html,x"] { #expect(begin(monitor, url) == nil, "\(url)") }
     }
 
     /// Leaving Real mode and Offline stop a chain at once: the answer in flight starts no further hop.
@@ -168,7 +168,7 @@ struct NavigationFollowTests {
         }
         transport.respond("https://next.example/", body: "never")
         monitor.mode = .real
-        let follow = try #require(follow(monitor))
+        let follow = try #require(begin(monitor))
         let outcome = await follow.outcome.value
         #expect(transport.requestedURLs == [Self.start])
         if case .stopped = outcome.end {} else { Issue.record("\(outcome)") }
@@ -181,7 +181,7 @@ struct NavigationFollowTests {
         transport.respond(Self.start, status: 302, headers: ["Location": "https://next.example/"], delay: .seconds(60))
         let monitor = makeMonitor(transport: transport)
         monitor.mode = .real
-        let follow = try #require(follow(monitor))
+        let follow = try #require(begin(monitor))
         while transport.requests.isEmpty { await Task.yield() }
         monitor.cancelInFlightTrackers(reason: "a new render started")
         let outcome = await follow.outcome.value
@@ -196,7 +196,7 @@ struct NavigationFollowTests {
         let monitor = makeMonitor(transport: transport)
         monitor.mode = .real
         let click = monitor.dispatch(tracker(.click, "https://t.example/click"), userAgent: deviceUA)
-        let follow = try #require(follow(monitor))
+        let follow = try #require(begin(monitor))
         while transport.requests.count < 2 { await Task.yield() }
         monitor.cancelNavigation(follow.entryID, reason: "closed")
         _ = await follow.outcome.value
