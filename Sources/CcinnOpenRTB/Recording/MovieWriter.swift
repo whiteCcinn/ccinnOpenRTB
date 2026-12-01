@@ -11,6 +11,7 @@ final class MovieWriter: @unchecked Sendable {
     private static let bitRates = 1_000_000.0...20_000_000.0
     /// Seconds without any sound after which the sound track is closed: an open track without data holds the pictures back.
     private static let soundPatience = 2.0
+    private static let claimAttempts = 10
 
     let file: URL
     let size: PixelSize
@@ -30,17 +31,16 @@ final class MovieWriter: @unchecked Sendable {
     private(set) var frames = 0
     private(set) var dropped = 0
 
-    /// - Parameter start: the first picture's time on the host clock, which `append` and sound buffers use.
-    init(file: URL, size: PixelSize, framesPerSecond: Int, sound: Bool, start: CMTime) throws {
-        self.file = file
+    /// - Parameters:
+    ///   - wanted: the movie's place; where another movie has taken it by now, `file` is one beside it.
+    ///   - start: the first picture's time on the host clock, which `append` and sound buffers use.
+    init(file wanted: URL, size: PixelSize, framesPerSecond: Int, sound: Bool, start: CMTime) throws {
+        (file, workspace) = try Self.claim(wanted)
         self.size = size
         self.start = start
         end = start
         lastSound = start
-        workspace = file.deletingPathExtension().appendingPathExtension("partial")
         partial = workspace.appendingPathComponent(file.lastPathComponent)
-        try? FileManager.default.removeItem(at: workspace)
-        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         writer = try AVAssetWriter(outputURL: partial, fileType: .mp4)
         writer.shouldOptimizeForNetworkUse = true
 
@@ -93,6 +93,23 @@ final class MovieWriter: @unchecked Sendable {
             throw RecordingError.writer(writer.error?.localizedDescription ?? "the writer did not start")
         }
         writer.startSession(atSourceTime: start)
+    }
+
+    /// A free name: its movie's once the workspace is made, which only one of several recordings of the same second can do.
+    private static func claim(_ wanted: URL) throws -> (file: URL, workspace: URL) {
+        let manager = FileManager.default
+        try manager.createDirectory(at: wanted.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        for _ in 0..<claimAttempts {
+            let file = RecordingFolder.free(wanted)
+            let workspace = RecordingFolder.workspace(of: file)
+            do {
+                try manager.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                return (file, workspace)
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            }
+        }
+        throw RecordingError.writer("its name is taken")
     }
 
     /// Seconds of pictures so far.
@@ -168,7 +185,6 @@ final class MovieWriter: @unchecked Sendable {
             throw RecordingError.writer(reason)
         }
         do {
-            try? FileManager.default.removeItem(at: file)
             try FileManager.default.moveItem(at: partial, to: file)
             try? FileManager.default.removeItem(at: workspace)
         } catch {

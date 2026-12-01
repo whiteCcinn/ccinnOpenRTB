@@ -409,6 +409,24 @@ struct RecordingFolderTests {
         let mode = try FileManager.default.attributesOfItem(atPath: bench.folder.folder.path)[.posixPermissions] as? Int
         #expect(mode == 0o700)
     }
+
+    /// A movie has its final name only once it is complete: until then its workspace has the name.
+    @Test func aMovieInTheMakingHasItsName() throws {
+        let bench = RecordingTestFolder()
+        let first = try bench.folder.file(named: "a", extension: "mp4")
+        try FileManager.default.createDirectory(at: first.deletingPathExtension().appendingPathExtension("partial"), withIntermediateDirectories: false)
+        #expect(try bench.folder.file(named: "a", extension: "mp4").lastPathComponent == "a 2.mp4")
+    }
+
+    @Test func thereIsAlwaysAFreeName() throws {
+        let bench = RecordingTestFolder()
+        let first = try bench.folder.file(named: "a", extension: "mp4")
+        for name in ["a"] + (2..<1_000).map({ "a \($0)" }) {
+            try Data().write(to: first.deletingLastPathComponent().appendingPathComponent(name).appendingPathExtension("mp4"))
+        }
+        let names = try (0..<2).map { _ in try bench.folder.file(named: "a", extension: "mp4") }
+        #expect(Set(names).count == 2 && names.allSatisfy { $0.pathExtension == "mp4" && !FileManager.default.fileExists(atPath: $0.path) }, "\(names)")
+    }
 }
 
 @Suite("Record a render")

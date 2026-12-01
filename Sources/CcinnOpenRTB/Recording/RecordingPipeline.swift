@@ -199,7 +199,7 @@ final class RecordingPipeline: FrameSink, @unchecked Sendable {
         }
         guard let writer else { throw RecordingError.noFrames }
         try await writer.complete()
-        return file
+        return writer.file
     }
 
     /// Stops and removes the unfinished movie (also at quit: returns once the file is gone).
