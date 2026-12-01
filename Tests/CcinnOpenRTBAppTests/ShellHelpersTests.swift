@@ -309,6 +309,8 @@ struct PhaseBadgeTests {
     @Test func renderedOnlyAfterTheAdRendered() {
         #expect(PhaseBadge.title(for: .ready, rendered: true) == "Rendered")
         #expect(PhaseBadge.title(for: .ready, rendered: false) == "On the device · not rendered")
+        #expect(PhaseBadge.title(for: .ready, rendered: true, closed: true) == "Closed")
+        #expect(PhaseBadge.title(for: .ready, rendered: false, closed: true) == "Closed · not rendered")
         #expect(PhaseBadge.title(for: .needsRealMode("x"), rendered: false) == "Needs Real mode")
         #expect(PhaseBadge.title(for: .noBid(reason: 2), rendered: false) == "No bid (nbr 2)")
     }

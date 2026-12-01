@@ -5,6 +5,8 @@ import SwiftUI
 /// (Render, Reset, Fire, Lose, Error).
 struct SimulatorControls: View {
     @Bindable var session: AdSession
+    /// Height is scarce (a short window, the Network log docked below): the menus are icons before they take a second row.
+    var savesHeight = false
 
     /// Render needs a bid (or a response that may be a no-bid).
     private var canRender: Bool {
@@ -22,6 +24,7 @@ struct SimulatorControls: View {
             // One row while everything fits; beside the Network log the pane can be narrow.
             ViewThatFits(in: .horizontal) {
                 oneRow
+                if savesHeight { oneCompactRow }
                 twoRows
                 twoRows.labelStyle(.iconOnly)
             }
@@ -39,6 +42,15 @@ struct SimulatorControls: View {
             Divider().frame(height: 18)
             menus
             Spacer(minLength: 8)
+            phase
+        }
+    }
+
+    private var oneCompactRow: some View {
+        HStack(spacing: 5) {
+            playButtons
+            menus.labelStyle(.iconOnly)
+            Spacer(minLength: 0)
             phase
         }
     }
@@ -84,7 +96,7 @@ struct SimulatorControls: View {
     }
 
     private var phase: some View {
-        PhaseBadge(phase: session.phase, rendered: session.hasFired(.rendered), stale: session.renderIsStale)
+        PhaseBadge(phase: session.phase, rendered: session.hasFired(.rendered), closed: session.isDismissed, stale: session.renderIsStale)
     }
 }
 
@@ -349,6 +361,8 @@ struct PhaseBadge: View {
     let phase: RenderPhase
     /// The renderer reported `.rendered`.
     var rendered = false
+    /// The full-screen ad was closed: the publisher app is back.
+    var closed = false
     var stale = false
 
     var body: some View {
@@ -361,10 +375,11 @@ struct PhaseBadge: View {
         .help(stale ? "The selected bid differs from the one on the device: Render to update" : title)
     }
 
-    private var title: String { Self.title(for: phase, rendered: rendered) }
+    private var title: String { Self.title(for: phase, rendered: rendered, closed: closed) }
 
-    nonisolated static func title(for phase: RenderPhase, rendered: Bool) -> String {
-        switch phase {
+    nonisolated static func title(for phase: RenderPhase, rendered: Bool, closed: Bool = false) -> String {
+        if closed { return rendered ? "Closed" : "Closed · not rendered" }
+        return switch phase {
         case .idle: "Idle"
         case let .preparing(message): message
         case .ready: rendered ? "Rendered" : "On the device · not rendered"
@@ -377,6 +392,7 @@ struct PhaseBadge: View {
 
     private var color: Color {
         if stale { return .orange }
+        if closed { return .secondary }
         switch phase {
         case .idle: return .secondary
         case .preparing: return .yellow

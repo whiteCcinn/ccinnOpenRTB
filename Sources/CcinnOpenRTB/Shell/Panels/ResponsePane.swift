@@ -25,6 +25,17 @@ struct ResponsePane: View {
     }
 
     private var toolbar: some View {
+        // Icons alone before any label is cut short (beside the Network log the panel can be narrow).
+        ViewThatFits(in: .horizontal) {
+            tools.labelStyle(.titleAndIcon)
+            tools.labelStyle(.iconOnly)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
+    private var tools: some View {
         HStack(spacing: 8) {
             SampleMenu(session: session)
             Button {
@@ -39,14 +50,11 @@ struct ResponsePane: View {
             } label: {
                 Label("Clear", systemImage: "xmark.circle")
             }
+            .help("Empty the editor")
             .disabled(session.responseText.isEmpty)
             Spacer(minLength: 0)
             FormatNoteLabel(note: formatNote, text: session.responseText)
         }
-        .labelStyle(.titleAndIcon)
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 
     private var editor: some View {

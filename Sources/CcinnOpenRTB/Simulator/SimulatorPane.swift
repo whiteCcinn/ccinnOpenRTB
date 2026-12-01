@@ -5,6 +5,10 @@ import SwiftUI
 /// The left half of the main window: device header, zoomable device canvas, and the lifecycle controls.
 struct SimulatorPane: View {
     @Bindable var session: AdSession
+    @State private var isShort = false
+
+    /// Below it every row under the device is one the device does not get.
+    static let shortHeight: CGFloat = 620
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,8 +22,9 @@ struct SimulatorPane: View {
                 if session.mode == .real { RealModeRibbon() }
             }
             Divider()
-            SimulatorControls(session: session)
+            SimulatorControls(session: session, savesHeight: isShort)
         }
+        .onGeometryChange(for: Bool.self, of: { $0.size.height < Self.shortHeight }, action: { isShort = $0 })
     }
 }
 
