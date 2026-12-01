@@ -24,12 +24,34 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/simulator-vast.png" width="900" alt="A skippable VAST 3.0 ad with its companion on a simulated iPhone 17 Pro, next to the bid response">
+  <img src="docs/images/hero.gif" width="900" alt="An app-install interstitial on a simulated iPhone: a tap opens its App Store page, Back returns to the app, and every request appears in the docked Network log as it happens">
 </p>
-<p align="center">
-  <img src="docs/images/simulator-ctv.png" width="445" alt="A two-ad VAST 4.1 pod on a simulated Apple TV 4K">
-  <img src="docs/images/network-window.png" width="445" alt="The Network window: a VAST wrapper chain, every tracker recorded in Simulated mode">
-</p>
+
+## What it looks like
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/video.gif" width="200" alt="A skippable video: Skip, its end card, the landing page, Back"><br><sub>A skippable video: Skip, its end card, the landing page, Back</sub></td>
+    <td align="center" width="33%"><img src="docs/images/store.gif" width="200" alt="An install ad: the tap opens its Google Play page"><br><sub>An install ad: the tap opens its Google Play page</sub></td>
+    <td align="center" width="33%"><img src="docs/images/feed.gif" width="200" alt="A native ad in a feed, scrolled in and out of view"><br><sub>A native ad in a feed, scrolled in and out of view</sub></td>
+  </tr>
+</table>
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/images/fold.gif" width="330" alt="Unfolding keeps the ad: it lays itself out anew"><br><sub>Unfolding keeps the ad: it lays itself out anew</sub></td>
+    <td align="center" width="50%"><img src="docs/images/rotate.gif" width="330" alt="An MRAID interstitial turns with the device"><br><sub>An MRAID interstitial turns with the device</sub></td>
+  </tr>
+</table>
+
+| | |
+|:---:|:---:|
+| <img src="docs/images/explain.png" width="430" alt="What kind of ad is this? The label explains it, with the fields that say so"><br><sub>What kind of ad is this? The label explains it, with the fields that say so</sub> | <img src="docs/images/assistant.png" width="430" alt="Ask your own Claude or Codex command about the render"><br><sub>Ask your own Claude or Codex command about the render</sub> |
+| <img src="docs/images/timeline.png" width="430" alt="The log: what fired and when, and what has not yet"><br><sub>The log: what fired and when, and what has not yet</sub> | <img src="docs/images/network.png" width="430" alt="The Network log: a VAST wrapper chain, every tracker recorded, none sent"><br><sub>The Network log: a VAST wrapper chain, every tracker recorded, none sent</sub> |
+| <img src="docs/images/light.png" width="430" alt="Light mode, with the Network log at the side"><br><sub>Light mode, with the Network log at the side</sub> | <img src="docs/images/ctv.png" width="430" alt="A two-ad VAST 4.1 pod on a simulated Apple TV 4K"><br><sub>A two-ad VAST 4.1 pod on a simulated Apple TV 4K</sub> |
+
+Video: [a rewarded ad from its first frame to the reward, the end card and the app it returns to (MP4, 24 s)](docs/images/reward.mp4).
+
+<sub>All of these are made by the app itself from its built-in samples, with `scripts/docs-media.sh`.</sub>
 
 ## Why CcinnOpenRTB?
 

@@ -24,12 +24,34 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/simulator-vast.png" width="900" alt="在模拟的 iPhone 17 Pro 上播放带伴随广告的可跳过 VAST 3.0 广告，右侧为竞价响应">
+  <img src="docs/images/hero.gif" width="900" alt="模拟 iPhone 上的应用安装插屏广告：点击打开 App Store 页面，Back 返回应用，停靠的 Network 日志实时显示每一个请求">
 </p>
-<p align="center">
-  <img src="docs/images/simulator-ctv.png" width="445" alt="在模拟的 Apple TV 4K 上播放包含两个广告的 VAST 4.1 Ad Pod">
-  <img src="docs/images/network-window.png" width="445" alt="Network 窗口：VAST Wrapper 链，模拟模式下记录的每一个监测请求">
-</p>
+
+## 效果一览
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/video.gif" width="200" alt="可跳过的视频：跳过、结束卡片、落地页、返回"><br><sub>可跳过的视频：跳过、结束卡片、落地页、返回</sub></td>
+    <td align="center" width="33%"><img src="docs/images/store.gif" width="200" alt="应用安装广告：点击打开 Google Play 页面"><br><sub>应用安装广告：点击打开 Google Play 页面</sub></td>
+    <td align="center" width="33%"><img src="docs/images/feed.gif" width="200" alt="信息流中的原生广告，滚动进出可视区域"><br><sub>信息流中的原生广告，滚动进出可视区域</sub></td>
+  </tr>
+</table>
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/images/fold.gif" width="330" alt="展开折叠屏：广告保持不变，重新排版"><br><sub>展开折叠屏：广告保持不变，重新排版</sub></td>
+    <td align="center" width="50%"><img src="docs/images/rotate.gif" width="330" alt="MRAID 插屏广告随设备旋转"><br><sub>MRAID 插屏广告随设备旋转</sub></td>
+  </tr>
+</table>
+
+| | |
+|:---:|:---:|
+| <img src="docs/images/explain.png" width="430" alt="这是什么广告？点击标签即可看到解释，以及据以判断的字段"><br><sub>这是什么广告？点击标签即可看到解释，以及据以判断的字段</sub> | <img src="docs/images/assistant.png" width="430" alt="用你自己的 Claude 或 Codex 命令询问这次渲染"><br><sub>用你自己的 Claude 或 Codex 命令询问这次渲染</sub> |
+| <img src="docs/images/timeline.png" width="430" alt="日志：触发了什么、何时触发、还有什么没有触发"><br><sub>日志：触发了什么、何时触发、还有什么没有触发</sub> | <img src="docs/images/network.png" width="430" alt="Network 日志：VAST Wrapper 链，所有监测请求只记录、不发送"><br><sub>Network 日志：VAST Wrapper 链，所有监测请求只记录、不发送</sub> |
+| <img src="docs/images/light.png" width="430" alt="浅色模式，Network 日志停靠在侧边"><br><sub>浅色模式，Network 日志停靠在侧边</sub> | <img src="docs/images/ctv.png" width="430" alt="在模拟的 Apple TV 4K 上播放包含两个广告的 VAST 4.1 Ad Pod"><br><sub>在模拟的 Apple TV 4K 上播放包含两个广告的 VAST 4.1 Ad Pod</sub> |
+
+视频：[激励视频广告，从第一帧到发放奖励、结束卡片和返回应用（MP4，24 秒）](docs/images/reward.mp4)。
+
+<sub>以上均由应用自身用内置样例生成，脚本为 `scripts/docs-media.sh`。</sub>
 
 ## 为什么选择 CcinnOpenRTB？
 
