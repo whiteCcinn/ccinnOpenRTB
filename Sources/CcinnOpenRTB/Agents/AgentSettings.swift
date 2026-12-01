@@ -45,6 +45,9 @@ struct AgentSetup {
         self.binary = binary
     }
 
+    /// Translocated by Gatekeeper, or on a disk image: the path is gone after a restart.
+    var isTemporary: Bool { binary.contains("/AppTranslocation/") || binary.hasPrefix("/Volumes/") }
+
     var claudeCommand: String { "claude mcp add \(Self.serverName) -- \(Self.shellQuoted(binary)) \(MCPProxy.flag)" }
     var codexCommand: String { "codex mcp add \(Self.serverName) -- \(Self.shellQuoted(binary)) \(MCPProxy.flag)" }
 

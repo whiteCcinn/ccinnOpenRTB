@@ -175,7 +175,7 @@ private struct AgentEvidence: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(includesIdentifiers ? "The request’s identifiers are included (Settings ▸ Coding agents)." : "The request’s identifiers are replaced by [redacted:name].")
                 .font(.caption)
-                .foregroundStyle(includesIdentifiers ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .foregroundStyle(includesIdentifiers ? AnyShapeStyle(Theme.warning) : AnyShapeStyle(.secondary))
             ScrollView {
                 Text(text.isEmpty ? "Nothing was rendered yet." : text)
                     .font(Theme.monospaced)
@@ -198,7 +198,7 @@ private struct AgentQuestionCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(question.label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(stateText).font(.caption).foregroundStyle(question.answer == nil ? .secondary : Color.green)
+                Text(stateText).font(.caption).foregroundStyle(question.answer == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.success))
                 Spacer()
                 Button("Remove", systemImage: "trash", action: onRemove)
                     .labelStyle(.iconOnly)

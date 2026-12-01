@@ -32,6 +32,8 @@ public enum TrackerURLCheck {
     /// Longer URLs are refused by some servers and CDNs (many defaults are 8 KB of request line, some 2 KB).
     static let longURL = 2_048
     static let tooLongURL = 8_192
+    /// A longer one is refused everywhere: nothing else is said of it.
+    static let absurdURL = 64 << 10
 
     /// - Parameters:
     ///   - url: with macros expanded.
@@ -41,6 +43,7 @@ public enum TrackerURLCheck {
         var findings: [TrackerFinding] = []
         func add(_ severity: TrackerFinding.Severity, _ code: String, _ text: String) { findings.append(TrackerFinding(severity, code, text)) }
 
+        if url.utf8.count > absurdURL { return [TrackerFinding(.problem, "too_long", "\(url.utf8.count) bytes: no server takes such a URL.")] }
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [TrackerFinding(.problem, "empty", "The URL is empty.")] }
         if trimmed != url { add(.warning, "surrounding_space", "Spaces or line breaks around the URL; some SDKs do not trim them.") }

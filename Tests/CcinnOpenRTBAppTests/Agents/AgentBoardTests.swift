@@ -159,6 +159,7 @@ struct AgentBoardTests {
         let file = try JSONValue.parse(odd.projectFile)
         #expect(file["mcpServers"]?["ccinnopenrtb"]?["command"]?.stringValue == odd.binary)
         #expect(file["mcpServers"]?["ccinnopenrtb"]?["args"] == ["--mcp"])
+        #expect(!plain.isTemporary && AgentSetup(binary: "/private/var/folders/x/AppTranslocation/1/d/A.app/Contents/MacOS/A").isTemporary && AgentSetup(binary: "/Volumes/A/A.app/A").isTemporary)
     }
 
     // MARK: Windows

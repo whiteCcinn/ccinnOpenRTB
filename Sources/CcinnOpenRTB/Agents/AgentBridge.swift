@@ -34,6 +34,9 @@ final class AgentBridge: SessionReporting {
         @ObservationIgnored fileprivate var actions = RateLimiter(limit: AgentLimits.actionsPerMinute)
         @ObservationIgnored fileprivate var running: [JSONRPCID: Task<Void, Never>] = [:]
 
+        /// Calls being answered.
+        var callCount: Int { running.count }
+
         fileprivate init(connection: BridgeConnection, since: Date) {
             self.connection = connection
             self.since = since
@@ -129,8 +132,8 @@ final class AgentBridge: SessionReporting {
         }
     }
 
-    /// Ends everything a test's own bridge holds.
-    func stopForTests() {
+    /// Ends listening and every connection; proxies see an app that quit.
+    func stop() {
         stopListening()
         appLock = nil
     }

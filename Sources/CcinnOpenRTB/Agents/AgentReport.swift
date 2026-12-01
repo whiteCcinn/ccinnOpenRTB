@@ -9,8 +9,10 @@ struct AgentReport {
         case all, summary, timeline, notFired = "not_fired", issues, navigation, console
     }
 
-    static let rowLimit = 160
-    static let requestsPerRow = 24
+    static let rowLimit = 120
+    static let requestsPerRow = 16
+    /// Problems looked for; the first are the cause of the rest.
+    static let problemLimit = 120
     static let listLimit = AgentWriter.listLimit
     static let lineCharacters = AgentWriter.lineCharacters
 
@@ -142,7 +144,7 @@ struct AgentReport {
 
     private func problems(_ section: TimelineSection, isLatest: Bool) -> [Problem] {
         var problems: [Problem] = []
-        for row in section.rows {
+        for row in section.rows where problems.count < Self.problemLimit {
             let requests = session.current(row.requests)
             let time = row.offset.map(TimelineFormat.offset) ?? ""
             let title = writer.cut(row.event?.title(podSize: section.podSize) ?? row.label, Self.lineCharacters)
@@ -160,11 +162,11 @@ struct AgentReport {
             }
         }
         guard isLatest else { return problems }
-        for entry in playEntries where !problems.contains(where: { $0.entry == entry.sequence }) {
+        for entry in playEntries where problems.count < Self.problemLimit && !problems.contains(where: { $0.entry == entry.sequence }) {
             guard entry.findings.contains(.failed) || Self.isAutomatic(entry) || entry.delivery == .blocked else { continue }
             problems.append(Problem(text: "- #\(entry.sequence) \(entry.category.rawValue) \(RequestOutcome(entry).text) (\(writer.cut(entry.trigger, 80))): \(writer.url(entry.url))", entry: entry.sequence))
         }
-        for issue in session.issues where issue.severity == .error { problems.append(Problem(text: writer.line(issue), path: issue.path)) }
+        for issue in session.issues.prefix(Self.problemLimit) where issue.severity == .error { problems.append(Problem(text: writer.line(issue), path: issue.path)) }
         return problems
     }
 

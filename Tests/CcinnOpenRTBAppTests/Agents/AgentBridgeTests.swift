@@ -75,6 +75,21 @@ struct AgentBridgeTests {
         #expect(await !client.call("render", arguments: ["response": .string(AgentStage.response()), "seconds": 0]).isError)
     }
 
+    /// Each call's kind is checked by the bridge itself, before any tool.
+    @Test func theBridgeChecksTheConsentOfEveryTool() async throws {
+        let stage = try Stage(.read)
+        defer { stage.end() }
+        _ = await stage.tools.userSession()
+        _ = await stage.client().call("list_sessions", arguments: [:])
+        let client = try #require(stage.bridge.clients.first)
+        for tool in MCPTools.all {
+            let refusal = stage.bridge.refusal(of: tool, name: tool.name, arguments: ["response": "{}", "action": "back"], client: client)
+            #expect((refusal?.structured?["error"]?.stringValue == "reading_only") == (tool.kind == .acting), "\(tool.name)")
+        }
+        stage.set(.off)
+        #expect(stage.bridge.refusal(of: MCPTools.tool(named: "list_sessions"), name: "list_sessions", arguments: [:], client: client)?.structured?["error"]?.stringValue == "bridge_off")
+    }
+
     @Test func turningItOffEndsEveryConnection() async throws {
         let stage = try Stage()
         defer { stage.end() }
@@ -183,13 +198,11 @@ struct AgentBridgeTests {
         let waiting = (0..<AgentLimits.concurrentCalls).map { _ in
             Task { await client.call("interact", arguments: ["session": "S1", "action": "wait", "seconds": 45]) }
         }
-        var busy = false
-        for _ in 0..<200 where !busy {
-            busy = await client.call("list_sessions", arguments: [:]).structured?["error"]?.stringValue == "busy"
-        }
-        #expect(busy)
+        try #require(await Wait.until(timeout: .seconds(60)) { stage.bridge.clients.first?.callCount == AgentLimits.concurrentCalls })
+        #expect(await client.call("list_sessions", arguments: [:]).structured?["error"]?.stringValue == "busy")
         waiting.forEach { $0.cancel() }
         for task in waiting { _ = await task.value }
+        try #require(await Wait.until(timeout: .seconds(60)) { stage.bridge.clients.first?.callCount == 0 })
         var limited = false
         for _ in 0..<(AgentLimits.callsPerMinute + 10) where !limited {
             limited = await client.call("list_sessions", arguments: [:]).structured?["error"]?.stringValue == "rate_limited"

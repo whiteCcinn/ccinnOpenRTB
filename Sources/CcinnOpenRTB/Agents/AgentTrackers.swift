@@ -78,6 +78,9 @@ enum AgentTrackers {
         return (request.impressions.first { $0.id == candidate?.impID } ?? (request.impressions.count == 1 ? request.impressions.first : nil))?.secure ?? false
     }
 
+    /// Off the main actor: a delivery may declare a thousand trackers.
+    nonisolated static func audit(_ delivery: TrackerAudit.Delivery) async -> TrackerAudit { TrackerAudit(delivery) }
+
     // MARK: Text
 
     private static let shownTrackers = 150

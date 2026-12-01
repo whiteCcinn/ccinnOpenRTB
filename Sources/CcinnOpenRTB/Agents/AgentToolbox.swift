@@ -26,8 +26,9 @@ final class AgentToolbox {
 
     /// - Parameter client: who calls, as it is shown.
     func call(_ name: String, _ arguments: JSONValue, client: AgentClientLabel) async -> MCPToolResult {
-        let redactor = redactor(also: [arguments["request"], arguments["response"]].compactMap { Self.document($0) })
-        let writer = AgentWriter(redactor: redactor)
+        // The pasted requests, and the one that came along: read again afterwards, a render changes them.
+        let sent = Self.document(arguments["request"]).map { [$0] } ?? []
+        let writer = AgentWriter(redactor: await redactor(also: sent))
         let result: MCPToolResult
         do {
             result = try await run(name, arguments, client: client, writer: writer)
@@ -36,7 +37,7 @@ final class AgentToolbox {
         } catch {
             result = .failure("Cancelled.", code: "cancelled")
         }
-        return bounded(result, redactor: self.redactor(also: [arguments["request"], arguments["response"]].compactMap { Self.document($0) }))
+        return await Self.bounded(result, redactor: await redactor(also: sent))
     }
 
     private func run(_ name: String, _ arguments: JSONValue, client: AgentClientLabel, writer: AgentWriter) async throws -> MCPToolResult {
@@ -50,7 +51,7 @@ final class AgentToolbox {
         case "render": return try await render(arguments, client: client, writer: writer)
         case "check_trackers": return try await checkTrackers(arguments, writer)
         case "get_network": return try network(arguments, writer)
-        case "get_markup": return try markup(arguments, writer)
+        case "get_markup": return try await markup(arguments, writer)
         case "get_screenshot": return try await screenshot(arguments, writer)
         case "explain_issue": return explainIssue(arguments, writer)
         case "interact": return try await interact(arguments, client: client, writer: writer)
@@ -65,33 +66,30 @@ final class AgentToolbox {
     // MARK: Redaction
 
     /// Replaces the identifiers of every request in the app, and of `documents`; nothing when the user includes them.
-    private func redactor(also documents: [String]) -> IdentifierRedactor {
+    private func redactor(also documents: [String]) async -> IdentifierRedactor {
         guard !includesIdentifiers() else { return IdentifierRedactor(nil) }
-        var identifiers: [RequestIdentifier] = []
+        let texts = Set(sessions.entries.compactMap { $0.session?.requestText } + documents).filter { !$0.isEmpty }
+        identifierCache = identifierCache.filter { texts.contains($0.key) }
+        let unread = texts.filter { identifierCache[$0] == nil }
+        if !unread.isEmpty {
+            // Off the main actor: a request is as large as it was pasted.
+            let found = await Task.detached(priority: .userInitiated) { unread.map { ($0, RequestIdentifiers.read($0)) } }.value
+            for (text, identifiers) in found { identifierCache[text] = identifiers }
+        }
+        var identifiers = texts.flatMap { identifierCache[$0] ?? [] }
         for entry in sessions.entries {
             guard let session = entry.session else { continue }
-            identifiers += read(session.requestText)
             if let candidate = session.prepared?.candidate ?? session.selectedCandidate {
                 identifiers = RequestIdentifiers.adding(macros: session.macroContext(for: candidate, input: session.prepared == nil ? session.parsed : session.renderInput, adIndex: nil),
                                                         to: identifiers)
             }
         }
-        for document in documents { identifiers += read(document) }
-        let kept = Set(sessions.entries.compactMap { $0.session?.requestText } + documents)
-        identifierCache = identifierCache.filter { kept.contains($0.key) }
-        return IdentifierRedactor(identifiers)
-    }
-
-    private func read(_ text: String) -> [RequestIdentifier] {
-        guard !text.isEmpty else { return [] }
-        if let known = identifierCache[text] { return known }
-        let found = RequestIdentifiers.read(text)
-        identifierCache[text] = found
-        return found
+        let all = identifiers
+        return await Task.detached(priority: .userInitiated) { IdentifierRedactor(all) }.value
     }
 
     /// The one way out: redacted, then bounded.
-    private func bounded(_ result: MCPToolResult, redactor: IdentifierRedactor) -> MCPToolResult {
+    private nonisolated static func bounded(_ result: MCPToolResult, redactor: IdentifierRedactor) async -> MCPToolResult {
         var result = result
         result.text = redactor.redact(result.text).bounded(to: AgentLimits.resultCharacters)
         result.structured = result.structured.map { Self.redacting($0, redactor, depth: 0) }
@@ -100,7 +98,7 @@ final class AgentToolbox {
         return result
     }
 
-    private static func redacting(_ value: JSONValue, _ redactor: IdentifierRedactor, depth: Int) -> JSONValue {
+    private nonisolated static func redacting(_ value: JSONValue, _ redactor: IdentifierRedactor, depth: Int) -> JSONValue {
         guard depth <= JSONValue.maxNestingDepth else { return .null }
         return switch value {
         case let .string(text): .string(redactor.redact(text))
@@ -171,12 +169,12 @@ final class AgentToolbox {
     /// What an agent gets with a question about the session's latest play.
     func evidence(of entry: AgentSessions.Entry) async -> String? {
         guard let session = entry.session else { return nil }
-        let redactor = redactor(also: [])
+        let redactor = await redactor(also: [])
         let writer = AgentWriter(redactor: redactor)
         guard let report = try? report(of: entry, writer) else { return nil }
         var parts = [report.report(play: nil).text]
         if let play = session.timeline.plays.last, let delivery = await AgentTrackers.delivery(of: play, in: session) {
-            parts.append(AgentTrackers.result(TrackerAudit(delivery), title: "this play", writer: writer).text)
+            parts.append(AgentTrackers.result(await AgentTrackers.audit(delivery), title: "this play", writer: writer).text)
         }
         // Redacted a second time as a whole, before it is cut.
         return parts.map { redactor.redact($0).bounded(to: AgentLimits.resultCharacters / 2) }.joined(separator: "\n\n")
@@ -230,7 +228,7 @@ final class AgentToolbox {
         default: { Self.hasRendered(session, play: play) }
         }
         let waited = try await wait(limit, until: isDone)
-        let report = try report(of: entry, AgentWriter(redactor: redactor(also: [order.request, order.response])))
+        let report = try report(of: entry, AgentWriter(redactor: await redactor(also: [order.request])))
         // The player and the timeline settle a moment after the phase.
         var result = report.report(play: play)
         if arguments["wait_for"]?.stringValue != "seconds", !waited {
@@ -348,7 +346,7 @@ final class AgentToolbox {
             throw AgentRefusal(code: "invalid_arguments", text: "`action` is one of tap, back, rotate, set_in_view, close, wait.")
         }
         try await self.wait(wait) { false }
-        let report = try report(of: entry, AgentWriter(redactor: redactor(also: [])))
+        let report = try report(of: entry, AgentWriter(redactor: await redactor(also: [])))
         let rows = session.timeline.entries.filter { $0.id > lastRow }
         var lines = [report.line, "", "What it produced:"]
         lines += rows.isEmpty ? ["Nothing."] : rows.prefix(40).flatMap { row in report.lines(of: row) }
@@ -365,7 +363,7 @@ final class AgentToolbox {
                 return .failure("There is no such bid.\n" + writer.bids(parsed).joined(separator: "\n"), code: "no_bid")
             }
             let delivery = await AgentTrackers.delivery(of: candidate, in: parsed, services: services)
-            return AgentTrackers.result(TrackerAudit(delivery), title: "bid \(candidate.id) of the response given (nothing was rendered)", writer: writer)
+            return AgentTrackers.result(await AgentTrackers.audit(delivery), title: "bid \(candidate.id) of the response given (nothing was rendered)", writer: writer)
         }
         let entry = try entry(arguments)
         guard let session = entry.session else { throw AgentRefusal.closed }
@@ -376,7 +374,7 @@ final class AgentToolbox {
         guard let delivery = await AgentTrackers.delivery(of: play, in: session) else {
             return .failure("What play \(play.id) of \(entry.id) declares is not known (yet): its ad was not prepared. get_report says why.", code: "not_prepared")
         }
-        return AgentTrackers.result(TrackerAudit(delivery), title: "session \(entry.id), play \(play.id) (\(play.subtitle))", writer: writer)
+        return AgentTrackers.result(await AgentTrackers.audit(delivery), title: "session \(entry.id), play \(play.id) (\(play.subtitle))", writer: writer)
     }
 
     // MARK: Network
@@ -404,9 +402,14 @@ final class AgentToolbox {
 
     // MARK: Markup and pictures
 
-    private func markup(_ arguments: JSONValue, _ writer: AgentWriter) throws -> MCPToolResult {
+    private func markup(_ arguments: JSONValue, _ writer: AgentWriter) async throws -> MCPToolResult {
         let report = try report(arguments, writer)
-        return AgentMarkup.result(arguments, session: report.session, id: report.entry.id, redactor: writer.redactor)
+        let what = arguments["what"]?.stringValue ?? "adm"
+        let documents = AgentMarkup.documents(what, report.session)
+        guard !documents.isEmpty else { return .failure("\(report.entry.id) has no \(what) now.", code: "no_markup") }
+        let redactor = writer.redactor
+        // Off the main actor: markup is as large as it was pasted.
+        return await Task.detached(priority: .userInitiated) { AgentMarkup.result(arguments, what: what, documents, redactor: redactor) }.value
     }
 
     private func screenshot(_ arguments: JSONValue, _ writer: AgentWriter) async throws -> MCPToolResult {

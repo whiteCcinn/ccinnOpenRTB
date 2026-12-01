@@ -11,7 +11,18 @@ struct AgentWriter: Sendable {
 
     let redactor: IdentifierRedactor
 
-    func cut(_ text: String, _ count: Int) -> String { redactor.redact(text).label(count) }
+    /// How much of a long text is read for what is shown of it.
+    private static let readFactor = 4
+
+    func cut(_ text: String, _ count: Int) -> String {
+        let limit = max(400, count) * Self.readFactor
+        guard text.utf8.count > limit else { return redactor.redact(text).label(count) }
+        // Cut between words, far behind what is shown: no identifier is cut in half.
+        let head = String(decoding: text.utf8.prefix(limit), as: UTF8.self)
+        let end = head.lastIndex { "&?;, \t\n\"'<>|".contains($0) } ?? head.startIndex
+        let shown = redactor.redact(String(head[..<end])).label(count)
+        return shown.hasSuffix("…") ? shown : shown + "… (\(text.utf8.count) bytes)"
+    }
 
     func bids(_ parsed: ParsedInput) -> [String] {
         var lines = ["Input: \(kind(parsed))"]

@@ -63,14 +63,10 @@ enum AgentNetwork {
 }
 
 /// get_markup: text with line numbers, marked as data.
-@MainActor
 enum AgentMarkup {
     private static let lineCharacters = 1_000
 
-    static func result(_ arguments: JSONValue, session: AdSession, id: String, redactor: IdentifierRedactor) -> MCPToolResult {
-        let what = arguments["what"]?.stringValue ?? "adm"
-        let documents = documents(what, session)
-        guard !documents.isEmpty else { return .failure("\(id) has no \(what) now.", code: "no_markup") }
+    static func result(_ arguments: JSONValue, what: String, _ documents: [(title: String, text: String)], redactor: IdentifierRedactor) -> MCPToolResult {
         var output: [String] = []
         for (title, text) in documents {
             // Redacted before anything is cut.
@@ -93,7 +89,8 @@ enum AgentMarkup {
         return MCPToolResult(output.joined(separator: "\n"), structured: ["what": .string(what), "documents": .int(Int64(documents.count))])
     }
 
-    private static func documents(_ what: String, _ session: AdSession) -> [(title: String, text: String)] {
+    @MainActor
+    static func documents(_ what: String, _ session: AdSession) -> [(title: String, text: String)] {
         let candidate = session.prepared?.candidate ?? session.selectedCandidate
         switch what {
         case "adm":

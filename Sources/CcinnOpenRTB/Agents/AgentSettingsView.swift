@@ -22,6 +22,7 @@ struct AgentSettingsView: View {
         }
         .formStyle(.grouped)
         .padding(.vertical, 8)
+        .frame(idealHeight: 640, maxHeight: 900)
         .onChange(of: connects) { bridge.settingsChanged() }
         .onChange(of: renders) { bridge.settingsChanged() }
     }
@@ -35,7 +36,7 @@ private struct AgentConsentSection: View {
         Section {
             Toggle(isOn: $connects) {
                 AgentSettingLabel(title: "Let local coding agents connect",
-                                  text: "Claude Code, Codex and other agents on this Mac read this app’s sessions over MCP: the timeline, the trackers, the markup. Only programs of your own account can connect, through a socket only you can open; nothing is on the network.")
+                                  text: "Claude Code, Codex and other agents on this Mac read this app’s sessions over MCP: the timeline, the trackers, the markup. Only programs of your own account can connect, through a socket only you can open. What an agent reads goes where that agent sends it, usually to its model’s provider.")
             }
             Toggle(isOn: $renders) {
                 AgentSettingLabel(title: "Also render what they send",
@@ -120,6 +121,11 @@ private struct AgentSetupSection: View {
 
     var body: some View {
         Section("Add this app to your agent") {
+            if setup.isTemporary {
+                Label("The app runs from a temporary place. Move it to Applications and open it there first: this path will not last.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             AgentSnippet(title: "Claude Code, in the project’s folder", text: setup.claudeCommand)
             AgentSnippet(title: "Codex", text: setup.codexCommand)
             AgentSnippet(title: "Or a project’s .mcp.json", text: setup.projectFile)

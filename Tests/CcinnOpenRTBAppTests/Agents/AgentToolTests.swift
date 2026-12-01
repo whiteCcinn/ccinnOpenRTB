@@ -271,6 +271,24 @@ struct AgentToolTests {
         #expect(await !stage.call("get_markup", ["session": "S2"]).text.contains(AgentStage.ifa))
     }
 
+    /// An identifier at the edge of what is cut off is not left in half, and ids in the data are replaced too.
+    @Test func noHalfOfAnIdentifierIsLeft() async throws {
+        let stage = AgentStage()
+        let half = String(AgentStage.ifa.prefix(18))
+        for padding in stride(from: 560, through: 620, by: 4) {
+            let writer = AgentWriter(redactor: IdentifierRedactor(RequestIdentifiers.read(AgentStage.request())))
+            let text = String(repeating: "a", count: padding) + " " + AgentStage.ifa + String(repeating: " b", count: 400)
+            #expect(!writer.cut(text, 600).contains(half.prefix(9)), "\(padding)")
+            let long = String(repeating: "&x=1", count: 100) + "&consent_text=" + AgentStage.ifa + String(repeating: "&y=\(AgentStage.ifa)", count: 2_000)
+            #expect(!writer.cut(long, padding).contains(half.prefix(9)))
+        }
+        // Where no writer cuts: the bid's own id in the data.
+        let response = AgentStage.response().replacingOccurrences(of: "\"b1\"", with: "\"\(AgentStage.ifa)\"")
+        let result = await stage.call("validate", ["response": .string(response), "request": .string(AgentStage.request())])
+        let output = result.text + (result.structured?.serialized() ?? "")
+        #expect(!output.contains(AgentStage.ifa) && output.contains("[redacted:ifa]"))
+    }
+
     // MARK: Bounds
 
     @Test func aResultIsBounded() async throws {
