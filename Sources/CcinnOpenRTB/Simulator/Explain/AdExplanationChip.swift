@@ -80,7 +80,7 @@ struct AdExplanationHint: View {
         if Self.isShown(phase: session.phase, isDismissed: isDismissed) {
             HStack(spacing: 8) {
                 Image(systemName: "graduationcap").foregroundStyle(Theme.accent)
-                Text("New to ad formats? The label beside the device's name says what this ad is; click it to learn how you can tell.")
+                Text("New to ad formats? The label above says what this ad is; click it to learn how you can tell.")
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Button("Got It") { isDismissed = true }

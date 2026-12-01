@@ -55,20 +55,14 @@ private struct SimulatorHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: DeviceSymbols.symbol(for: session.device))
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(session.device.name).font(.headline).lineLimit(1)
-                Text(specification)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help(session.device.userAgent)
+            // The toolbar names the device too: here its name goes before the ad's label is cut short.
+            ViewThatFits(in: .horizontal) {
+                identity(name: true, specification: true)
+                identity(name: true, specification: false)
+                identity(name: false, specification: false)
             }
-            .layoutPriority(1)
             AdExplanationChip(session: session)
+                .layoutPriority(1)
             // The chip takes the room the rest leaves before the space does.
             Spacer(minLength: 8).layoutPriority(-1)
             postureControls
@@ -79,6 +73,26 @@ private struct SimulatorHeader: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+
+    private func identity(name: Bool, specification showsSpecification: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: DeviceSymbols.symbol(for: session.device))
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 22)
+            if name {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.device.name).font(.headline)
+                    if showsSpecification { Text(specification).font(.caption).foregroundStyle(.secondary) }
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+        }
+        .help("\(session.device.name) · \(specification)\n\(session.device.userAgent)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(session.device.name), \(specification)")
     }
 
     private var specification: String {
