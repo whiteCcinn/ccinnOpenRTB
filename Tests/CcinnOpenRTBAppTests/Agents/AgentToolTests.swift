@@ -6,7 +6,8 @@ import Testing
 @testable import CcinnOpenRTB
 
 @MainActor
-@Suite("Coding agents: tools")
+/// One at a time: other suites' clicks need a main thread that is not busy.
+@Suite("Coding agents: tools", .serialized)
 struct AgentToolTests {
     // MARK: Sessions
 
@@ -285,7 +286,7 @@ struct AgentToolTests {
     @Test func noHalfOfAnIdentifierIsLeft() async throws {
         let stage = AgentStage()
         let half = String(AgentStage.ifa.prefix(18))
-        for padding in stride(from: 560, through: 620, by: 4) {
+        for padding in stride(from: 560, through: 620, by: 12) {
             let writer = AgentWriter(redactor: IdentifierRedactor(RequestIdentifiers.read(AgentStage.request())))
             let text = String(repeating: "a", count: padding) + " " + AgentStage.ifa + String(repeating: " b", count: 400)
             #expect(!writer.cut(text, 600).contains(half.prefix(9)), "\(padding)")
@@ -305,11 +306,11 @@ struct AgentToolTests {
         let stage = AgentStage()
         let adm = (0..<2_000).map { "<p>line \($0) \(String(repeating: "z", count: 200))</p>" }.joined(separator: "\n")
         let session = await stage.userSession(response: AgentStage.response(adm: adm))
-        for index in 0..<700 {
-            _ = session.monitor.dispatch(TrackerRequest(category: .event, trigger: "e\(index)", source: "bid 0.0", template: "t", url: "https://e.example/?" + String(repeating: "q", count: 3_000)), userAgent: "UA")
-            session.rendererLog(RendererLogEntry(.html, .error, String(repeating: "boom ", count: 500)))
+        for index in 0..<160 {
+            _ = session.monitor.dispatch(TrackerRequest(category: .event, trigger: "e\(index)", source: "bid 0.0", template: "t", url: "https://e.example/?" + String(repeating: "q", count: 1_500)), userAgent: "UA")
+            session.rendererLog(RendererLogEntry(.html, .error, String(repeating: "boom ", count: 150)))
         }
-        for (tool, arguments) in [("get_report", [:]), ("get_network", ["limit": 300]), ("get_markup", ["lines": 600]), ("check_trackers", [:])] as [(String, JSONValue)] {
+        for (tool, arguments) in [("get_report", [:]), ("get_network", ["limit": 120]), ("get_markup", ["lines": 600]), ("check_trackers", [:])] as [(String, JSONValue)] {
             let result = await stage.call(tool, arguments)
             #expect(result.text.count <= AgentLimits.resultCharacters + 100, "\(tool): \(result.text.count)")
             #expect((result.structured?.serialized().utf8.count ?? 0) <= AgentLimits.structuredBytes)

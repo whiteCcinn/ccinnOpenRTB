@@ -104,7 +104,7 @@ enum UnixSocket {
     /// `sun_path` holds a NUL too.
     static let maxPathBytes = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
 
-    static func listen(at path: String, backlog: Int32 = 8) throws(Failure) -> Int32 {
+    static func listen(at path: String, backlog: Int32 = 64) throws(Failure) -> Int32 {
         let descriptor = try open()
         var problem = withAddress(path) { bind(descriptor, $0, $1) }.map { Failure(call: "bind", code: $0) }
         if problem == nil, chmod(path, 0o600) != 0 { problem = Failure(call: "chmod", code: errno) }

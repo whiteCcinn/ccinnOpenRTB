@@ -7,7 +7,7 @@ import Testing
 
 /// What no agent can do, whatever it asks for. Each test fails when its limit is taken out (mutation-checked).
 @MainActor
-@Suite("Coding agents: hard limits")
+@Suite("Coding agents: hard limits", .serialized)
 struct AgentHardLimitTests {
     private static let acts: [JSONValue] = [
         ["action": "tap", "x": 10, "y": 10], ["action": "back"], ["action": "rotate"], ["action": "set_in_view", "fraction": 0.5], ["action": "close"],
@@ -219,7 +219,9 @@ struct AgentHardLimitTests {
         _ = await Wait.until(timeout: .seconds(60)) { own.phase == .ready }
         own.fireManually(.rendered)
         for tool in MCPTools.all where tool.name != "ask_user" {
-            for arguments: JSONValue in [[:], ["response": .string(AgentStage.response())], ["action": "close", "seconds": 0], ["code": "x"], ["id": "Q1"], ["id": "Q1", "answer": "x"]] {
+            for arguments: JSONValue in [[:], ["response": .string(AgentStage.response())], ["response": .string(AgentStage.response()), "seconds": 0], ["action": "close", "seconds": 0], ["code": "x"], ["id": "Q1"], ["id": "Q1", "answer": "x"]] {
+                // Without `seconds` it waits for an impression nothing here makes.
+                if tool.name == "render", arguments["seconds"] == nil { continue }
                 _ = await stage.call(tool.name, arguments)
             }
         }
