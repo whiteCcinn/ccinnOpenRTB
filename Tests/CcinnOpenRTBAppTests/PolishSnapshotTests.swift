@@ -1,0 +1,122 @@
+import AppKit
+import CcinnOpenRTBKit
+@testable import CcinnOpenRTB
+import Foundation
+import RTBKit
+import SwiftUI
+import Testing
+
+/// With `CCINN_POLISH_SNAPSHOTS=<dir>`: the panels and the device's own messages as PNGs, light and dark, narrow and wide.
+@MainActor
+@Suite("Polish snapshots", .serialized, .enabled(if: ViewPicture.directory != nil))
+struct PolishSnapshotTests {
+    private func everySize(_ name: String, height: CGFloat = 760, _ view: () -> some View) async throws {
+        for (suffix, width) in [("narrow", 420.0), ("wide", 720.0)] {
+            for dark in [false, true] {
+                try await ViewPicture.write(view(), size: CGSize(width: width, height: height), dark: dark, name: "\(name)-\(suffix)")
+            }
+        }
+    }
+
+    private func session(_ sampleID: String? = nil, render: Bool = false) async throws -> AcceptanceSession {
+        let harness = AcceptanceSession(transport: CountingTransport())
+        if let sampleID {
+            let sample = try #require(SampleLibrary.sample(id: sampleID))
+            if render {
+                try await harness.render(sample)
+            } else {
+                await harness.session.load(sample, render: false)
+            }
+        }
+        return harness
+    }
+
+    @Test func messages() async throws {
+        for dark in [false, true] {
+            for (name, size, ground) in [("banner", CGSize(width: 320, height: 50), Color.white), ("phone", CGSize(width: 402, height: 700), .black),
+                                         ("feed", CGSize(width: 300, height: 250), .white)] {
+                let view = RendererMessageView(symbol: "exclamationmark.triangle", title: "The creative did not load",
+                                               detail: "The web view reported: a server with the specified hostname could not be found.")
+                    .background(ground)
+                try await ViewPicture.write(view, size: size, dark: dark, name: "message-\(name)")
+            }
+        }
+    }
+
+    private static let phases: [(String, AdSlotMessage.Context)] = [
+        ("empty", .init()), ("idle", .init(format: .video, input: .bidResponse(.v2("2.6")), hasBid: true)),
+        ("preparing", .init(phase: .preparing("Resolving VAST…"), hasBid: true)), ("nobid", .init(phase: .noBid(reason: 2))),
+        ("lost", .init(phase: .lost(.lostToHigherBid), hasBid: true)),
+        ("failed", .init(phase: .failed("The markup could not be fetched from display.curl: the request timed out."), hasBid: true)),
+        ("needsreal", .init(phase: .needsRealMode("The markup is delivered by the win notice — switch to Real to fetch it."), hasBid: true)),
+        ("real", .init(format: .banner, hasBid: true, mode: .real)),
+    ]
+
+    @Test func slots() async throws {
+        let article = LinearGradient(colors: [.white, .blue, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+        for (kind, size) in [("banner", CGSize(width: 320, height: 50)), ("feed", CGSize(width: 300, height: 250)), ("phone", CGSize(width: 402, height: 600)),
+                             ("tv", CGSize(width: 1920, height: 1080))] {
+            for dark in [false, true] {
+                let grid = HStack(spacing: 10) {
+                    ForEach(0..<2, id: \.self) { column in
+                        VStack(spacing: 10) {
+                            ForEach(0..<4, id: \.self) { row in
+                                let context = Self.phases[column * 4 + row].1
+                                AdSlotPlaceholder(slot: AdSlotMessage(context, size: size), mode: context.mode, size: size, perform: { _ in })
+                                    .frame(width: size.width, height: size.height)
+                                    .background(article)
+                            }
+                        }
+                    }
+                }
+                let scale = kind == "tv" ? 0.3 : 1
+                let all = CGSize(width: size.width * 2 + 10, height: size.height * 4 + 30)
+                let view = grid.scaleEffect(scale, anchor: .topLeading).frame(width: all.width * scale, height: all.height * scale, alignment: .topLeading)
+                try await ViewPicture.write(view, size: CGSize(width: all.width * scale, height: all.height * scale), dark: dark, name: "slots-\(kind)")
+            }
+        }
+    }
+
+    @Test func devices() async throws {
+        let harness = try await session("ortb26-vast30-skippable")
+        for (name, device, placement) in [("phone-banner", "iphone-18-pro", Placement.inlineBanner), ("phone-full", "iphone-18-pro", .interstitial),
+                                          ("android-feed", "pixel-8", .inFeed), ("tv", "apple-tv-4k", .ctvInstream)] {
+            harness.session.device = try #require(DeviceCatalog.device(id: device))
+            harness.session.placement = placement
+            let size = DeviceFrameStyle(layout: harness.session.layout).outerSize
+            for (phase, act) in [("idle", { harness.session.reset() }), ("lost", { harness.session.lose(.lostToHigherBid) })] {
+                act()
+                for dark in [false, true] {
+                    try await ViewPicture.write(DeviceView(session: harness.session), size: size, dark: dark, name: "device-\(name)-\(phase)")
+                }
+            }
+        }
+    }
+
+    @Test func panels() async throws {
+        let harness = try await session("ortb26-vast30-skippable", render: true)
+        try await everySize("macros") { MacrosPane(session: harness.session) }
+        try await everySize("inspector") { InspectorPane(session: harness.session) }
+        let sync = SyncModel(target: harness.session)
+        try await everySize("sync") { SyncPane(sync: sync) }
+        let cache = TemporaryDirectory()
+        defer { cache.cleanUp() }
+        let monitor = harness.session.monitor
+        let prebid = PrebidModel(target: harness.session, library: PrebidLibrary(cacheDirectory: cache.url, monitor: { monitor }, userAgent: { "UA" }))
+        prebid.setup.version = "11.51.0"
+        try await everySize("prebid") { PrebidPane(prebid: prebid, openSyncTab: {}) }
+        let directory = TemporaryDirectory()
+        defer { directory.cleanUp() }
+        let client = ClientModel(target: harness.session, library: SavedRequestLibrary(store: SavedRequestStore(directory: directory.url)))
+        try await everySize("client") { ClientPane(client: client, session: harness.session) }
+        try await everySize("tabs", height: 300) {
+            InputPanel(session: harness.session, client: client, sync: sync, prebid: prebid)
+        }
+    }
+
+    @Test func settings() async throws {
+        for dark in [false, true] {
+            try await ViewPicture.write(NetworkSettingsView(), size: CGSize(width: 560, height: 900), dark: dark, name: "settings-network")
+        }
+    }
+}

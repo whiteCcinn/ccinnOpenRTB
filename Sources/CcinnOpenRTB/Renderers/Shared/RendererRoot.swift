@@ -9,6 +9,7 @@ struct RendererRoot: View {
     var body: some View {
         content
             .environment(\.minimumTouchTarget, TouchTarget.minimumSide(for: request.device))
+            .environment(\.isFullScreenSurface, request.placement.isFullScreen)
             .scriptTrackers(host: host)
     }
 
@@ -31,45 +32,34 @@ struct RendererRoot: View {
 }
 
 /// A renderer's own state message (nothing to draw, a load failure, a closed ad): in the simulator's text area (never
-/// under a hinge) and at its text scale (the 10-foot UI on a CTV).
+/// under a hinge) and at its text scale (the 10-foot UI on a CTV), on an opaque ground of its own so it reads over
+/// whatever the ad left there. Dark on a full-screen surface, where the ad's backdrop is black.
 struct RendererMessageView: View {
     let symbol: String
     let title: String
     var detail: String?
 
     @Environment(\.simulatorTextScale) private var scale
+    @Environment(\.isFullScreenSurface) private var isFullScreen
+    @Environment(\.colorScheme) private var appearance
 
     var body: some View {
+        let scheme = isFullScreen ? ColorScheme.dark : appearance
+        let palette = SimulatorPalette.palette(scheme)
         GeometryReader { proxy in
-            let compact = proxy.size.height < 90
             ZStack {
-                Rectangle().fill(Color.secondary.opacity(0.08))
-                Group {
-                    if compact {
-                        HStack(spacing: 6) {
-                            Image(systemName: symbol)
-                            Text(title).fontWeight(.semibold).lineLimit(1)
-                            if let detail { Text(detail).foregroundStyle(.secondary).lineLimit(1) }
-                        }
-                        .font(.system(size: 11 * scale))
-                        .padding(.horizontal, 6)
-                    } else {
-                        VStack(spacing: 6 * scale) {
-                            Image(systemName: symbol).font(.system(size: 22 * scale, weight: .semibold))
-                            Text(title).font(.system(size: 13 * scale, weight: .semibold)).multilineTextAlignment(.center)
-                            if let detail {
-                                Text(detail).font(.system(size: 11 * scale)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .padding(12 * scale)
-                    }
-                }
-                .simulatorStatusPlacement()
+                Rectangle().fill(Color(nsColor: palette.ground))
+                SimulatorMessageLayout(message: message, size: proxy.size, scale: scale, palette: palette)
+                    .simulatorStatusPlacement()
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
+        .environment(\.colorScheme, scheme)
         .accessibilityElement(children: .combine)
+    }
+
+    private var message: SimulatorMessage {
+        SimulatorMessage(symbol: symbol, title: title, detail: detail, tone: symbol.hasPrefix("exclamationmark") ? .failure : .quiet)
     }
 }
 
