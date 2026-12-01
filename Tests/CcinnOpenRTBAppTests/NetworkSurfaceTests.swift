@@ -40,11 +40,11 @@ struct NetworkSurfaceTests {
         let again = NetworkPanelSettings(defaults: defaults)
         #expect(again.surface == .right && again.isCollapsed)
         #expect(again.extent(.right) == 512)
-        #expect(again.extent(.bottom) == NetworkDockGeometry.defaultExtent(.bottom), "a size still being dragged is not kept")
+        #expect(again.extent(.bottom) == nil, "a size still being dragged is not kept")
         settings.choose(.off)
         #expect(NetworkPanelSettings(defaults: defaults).preferred == .right)
         again.resetExtent(.right)
-        #expect(NetworkPanelSettings(defaults: defaults).extent(.right) == NetworkDockGeometry.defaultExtent(.right))
+        #expect(NetworkPanelSettings(defaults: defaults).extent(.right) == nil)
     }
 
     @Test func unreadableSettingsFallBack() throws {
@@ -55,9 +55,9 @@ struct NetworkSurfaceTests {
         defaults.set(-4.0, forKey: NetworkPanelSettings.Key.extent(.right))
         let settings = NetworkPanelSettings(defaults: defaults)
         #expect(settings.surface == .off && settings.preferred == .bottom)
-        for edge in NetworkDockEdge.allCases { #expect(settings.extent(edge) == NetworkDockGeometry.defaultExtent(edge)) }
+        for edge in NetworkDockEdge.allCases { #expect(settings.extent(edge) == nil) }
         settings.setExtent(.nan, .bottom)
-        #expect(settings.extent(.bottom) == NetworkDockGeometry.defaultExtent(.bottom))
+        #expect(settings.extent(.bottom) == nil)
     }
 
     /// The window opens and closes by itself too (⌥⌘N, its close button): the setting follows. A dock that takes its place
@@ -73,6 +73,25 @@ struct NetworkSurfaceTests {
         settings.windowDidOpen()
         settings.windowDidClose()
         #expect(settings.surface == .off && settings.preferred == .window)
+    }
+
+    /// Quitting closes the window: the next launch opens it again. The user closing it is remembered.
+    @Test func quittingIsNotClosingTheWindow() async throws {
+        let defaults = try defaults()
+        let quitting = NetworkPanelSettings(defaults: defaults, closeSettles: .seconds(3_600))
+        quitting.choose(.window)
+        quitting.windowDidClose()
+        #expect(quitting.surface == .off)
+        #expect(NetworkPanelSettings(defaults: defaults).reopensWindow())
+        let staying = NetworkPanelSettings(defaults: defaults, closeSettles: .milliseconds(1))
+        staying.windowDidClose()
+        #expect(await Wait.until(timeout: .seconds(60)) { NetworkPanelSettings(defaults: defaults).surface == .off })
+        // Closed, and shown elsewhere before that was remembered: that is what counts.
+        staying.choose(.window)
+        staying.windowDidClose()
+        staying.choose(.right)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(NetworkPanelSettings(defaults: defaults).surface == .right)
     }
 
     @Test func theLastLaunchsWindowOpensAgainOnce() throws {
@@ -141,6 +160,16 @@ struct NetworkDockGeometryTests {
         #expect(Geometry.narrowSimulatorWidth + Geometry.narrowPanelWidth + 10 <= Geometry.minimumContent(.right))
         #expect(Geometry.minimumContent(.right) + Geometry.minimumExtent(.right) + Geometry.dividerThickness <= Self.smallestWindow.width)
         #expect(Geometry.minimumContent(.bottom) + Geometry.minimumExtent(.bottom) + Geometry.dividerThickness <= Self.smallestWindow.height)
+    }
+
+    /// Nothing chosen: about a third, within the limits.
+    @Test func theDefaultLeavesTheDeviceMostOfTheWindow() {
+        for edge in NetworkDockEdge.allCases {
+            for length in [720, 940, 1_100, 1_500, 2_400] as [CGFloat] where edge == .bottom || length >= 1_100 {
+                let extent = Geometry.clamped(nil, edge: edge, available: length)
+                #expect(extent >= Geometry.minimumExtent(edge) && extent <= length * 0.36, "\(edge) \(length): \(extent)")
+            }
+        }
     }
 
     /// Smaller than any window can be: still no negative size, and both keep something.

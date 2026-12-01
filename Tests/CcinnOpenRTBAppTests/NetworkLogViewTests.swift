@@ -507,7 +507,8 @@ struct NetworkDockTests {
             let frame = grip.convert(grip.bounds, to: nil)
             return CGPoint(x: frame.midX, y: size.height - frame.midY)
         }
-        let before = settings.extent(edge)
+        let available = edge == .bottom ? size.height : size.width
+        let before = settings.extentShown(edge, available: available)
         let start = center()
         let end = edge == .bottom ? CGPoint(x: start.x, y: start.y - 60) : CGPoint(x: start.x - 60, y: start.y)
         window.drag(from: start, to: end)
@@ -515,7 +516,6 @@ struct NetworkDockTests {
         // Beyond what the content leaves: the edge holds.
         #expect(await Wait.until(timeout: .seconds(60)) { edge == .bottom ? center().y < start.y : center().x < start.x })
         window.drag(from: center(), to: CGPoint(x: 5, y: 5))
-        let available = edge == .bottom ? size.height : size.width
         #expect(settings.extent(edge) == available - NetworkDockGeometry.minimumContent(edge) - NetworkDockGeometry.dividerThickness)
     }
 

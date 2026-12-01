@@ -21,8 +21,7 @@ struct SimulatorControls: View {
             }
             // One row while everything fits; beside the Network log the pane can be narrow.
             ViewThatFits(in: .horizontal) {
-                oneRow(spacing: 8, divided: true)
-                oneRow(spacing: 5, divided: false)
+                oneRow
                 twoRows
                 twoRows.labelStyle(.iconOnly)
             }
@@ -34,12 +33,12 @@ struct SimulatorControls: View {
         .background(.bar)
     }
 
-    private func oneRow(spacing: CGFloat, divided: Bool) -> some View {
-        HStack(spacing: spacing) {
-            playButtons(spacing: spacing)
-            if divided { Divider().frame(height: 18) }
+    private var oneRow: some View {
+        HStack(spacing: 8) {
+            playButtons
+            Divider().frame(height: 18)
             menus
-            Spacer(minLength: spacing)
+            Spacer(minLength: 8)
             phase
         }
     }
@@ -47,7 +46,7 @@ struct SimulatorControls: View {
     private var twoRows: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                playButtons(spacing: 8)
+                playButtons
                     .labelStyle(.titleAndIcon)
                 Spacer(minLength: 8)
                 phase
@@ -56,8 +55,8 @@ struct SimulatorControls: View {
         }
     }
 
-    private func playButtons(spacing: CGFloat) -> some View {
-        HStack(spacing: spacing) {
+    private var playButtons: some View {
+        HStack(spacing: 8) {
             Button {
                 session.render()
             } label: {

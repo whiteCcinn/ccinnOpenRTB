@@ -19,7 +19,7 @@ struct NetworkDockModifier: ViewModifier {
         let edge = settings.surface.dockEdge
         // One layout for every edge: the content keeps its identity (the ad on the device is never reloaded) as the dock
         // opens, moves and closes.
-        NetworkDockLayout(edge: edge, extent: edge.map(settings.extent) ?? 0, isCollapsed: settings.isCollapsed) {
+        NetworkDockLayout(edge: edge, extent: edge.flatMap(settings.extent), isCollapsed: settings.isCollapsed) {
             content
             if let edge {
                 NetworkDockDivider(edge: edge, available: edge == .bottom ? size.height : size.width, settings: settings)
@@ -34,7 +34,7 @@ struct NetworkDockModifier: ViewModifier {
 /// The content, then (docked) the divider and the dock.
 struct NetworkDockLayout: Layout {
     let edge: NetworkDockEdge?
-    let extent: CGFloat
+    let extent: CGFloat?
     let isCollapsed: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

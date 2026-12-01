@@ -72,10 +72,13 @@ final class NetworkPanelSettings {
     /// The Network window while it is open.
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let closeSettles: Duration
     @ObservationIgnored private var reopened = false
 
-    init(defaults: UserDefaults = .standard) {
+    /// - Parameter closeSettles: how long after the Network window closes its closing is remembered.
+    init(defaults: UserDefaults = .standard, closeSettles: Duration = .milliseconds(500)) {
         self.defaults = defaults
+        self.closeSettles = closeSettles
         let stored = defaults.string(forKey: Key.surface).flatMap(NetworkSurface.init(rawValue:))
         let preferred = defaults.string(forKey: Key.preferred).flatMap(NetworkSurface.init(rawValue:))
         surface = stored ?? .off
@@ -113,9 +116,17 @@ final class NetworkPanelSettings {
         if surface != .window { choose(.window) }
     }
 
-    /// The user closed the Network window (a dock that took its place closes it too, and stays).
+    /// The Network window closed (a dock that took its place closes it too, and stays). Quitting closes it as well, which
+    /// is not the user hiding the log: the close is remembered once the app has outlived it.
     func windowDidClose() {
-        if surface == .window { choose(.off) }
+        guard surface == .window else { return }
+        surface = .off
+        let delay = closeSettles
+        Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, self.surface == .off else { return }
+            self.defaults.set(NetworkSurface.off.rawValue, forKey: Key.surface)
+        }
     }
 
     /// Another window is over the Network window, or it is in the Dock: asking for it brings it forward.
@@ -152,8 +163,8 @@ final class NetworkPanelSettings {
 
     // MARK: Size
 
-    /// The dock's height at the bottom, its width at the right.
-    func extent(_ edge: NetworkDockEdge) -> CGFloat { extents[edge] ?? NetworkDockGeometry.defaultExtent(edge) }
+    /// The dock's height at the bottom, its width at the right; `nil`: the user has not chosen one.
+    func extent(_ edge: NetworkDockEdge) -> CGFloat? { extents[edge] }
 
     func setExtent(_ extent: CGFloat, _ edge: NetworkDockEdge) {
         guard extent.isFinite else { return }
@@ -162,7 +173,7 @@ final class NetworkPanelSettings {
 
     /// Remembers the size once the user let go of the divider.
     func commitExtent(_ edge: NetworkDockEdge) {
-        defaults.set(Double(extent(edge)), forKey: Key.extent(edge))
+        if let extent = extents[edge] { defaults.set(Double(extent), forKey: Key.extent(edge)) }
     }
 
     func resetExtent(_ edge: NetworkDockEdge) {
@@ -180,7 +191,11 @@ struct NetworkDockGeometry: Equatable, Sendable {
     static let collapsedHeight: CGFloat = 36
     static let collapsedWidth: CGFloat = 40
 
-    static func defaultExtent(_ edge: NetworkDockEdge) -> CGFloat { edge == .bottom ? 300 : 420 }
+    /// About a third of the window, so the device keeps most of a small one.
+    static func defaultExtent(_ edge: NetworkDockEdge, available: CGFloat) -> CGFloat {
+        edge == .bottom ? min(max(available * 0.34, 230), 340) : min(max(available * 0.32, 340), 460)
+    }
+
     static func minimumExtent(_ edge: NetworkDockEdge) -> CGFloat { edge == .bottom ? 170 : 320 }
     /// What the simulator and the editor keep: the device stays usable, its controls whole.
     static func minimumContent(_ edge: NetworkDockEdge) -> CGFloat { edge == .bottom ? 420 : 760 }
@@ -192,7 +207,7 @@ struct NetworkDockGeometry: Equatable, Sendable {
     var divider: CGRect
     var dock: CGRect
 
-    init(size: CGSize, edge: NetworkDockEdge, extent: CGFloat, isCollapsed: Bool) {
+    init(size: CGSize, edge: NetworkDockEdge, extent: CGFloat?, isCollapsed: Bool) {
         let length = edge == .bottom ? size.height : size.width
         let taken = Self.clamped(extent, edge: edge, available: length, isCollapsed: isCollapsed)
         let rest = max(0, length - taken - Self.dividerThickness)
@@ -210,8 +225,9 @@ struct NetworkDockGeometry: Equatable, Sendable {
 
     /// `extent` within its minimum and what the content needs, of `available` points. In a window too small for both, the
     /// dock keeps its minimum up to half of it.
-    static func clamped(_ extent: CGFloat, edge: NetworkDockEdge, available: CGFloat, isCollapsed: Bool = false) -> CGFloat {
+    static func clamped(_ extent: CGFloat?, edge: NetworkDockEdge, available: CGFloat, isCollapsed: Bool = false) -> CGFloat {
         guard available.isFinite, available > 0 else { return 0 }
+        let extent = extent ?? defaultExtent(edge, available: available)
         if isCollapsed { return min(available, edge == .bottom ? collapsedHeight : collapsedWidth) }
         let minimum = min(minimumExtent(edge), available / 2)
         let maximum = max(minimum, available - minimumContent(edge) - dividerThickness)
