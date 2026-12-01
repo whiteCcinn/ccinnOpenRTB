@@ -85,6 +85,7 @@ The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip s
 - **Send a bid request, Postman-style.** The [Client](#the-client-tab) tab sends the request you type to an endpoint, shows the response, and renders it on the device with the format and placement the request and response imply. Save requests with their responses and open them again later.
 - **Run official Prebid.js.** The [Prebid](#the-prebid-tab) tab hosts any Prebid.js release on a publisher page the way the device's browser would show it, with the bid adapters you pick: their requests go to the real endpoints through the window's network gate, and their bids render on the device.
 - **Debug cookie mapping.** The [Sync](#the-sync-tab) tab runs a user-sync chain as the device's browser would — WebKit blocks third-party cookies on iPhone, Chrome needs `SameSite=None; Secure` — with every hop's cookies, the ids passed along and the placeholders left unsubstituted.
+- **Your coding agent and the simulator work together.** Claude Code or Codex, which has your ADX's code, reads the evidence of a render over MCP — the timeline, every tracker and whether it can report, the markup as the device received it — and you can ask it from inside the app. [Working with your coding agent](#working-with-your-coding-agent).
 - **Paste what an exchange returns.** An OpenRTB 2.x or 3.0 bid response, a bare `adm` (HTML, Native JSON or VAST XML) or a VAST tag URL. The input type and version are detected automatically. Parsing is lenient: wrong types become validation issues and unknown fields are kept. A no-bid response shows "No bid" with the `nbr` reason named. Markup or a response copied out of a JSON string — a log line, an `adm` value: `<VAST version=\"3.0\">`, Go's `\u003cVAST…` — is read unescaped, and the Issues list says so. Paste it, open a file (**File ▸ Open…**, ⌘O) or drop one on the Response or Request editor: JSON, XML, HTML or text, at most 10 MB. An empty editor offers Paste, Open and three samples.
 - **Whatever was pasted, the way on.** Nothing is fixed, chosen or rendered for you; you are told what is wrong and what you can do.
   - JSON that does not parse says where and why — "line 3, column 54: expected `,` or `}` after the value, found `https`; a `"` inside the string before it must be written `\"`" — and a click puts the caret there. A trailing comma, which lenient parsers let through, is a warning.
@@ -307,6 +308,42 @@ Apps measure ads for verification vendors (IAS, DoubleVerify, the DSP's own) wit
 - **The partner.** The request's `source.ext.omidpn` / `omidpv` names the integration (`[OMIDPARTNER]`, `sessionStart`); without one the simulator's own, `CcinnOpenRTB` 1.0.
 - **Not simulated.** The IAB's own service script, friendly obstructions, `attest`, and JavaScript session clients driving the session from the creative.
 
+## Working with your coding agent
+
+You build an ADX in one terminal, where Claude Code (or Codex) has your code. The render is here. The app can be an MCP server for that agent, so the two answer one question together: the agent has the code and the tools, the app has the evidence.
+
+1. **Settings ▸ Coding agents ▸ Let local coding agents connect** (off by default). **Also render what they send** is a second switch.
+2. Copy the command from the same page and run it in your project's folder; it has the path of the app you are running:
+
+   ```bash
+   claude mcp add ccinnopenrtb -- /Applications/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --mcp
+   codex mcp add ccinnopenrtb -- /Applications/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --mcp
+   ```
+
+   A `.mcp.json` for the project is there to copy as well. `--mcp` is the app's own program without a window: it answers MCP on stdio and passes the calls to the running app. It never opens the app; while the app is closed, or agents are off, every tool says so and how to turn it on.
+
+**A worked example.** Your exchange wraps every `adm` and injects a billing pixel. You render its response here and it looks wrong. In your terminal:
+
+> *Can the tracking of the delivery in the simulator report, and does anything our code embeds affect the render?*
+
+The agent calls `get_report` (the timeline, with offsets and Network entries), `check_trackers` (every declared tracker, the URL as it would be sent, what is wrong with it, whether it fired and why not) and `get_markup` (`adm` as you sent it, and as the device received it), reads your code, and answers with both: *"T4, the billing pixel, keeps `${AUCTION_PRICE}`: `wrap.go:118` injects it after the macros are substituted. The overlay of `wrap.go:131` is above the creative, so the tap at +2.10 s opened nothing."* After the fix it builds a response and calls `validate`, or `render` in a window of its own.
+
+Or ask from inside the app: the **Agents** button in the toolbar asks your coding agent about what is in the window, shows exactly what is shared first, and shows the answer there with the `file:line` it rests on (opened in your editor only when you click it). A connected agent is told of the question, but most act only when you say so: *“answer my questions in CcinnOpenRTB”*, or the prompt of that name (in Claude Code `/mcp__ccinnopenrtb__answer_my_questions`). Without a connection, **Copy Question with Evidence** gives plain text to paste.
+
+| Tools | What they do |
+|---|---|
+| `list_sessions`, `get_session` | The app's windows: device, placement, mode, what is rendered, what is out of date |
+| `validate` | Parses a response (and its request): bids and issues with JSON paths. Touches no window |
+| `render` | Renders a response in a window of the agents' own, waits, and returns the report |
+| `get_report`, `get_network`, `get_markup`, `get_screenshot`, `explain_issue` | The evidence: timeline, what did not fire and why, requests, redirects, blocked automatic clicks, console, markup with line numbers, a picture of the device |
+| `check_trackers` | Can the tracking report? For a play, or for a response that is not rendered at all |
+| `interact` | Tap, back, rotate, how much is in view, close, wait |
+| `list_questions`, `claim_question`, `answer_question`, `ask_user` | The question board |
+
+Prompts: *check this delivery*, *why did it not render*, *review my ADX code against this render*, *answer my questions from the app*.
+
+**What no agent can do**: enter, confirm or keep Real mode; send a notice or any tracker; follow a click's redirects; leave Offline; read a file; replace what you are looking at (only windows opened for agents, or ones you allow with the Agents button). Whether a tracker's server answers is therefore never known to an agent: only Real mode, which you alone can enter, gets a status. The pasted request's identifiers are replaced by `[redacted:name]` in everything an agent reads, unless you include them until you quit. Everything an agent does is a row of the window's Log, and the page in Settings lists who is connected, with **Disconnect**.
+
 ## Compatibility
 
 | Specification | Versions | Notes |
@@ -391,6 +428,10 @@ More shortcuts are listed in the menus.
   - **Request timeout**: 5, 10, 15, 30 or 60 s. The default is 15 s.
   - **Open click-throughs in browser in Real mode**: off by default: Real mode follows click-throughs on the device. While it is on, the default browser opens and follows them instead.
 
+- **Coding agents**
+  - **Let local coding agents connect** (off) and **Also render what they send** (off): see [Working with your coding agent](#working-with-your-coding-agent).
+  - The connected agents, with **Disconnect**; the request's identifiers, left out unless you include them until you quit; the commands to add the app to Claude Code or Codex.
+
 ## Building from source
 
 Requirements: macOS 14+, Xcode 16 or later (Swift 6).
@@ -427,6 +468,7 @@ dist/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --sample ortb26-vast42-verific
 | `--network-layout list\|tree\|waterfall`, `--network-select <sequence>` | The layout and the selected request for that snapshot. |
 | `--record <file>` | Records the device while the sample renders and quits: `.mp4`, `.gif` or `.png`. See below. |
 | `--no-update-check` | Skips the automatic update check. |
+| `--mcp` | No window: an MCP server on stdio for a coding agent, which passes its calls to the running app. |
 
 #### Documentation media
 
@@ -452,7 +494,7 @@ CcinnOpenRTB --sample ortb26-vast30-skippable --mode offline --no-update-check \
 
 ```
 CcinnOpenRTB (SwiftUI app: shell, simulator, renderers, Network window)
- └─ CcinnOpenRTBKit   network monitor: Simulated/Real dispatch, URLSession transport without auto-redirects, HAR, curl; sample media; updates
+ └─ CcinnOpenRTBKit   network monitor: Simulated/Real dispatch, URLSession transport without auto-redirects, HAR, curl; sample media; updates; the MCP server for coding agents
      └─ RTBKit        Foundation only: OpenRTB 2.x/3.0, Native, VAST parsing and wrapper resolution, macros, tracking plan, devices, validation, samples
 ```
 

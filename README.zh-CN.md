@@ -85,6 +85,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 - **像 Postman 一样发送竞价请求**：[Client](#client-标签页) 标签页把你输入的请求发往一个端点，展示响应，并按请求与响应所对应的格式和广告位在设备上渲染。可以把请求连同响应一起保存，日后再打开。
 - **运行官方 Prebid.js**：[Prebid](#prebid-标签页) 标签页在发布方页面上托管任意 Prebid.js 版本，呈现方式与设备浏览器一致，并加载你选择的竞价适配器：它们的请求经由窗口的网络关口发往真实端点，返回的出价在设备上渲染。
 - **调试 Cookie 映射**：[Sync](#sync-标签页) 标签页按设备浏览器的方式运行用户同步链路——iPhone 上的 WebKit 拦截第三方 Cookie，Chrome 需要 `SameSite=None; Secure`——并展示每一跳的 Cookie、传递的 id 以及未替换的占位符。
+- **编程助手与模拟器协作**：拥有你 ADX 代码的 Claude Code 或 Codex 通过 MCP 读取一次渲染的证据——时间线、每个监测链接及其能否上报、设备实际收到的标记——你也可以在应用里向它提问。见[与你的编程助手协作](#与你的编程助手协作)。
 - **粘贴 Exchange 返回的任何内容**：OpenRTB 2.x 或 3.0 竞价响应、裸 `adm`（HTML、Native JSON 或 VAST XML），或 VAST 标签 URL。输入类型与版本会被自动识别。解析是宽松的：类型错误会成为校验问题，未知字段会被保留。无出价响应会显示 "No bid"，并给出 `nbr` 原因。从 JSON 字符串里复制出来的标记或响应（日志行、`adm` 字段值：`<VAST version=\"3.0\">`、Go 输出的 `\u003cVAST…`）会先反转义再读取，Issues 列表会注明这一点。可以粘贴，也可以打开文件（**File ▸ Open…**，⌘O）或把文件拖到 Response、Request 编辑器上：JSON、XML、HTML 或文本文件，最大 10 MB。编辑器为空时会提供粘贴、打开和三个示例。
 - **无论粘贴了什么，都告诉你怎么继续**：不会替你修改、选择或渲染任何东西，只说明哪里有问题、可以怎么做。
   - 无法解析的 JSON 会说明位置和原因——"line 3, column 54: expected `,` or `}` after the value, found `https`; a `"` inside the string before it must be written `\"`"——点击即可把光标移到那里。宽松解析器会放过的尾随逗号会报告为警告。
@@ -307,6 +308,42 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 - **集成方**：请求的 `source.ext.omidpn` / `omidpv` 指明集成方（用于 `[OMIDPARTNER]` 和 `sessionStart`）；没有时使用模拟器自己的 `CcinnOpenRTB` 1.0。
 - **未模拟**：IAB 自己的服务脚本、友好遮挡物（friendly obstructions）、`attest`，以及由创意中的 JavaScript 会话客户端驱动的会话。
 
+## 与你的编程助手协作
+
+你在一个终端里开发 ADX，那里的 Claude Code（或 Codex）有你的代码；渲染结果在这里。本应用可以作为该助手的 MCP 服务器，让两边一起回答同一个问题：助手有代码和工具，应用有证据。
+
+1. **设置 ▸ Coding agents ▸ Let local coding agents connect**（默认关闭）。**Also render what they send** 是第二个开关。
+2. 在同一页复制命令，到你的项目目录里执行；其中是你正在运行的应用的实际路径：
+
+   ```bash
+   claude mcp add ccinnopenrtb -- /Applications/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --mcp
+   codex mcp add ccinnopenrtb -- /Applications/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --mcp
+   ```
+
+   同一页也可以复制项目用的 `.mcp.json`。`--mcp` 是应用自己的程序、不带窗口：它在标准输入输出上应答 MCP，并把调用转给正在运行的应用。它从不打开应用；应用没有运行、或没有允许编程助手连接时，每个工具都会如实说明，并告诉你在哪里打开。
+
+**一个完整的例子**：你的交易平台会包装每个 `adm` 并注入一个计费像素。你在这里渲染它返回的响应，看起来不对。在终端里问：
+
+> *模拟器里这次投放的监测能上报成功吗？我们代码里嵌入的内容会不会影响渲染？*
+
+助手调用 `get_report`（时间线，带时间偏移和 Network 条目号）、`check_trackers`（声明的每个监测链接：将会发送的 URL、哪里有问题、是否触发、为什么没有触发）和 `get_markup`（你发送的 `adm`，以及设备实际收到的内容），再读你的代码，把两边合在一起回答：*"T4（计费像素）里的 `${AUCTION_PRICE}` 没有被替换：`wrap.go:118` 在宏替换之后才注入它。`wrap.go:131` 的遮罩盖在创意上面，所以 +2.10 s 的点击没有打开任何页面。"* 修复之后，它用新代码构造响应，调用 `validate`，或在它自己的窗口里 `render`。
+
+也可以在应用里提问：工具栏的 **Agents** 按钮就当前窗口的内容向你的编程助手提问，先显示会分享的全部内容，再在这里显示回答和它依据的 `文件:行号`（只有你点击时才在你的编辑器里打开）。已连接的助手会收到通知，但多数助手只在你要求时才会去看：对它说“回答我在 CcinnOpenRTB 里的问题”，或使用同名提示词（在 Claude Code 中是 `/mcp__ccinnopenrtb__answer_my_questions`）。没有连接时，**Copy Question with Evidence** 给出可以粘贴的纯文本。
+
+| 工具 | 作用 |
+|---|---|
+| `list_sessions`、`get_session` | 应用的各个窗口：设备、广告位、模式、渲染了什么、什么已经过期 |
+| `validate` | 解析响应（及其请求）：各个出价，以及带 JSON 路径的问题。不触碰任何窗口 |
+| `render` | 在助手自己的窗口里渲染响应，等待，并返回报告 |
+| `get_report`、`get_network`、`get_markup`、`get_screenshot`、`explain_issue` | 证据：时间线、什么没有触发及原因、请求、重定向、被拦截的自动点击、控制台、带行号的标记、设备的图片 |
+| `check_trackers` | 监测能否上报？针对一次播放，或一个完全没有渲染的响应 |
+| `interact` | 点按、返回、旋转、可见比例、关闭、等待 |
+| `list_questions`、`claim_question`、`answer_question`、`ask_user` | 问题板 |
+
+提示词（prompts）：*check this delivery*、*why did it not render*、*review my ADX code against this render*、*answer my questions from the app*。
+
+**任何助手都做不到的事**：进入、确认或保持真实模式；发送通知或任何监测请求；跟随点击的重定向；离开离线模式；读取文件；替换你正在看的内容（只能用为助手打开的窗口，或你用 Agents 按钮允许的窗口）。因此助手永远无法知道监测服务器是否应答：只有真实模式能得到状态码，而真实模式只有你能进入。助手读到的一切内容中，粘贴的请求里的标识符都被替换为 `[redacted:名称]`，除非你选择在退出应用之前包含它们。助手做的每件事都是该窗口日志中的一行；设置页列出已连接的助手，并可 **Disconnect**。
+
 ## 兼容性
 
 | 规范 | 版本 | 说明 |
@@ -391,6 +428,10 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
   - **Request timeout（请求超时）**：5、10、15、30 或 60 秒，默认 15 秒。
   - **Open click-throughs in browser in Real mode（真实模式下在浏览器中打开点击跳转）**：默认关闭，此时真实模式会在设备上跟随点击跳转。开启后，改由默认浏览器打开并跟随。
 
+- **Coding agents（编程助手）**
+  - **Let local coding agents connect**（默认关闭）和 **Also render what they send**（默认关闭）：见[与你的编程助手协作](#与你的编程助手协作)。
+  - 已连接的助手，可 **Disconnect**；请求中的标识符默认不包含，可选择在退出之前包含；把应用添加到 Claude Code 或 Codex 的命令。
+
 ## 从源码构建
 
 环境要求：macOS 14+，Xcode 16 或更高版本（Swift 6）。
@@ -427,6 +468,7 @@ dist/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --sample ortb26-vast42-verific
 | `--network-layout list\|tree\|waterfall`、`--network-select <序号>` | 截图时使用的布局和选中的请求。 |
 | `--record <文件>` | 在示例渲染时录制设备，然后退出：`.mp4`、`.gif` 或 `.png`。见下文。 |
 | `--no-update-check` | 跳过自动更新检查。 |
+| `--mcp` | 不带窗口：在标准输入输出上为编程助手提供 MCP 服务器，把调用转给正在运行的应用。 |
 
 #### 文档素材
 
@@ -452,7 +494,7 @@ CcinnOpenRTB --sample ortb26-vast30-skippable --mode offline --no-update-check \
 
 ```
 CcinnOpenRTB（SwiftUI 应用：外壳、模拟器、渲染器、Network 窗口）
- └─ CcinnOpenRTBKit   网络监视器：模拟/真实分发、不自动重定向的 URLSession 传输层、HAR、curl；示例媒体；更新
+ └─ CcinnOpenRTBKit   网络监视器：模拟/真实分发、不自动重定向的 URLSession 传输层、HAR、curl；示例媒体；更新；面向编程助手的 MCP 服务器
      └─ RTBKit        仅依赖 Foundation：OpenRTB 2.x/3.0、Native、VAST 解析与 Wrapper 解析、宏、监测计划、设备、校验、示例
 ```
 
