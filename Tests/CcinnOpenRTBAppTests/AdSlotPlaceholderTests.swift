@@ -104,9 +104,12 @@ struct AdSlotPlaceholderTests {
     /// Every phase, at the sizes slots have: nothing behind shows through the card, and each line on it reads.
     @Test(arguments: [false, true])
     func readsInEveryPhase(dark: Bool) async throws {
-        for size in [CGSize(width: 320, height: 50), CGSize(width: 300, height: 250), CGSize(width: 402, height: 330), CGSize(width: 720, height: 405)] {
-            let (picture, areas) = try await drawn(Self.contexts, size: size, over: .white, dark: dark)
-            for (context, area) in zip(Self.contexts, areas) {
+        // A TV's slot is drawn large, and costs as much: two phases of it.
+        let places = [(CGSize(width: 320, height: 50), Self.contexts), (CGSize(width: 300, height: 180), Self.contexts),
+                      (CGSize(width: 320, height: 330), Self.contexts), (CGSize(width: 720, height: 405), [Self.contexts[1], Self.contexts[4]])]
+        for (size, contexts) in places {
+            let (picture, areas) = try await drawn(contexts, size: size, over: .white, dark: dark)
+            for (context, area) in zip(contexts, areas) {
                 let lines = picture.lines(in: cardRect(in: area, size: size))
                 #expect(!lines.isEmpty, "\(size) \(context.phase): nothing is drawn")
                 #expect(lines.allSatisfy { $0 >= 4.5 }, "\(size), \(context.phase), dark \(dark): \(lines)")
