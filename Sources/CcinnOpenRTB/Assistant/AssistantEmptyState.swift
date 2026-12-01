@@ -110,6 +110,7 @@ private struct AssistantPrivacyNote: View {
             if let note = model.provider.remainingToolsNote { Label(note, systemImage: "exclamationmark.triangle") }
             Button("Read what is sent…") { model.showsPreview = true }
                 .buttonStyle(.link)
+                .foregroundStyle(Theme.accent)
                 .disabled(model.isOffline)
         }
         .font(.caption)

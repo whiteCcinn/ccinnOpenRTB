@@ -48,7 +48,7 @@ extension AdSession {
     private func assistantSetup(play: TimelinePlay?) -> [AssistantSnapshot.Fact] {
         typealias Fact = AssistantSnapshot.Fact
         var facts = [Fact("Device", "\(device.name) (\(device.family.rawValue), \(device.os) \(device.osVersion))"), Fact("Placement", placement.rawValue),
-                     Fact("Orientation", landscape ? "landscape" : "portrait"), Fact("Mode now", "\(sessionMode.title): \(sessionMode.help)"),
+                     Fact("Orientation", landscape ? "landscape" : "portrait"), Fact("Mode now", sessionMode.help),
                      Fact("Render", Self.phaseText(phase)), Fact("Input", InputSummary.status(of: parsed, issues: issues, isParsing: isParsing)),
                      Fact("In view now", String(format: "%.0f %%", locale: Locale(identifier: "en_US_POSIX"), visibleFraction * 100)),
                      Fact("Open Measurement", openMeasurement ? "on" : "off"), Fact("Exchange sends the win notice", macros.exchangeSendsWinNotice ? "yes" : "no")]

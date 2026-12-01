@@ -101,9 +101,9 @@ private struct AssistantFolderMenu: View {
             }
         } label: {
             Image(systemName: model.projectFolder == nil ? "folder" : "folder.fill")
-                .foregroundStyle(model.projectFolder != nil && isOffered ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
         }
         .menuStyle(.borderlessButton)
+        .tint(model.projectFolder != nil && isOffered ? Theme.accent : Color.secondary)
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(model.running != nil)

@@ -131,8 +131,19 @@ private struct AssistantConversationView: View {
                 }
                 .padding(14)
             }
-            .defaultScrollAnchor(.bottom)
+            .modifier(AssistantScrollAnchor())
             .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+/// A growing answer stays in view while the end is; a short conversation begins at the top.
+private struct AssistantScrollAnchor: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .sizeChanges)
+        } else {
+            content.defaultScrollAnchor(.bottom)
         }
     }
 }

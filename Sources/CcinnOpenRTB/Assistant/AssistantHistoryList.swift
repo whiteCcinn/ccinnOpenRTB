@@ -81,19 +81,24 @@ struct AssistantHistoryList: View {
     }
 
     private func row(_ conversation: AssistantConversation) -> some View {
-        Button { model.open(library.conversation(conversation.id) ?? conversation) } label: {
-            AssistantHistoryRow(conversation: conversation, isOpen: model.conversation?.id == conversation.id)
-        }
-        .buttonStyle(.plain)
-        .contextMenu { menu(conversation) }
-        .overlay(alignment: .trailing) {
-            Menu { menu(conversation) } label: { Image(systemName: "ellipsis.circle").foregroundStyle(.secondary) }
+        HStack(spacing: 4) {
+            Button { open(conversation) } label: { AssistantHistoryRow(conversation: conversation) }
+                .buttonStyle(.plain)
+            Menu { menu(conversation) } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
+                .tint(.secondary)
                 .fixedSize()
                 .padding(.trailing, 10)
                 .accessibilityLabel("Actions for \(conversation.title)")
         }
+        .background(model.conversation?.id == conversation.id ? Theme.accent.opacity(0.10) : .clear)
+        .contextMenu { menu(conversation) }
+    }
+
+    private func open(_ conversation: AssistantConversation) {
+        model.open(library.conversation(conversation.id) ?? conversation)
+        model.showsHistory = false
     }
 
     @ViewBuilder private func menu(_ conversation: AssistantConversation) -> some View {
@@ -109,7 +114,6 @@ struct AssistantHistoryList: View {
 
 private struct AssistantHistoryRow: View {
     let conversation: AssistantConversation
-    let isOpen: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -121,9 +125,7 @@ private struct AssistantHistoryRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 12)
-        .padding(.trailing, 40)
         .padding(.vertical, 7)
-        .background(isOpen ? Theme.accent.opacity(0.10) : .clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

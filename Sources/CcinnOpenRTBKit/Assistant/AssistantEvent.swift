@@ -64,7 +64,7 @@ public enum AssistantFailure: Error, Sendable, Hashable {
                 + "Switch to Simulated to ask."
         case .notInstalled:
             return "The \(provider.command) command was not found. Install it, or choose its path in Settings ▸ Assistant."
-        case let .notRunnable(reason): return "The \(provider.command) command could not be started: \(reason)."
+        case let .notRunnable(reason): return "The \(provider.command) command cannot be used: \(reason)" + (reason.hasSuffix(".") ? "" : ".")
         case let .tooOld(version, missing):
             return "\(provider.title) \(version ?? "of this version") has no \(missing.joined(separator: ", ")): without it the app cannot be sure "
                 + "that it uses no tools. Update it, then use “Detect again” in Settings ▸ Assistant."
