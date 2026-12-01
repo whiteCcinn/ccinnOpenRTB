@@ -40,7 +40,7 @@ enum CreativeDeviceScript {
         let identity = PrebidDevice(device: device, userAgent: device.userAgent)
         var values: [String: Any] = [
             "screen": screen.argument, "pixelRatio": identity.pixelRatio, "platform": identity.platform, "languages": identity.languages,
-            "vendor": identity.vendor, "handheld": device.family != .ctv,
+            "vendor": identity.vendor, "handheld": device.family != .ctv, "asksForMotion": device.platform == .apple,
         ]
         if let chrome = identity.chrome {
             values["chrome"] = [
@@ -96,11 +96,28 @@ enum CreativeDeviceScript {
         });
         define(navigatorType, 'userAgentData', fixed(data));
       }
+      // A phone's motion sensors: macOS has none, and WebKit's own event (some versions have one) cannot be made by a script.
+      // iOS asks before a page may read them: the simulator grants it.
+      if (d.handheld) {
+        var Motion = class DeviceMotionEvent extends Event {
+          constructor(type, init) {
+            super(type, init);
+            var values = init || {};
+            this.acceleration = values.acceleration || null;
+            this.accelerationIncludingGravity = values.accelerationIncludingGravity || null;
+            this.rotationRate = values.rotationRate || null;
+            this.interval = values.interval || 0;
+          }
+        };
+        if (d.asksForMotion) { Motion.requestPermission = function () { return Promise.resolve('granted'); }; }
+        try { Object.defineProperty(window, 'DeviceMotionEvent', { configurable: true, writable: true, enumerable: false, value: Motion }); } catch (e) {}
+      }
       var hidden = false;
       define(Document.prototype, 'hidden', function () { return hidden; });
       define(Document.prototype, 'visibilityState', function () { return hidden ? 'hidden' : 'visible'; });
       if (window.top !== window) { return; }
       var announce = window.dispatchEvent.bind(window);
+      var schedule = window.setTimeout.bind(window);
       Object.defineProperty(window, __CCINN_CONTROLLER__, { value: {
         turn: function (next) {
           if (!next || typeof next.width !== 'number' || typeof next.height !== 'number') { return; }
@@ -109,6 +126,20 @@ enum CreativeDeviceScript {
           if (!turned || !d.handheld) { return; }
           try { if (screen.orientation) { screen.orientation.dispatchEvent(new Event('change')); } } catch (e) {}
           announce(new Event('orientationchange'));
+        },
+        // Back and forth for about half a second, harder than shake detectors ask for (usually 10–20 m/s²).
+        shake: function () {
+          if (!d.handheld || !window.DeviceMotionEvent) { return; }
+          for (var step = 0; step < 14; step++) {
+            schedule(function (index) {
+              var side = index % 2 === 0 ? 1 : -1;
+              announce(new window.DeviceMotionEvent('devicemotion', {
+                acceleration: { x: 26 * side, y: 12 * side, z: 4 * side },
+                accelerationIncludingGravity: { x: 26 * side, y: 12 * side + 9.8, z: 4 * side },
+                rotationRate: { alpha: 180 * side, beta: 120 * side, gamma: 240 * side }, interval: 0.016
+              }));
+            }, step * 40, step);
+          }
         },
         setHidden: function (next) {
           if (hidden === (next === true)) { return; }

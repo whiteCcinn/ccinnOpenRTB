@@ -28,6 +28,7 @@ struct HTMLAdView: View {
         }
         .onChange(of: MRAIDEnvironment(request: request)) { model?.follow(request) }
         .onChange(of: request.covered) { model?.follow(request) }
+        .onChange(of: request.shakes) { model?.shake() }
         .onDisappear {
             model?.teardown()
         }

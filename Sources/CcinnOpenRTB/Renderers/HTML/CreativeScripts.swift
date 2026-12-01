@@ -495,6 +495,10 @@ enum CreativeScripts {
           fireExposure();
         });
       }
+      // An interstitial or expanded ad that does not let the orientation change holds it.
+      function isLocked() {
+        return !orientationProperties.allowOrientationChange && (env.placementType === 'interstitial' || state === 'expanded');
+      }
       function backToDefault() {
         setPosition(copy(env.defaultPosition));
         setState('default');
@@ -511,7 +515,7 @@ enum CreativeScripts {
         getCurrentPosition: function () { return getter('getCurrentPosition', copy(position)); },
         getDefaultPosition: function () { return getter('getDefaultPosition', copy(env.defaultPosition)); },
         getLocation: function () { return getter('getLocation', -1); },
-        getCurrentAppOrientation: function () { return getter('getCurrentAppOrientation', { orientation: env.orientation, locked: false }); },
+        getCurrentAppOrientation: function () { return getter('getCurrentAppOrientation', { orientation: env.orientation, locked: isLocked() }); },
         supports: function (feature) { return getter('supports', env.supports[feature] === true, 'supports:' + String(feature)); },
         addEventListener: function (event, listener) {
           call('addEventListener', [event]);
@@ -590,10 +594,14 @@ enum CreativeScripts {
         },
         getOrientationProperties: function () { return getter('getOrientationProperties', copy(orientationProperties)); },
         setOrientationProperties: function (properties) {
-          call('setOrientationProperties', [properties]);
-          if (!properties || typeof properties !== 'object') { error('Orientation properties must be an object', 'setOrientationProperties'); return; }
+          if (!properties || typeof properties !== 'object') {
+            call('setOrientationProperties', [properties]);
+            error('Orientation properties must be an object', 'setOrientationProperties');
+            return;
+          }
           if (typeof properties.allowOrientationChange === 'boolean') { orientationProperties.allowOrientationChange = properties.allowOrientationChange; }
           if (['portrait', 'landscape', 'none'].indexOf(properties.forceOrientation) >= 0) { orientationProperties.forceOrientation = properties.forceOrientation; }
+          call('setOrientationProperties', [properties], undefined, { force: orientationProperties.forceOrientation });
         },
         playVideo: function (url) {
           var href = absolute(url);
@@ -611,6 +619,7 @@ enum CreativeScripts {
           fire('ready');
           fire('viewableChange', exposure > 0);
           fireExposure();
+          fire('audioVolumeChange', 100);
         },
         update: function (update) {
           if (!update || !isNumber(update.exposure)) { return; }

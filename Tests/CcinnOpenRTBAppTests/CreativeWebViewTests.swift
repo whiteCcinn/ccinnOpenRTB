@@ -299,6 +299,25 @@ struct CreativeWebViewTests {
         #expect(try await noted("sizeChange", in: harness).isEmpty)
     }
 
+    /// Real mode ends: the page that had the network is emptied in the same turn, whatever the new one waits for.
+    @Test func aPageThatLosesItsNetworkGoesAtOnce() async throws {
+        let harness = await load("<script>window.__marker = 1; setInterval(function () {}, 5)</script>", blocks: false)
+        defer { harness.controller.teardown() }
+        #expect(try await harness.evaluate("return window.__marker") as? Int == 1)
+        let request = RendererFixtures.request(.html("<p>new</p>"))
+        harness.controller.load(CreativeWebController.Content(document: HTMLDocumentBuilder.document(for: "<p>new</p>"),
+                                                              mraid: MRAIDEnvironment(request: request), blocksNetwork: true, disableScroll: true,
+                                                              networkParentID: nil, source: "bid 0.0 › adm"))
+        #expect(harness.controller.webView.url?.absoluteString == "about:blank", "emptied before anything is awaited")
+        let loaded = await Wait.until(timeout: .seconds(60)) {
+            (try? await harness.evaluate("return document.body ? document.body.textContent.trim() : ''")) as? String == "new"
+        }
+        #expect(loaded)
+        #expect(try await harness.evaluate("return typeof window.__marker") as? String == "undefined")
+        #expect(!harness.events.events.contains { if case .click = $0 { true } else { false } })
+        #expect(!harness.host.logs.contains { $0.message.contains("redirect") }, "\(harness.host.logs.map(\.message))")
+    }
+
     @Test func openIsAClickAndTheCreativeStaysInPlace() async throws {
         let harness = await load(Self.recorder)
         defer { harness.controller.teardown() }

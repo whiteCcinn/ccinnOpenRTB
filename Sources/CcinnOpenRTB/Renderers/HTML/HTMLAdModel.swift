@@ -49,6 +49,8 @@ final class HTMLAdModel {
     @ObservationIgnored private var loadKey: LoadKey?
     @ObservationIgnored private var renderedReported = false
     @ObservationIgnored private var allowsClickThrough = true
+    @ObservationIgnored private var isInterstitial = false
+    @ObservationIgnored private var forcedOrientation: ForcedOrientation?
     @ObservationIgnored private var source = "creative"
     @ObservationIgnored private(set) var isTornDown = false
 
@@ -78,6 +80,8 @@ final class HTMLAdModel {
         loadKey = key
         allowsClickThrough = request.allowsClickThrough
         source = request.sourceRoot + " › adm"
+        isInterstitial = MRAIDEnvironment.isInterstitial(request.placement)
+        forcedOrientation = nil
         status = .loading
         mraidState = "loading"
         customClose = false
@@ -178,12 +182,16 @@ final class HTMLAdModel {
         default:
             presentation = .slot
         }
+        if forcedOrientation != nil { applyOrientation() }
     }
 
     private func perform(_ command: MRAIDCommand) {
         switch command {
         case let .expand(url?):
             log(.warning, "Two-part expand (\(url)) is shown as a one-part expand: the simulator does not load the second document")
+        case let .orientation(forced):
+            forcedOrientation = forced
+            applyOrientation()
         case let .playVideo(url):
             guard allowsClickThrough else { return }
             host?.navigate(to: url, trigger: MRAIDCommand.playVideoTrigger, source: source)
@@ -191,6 +199,17 @@ final class HTMLAdModel {
             // State changes arrive as `mraidState`; `open` as `mraidOpen`.
             break
         }
+    }
+
+    /// The app turns for an interstitial or an expanded ad that asks for it, and back when the ad is neither any more.
+    private func applyOrientation() {
+        host?.forceOrientation(isInterstitial || isExpanded ? forcedOrientation : nil)
+    }
+
+    /// The user shook the device: `devicemotion`, as a gesture of theirs (a creative may open its link for it).
+    func shake() {
+        guard !isTornDown, !isClosed else { return }
+        controller.shake()
     }
 
     private func markClosed() {

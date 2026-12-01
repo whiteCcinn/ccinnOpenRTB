@@ -71,6 +71,10 @@ final class RendererHostProxy: AdRenderingHost {
         return await session.resolveVAST(source)
     }
 
+    func forceOrientation(_ orientation: ForcedOrientation?) {
+        current?.forceOrientation(orientation)
+    }
+
     /// The session's OM hub while this render is current.
     var openMeasurement: OpenMeasurementHub? {
         current?.openMeasurementHub

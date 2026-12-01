@@ -257,6 +257,11 @@ private struct AppsMenu: View {
                 Text("Not Installed: Use the Bid's Fallback").tag(false)
             }
             .pickerStyle(.inline)
+            Section("Move the device") {
+                Button("Shake", systemImage: "iphone.gen3.radiowaves.left.and.right") { session.shake() }
+                    .disabled(session.phase != .ready)
+                Button("Rotate", systemImage: "rotate.right") { session.landscape.toggle() }
+            }
             Section("Interrupt the app") {
                 ForEach(DeviceInterruption.allCases) { interruption in
                     Button(interruption.title, systemImage: interruption.systemImage) { session.interrupt(interruption) }

@@ -1,5 +1,10 @@
 import Foundation
 
+/// MRAID `forceOrientation`.
+enum ForcedOrientation: String, Equatable, Sendable {
+    case portrait, landscape
+}
+
 /// A command the creative issued through `window.mraid` that the container acts on.
 enum MRAIDCommand: Equatable, Sendable {
     case open(url: String)
@@ -9,6 +14,8 @@ enum MRAIDCommand: Equatable, Sendable {
     case resize
     case useCustomClose(Bool)
     case playVideo(url: String)
+    /// `setOrientationProperties`: how an interstitial or expanded ad wants the device held.
+    case orientation(ForcedOrientation?)
     /// Any other call (getters, setters, listeners, unsupported features): logged only.
     case other
 
@@ -121,6 +128,7 @@ enum BridgeMessage: Equatable, Sendable {
         case "expand": return .expand(url: string(args["url"]).flatMap { $0.isEmpty ? nil : $0 })
         case "resize": return .resize
         case "useCustomClose": return .useCustomClose(args["value"] as? Bool ?? false)
+        case "setOrientationProperties": return .orientation(string(args["force"]).flatMap(ForcedOrientation.init(rawValue:)))
         case "playVideo":
             guard let url = string(args["url"]), !url.isEmpty else { return .other }
             return .playVideo(url: url)

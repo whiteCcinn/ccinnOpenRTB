@@ -85,6 +85,9 @@ final class AdSession: AdRenderingHost {
             visibilityInputsChanged()
         }
     }
+    private(set) var shakes = 0
+    /// How the user held the device before the ad turned the app.
+    @ObservationIgnored private var orientationBeforeAd: Bool?
     /// The home screen, the lock screen or a call over everything, until `endInterruption()`.
     private(set) var interruption: DeviceInterruption? { didSet { if oldValue != interruption { visibilityInputsChanged() } } }
     /// A click-through that opened nothing: the device says why.
@@ -238,6 +241,29 @@ final class AdSession: AdRenderingHost {
         foreground = nil
     }
 
+    /// An ad's MRAID `forceOrientation`: the app turns for it, and back with the ad.
+    func forceOrientation(_ forced: ForcedOrientation?) {
+        guard device.family != .ctv, !isDismissed else { return }
+        guard let forced else { return releaseOrientation() }
+        if orientationBeforeAd == nil { orientationBeforeAd = landscape }
+        guard landscape != (forced == .landscape) else { return }
+        landscape = forced == .landscape
+        log("the ad turned the app to \(forced.rawValue)", origin: "device", outcome: .note)
+    }
+
+    private func releaseOrientation() {
+        guard let before = orientationBeforeAd else { return }
+        orientationBeforeAd = nil
+        if landscape != before { landscape = before }
+    }
+
+    /// The user shakes the device (an HTML creative's `devicemotion`).
+    func shake() {
+        guard device.family != .ctv, phase == .ready, foreground == nil, interruption == nil, !isDismissed else { return }
+        shakes &+= 1
+        log("the user shook the device", origin: "device", outcome: .note)
+    }
+
     /// The user leaves the app without a click, or a call takes the screen.
     func interrupt(_ interruption: DeviceInterruption) {
         guard device.family != .ctv, self.interruption != interruption else { return }
@@ -265,6 +291,7 @@ final class AdSession: AdRenderingHost {
         clickThroughNotice = nil
         impressionAwaitsView = false
         isDismissed = false
+        releaseOrientation()
     }
 
     /// The slider: sets the in-feed scroll position or the visibility directly.
@@ -290,7 +317,7 @@ final class AdSession: AdRenderingHost {
         return RenderRequest(candidate: candidate, native: prepared.native, vast: prepared.vast, device: device, placement: placement,
                              landscape: landscape, spanned: spanned, folded: folded, adSize: adSize, visibleFraction: exposedFraction,
                              covered: foreground != nil || interruption != nil, generation: generation, markupRequestID: prepared.markupEntryID,
-                             publisherAppBundle: renderInput.request?.appBundle, adFrame: OMGeometryReader.adFrame(omGeometryInputs),
+                             publisherAppBundle: renderInput.request?.appBundle, adFrame: OMGeometryReader.adFrame(omGeometryInputs), shakes: shakes,
                              videoSkip: Self.requestImpression(for: candidate, in: renderInput)?.videoSkip, replay: replay)
     }
 
@@ -853,7 +880,10 @@ final class AdSession: AdRenderingHost {
         }
         if event == .rendered { impressionAwaitsView = false }
         deliver(follow, origin: "viewability")
-        if event == .closed, placement.isFullScreen { isDismissed = true }
+        if event == .closed, placement.isFullScreen {
+            isDismissed = true
+            releaseOrientation()
+        }
         scheduleViewabilityTimer()
     }
 

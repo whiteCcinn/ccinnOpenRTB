@@ -104,7 +104,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
   - **When money changes hands（何时计费）**：价格、竞价成功通知、`burl`、曝光与可见曝光，与监测计划实际触发的一致；规范交由 Exchange 决定的地方会明确提示。
   - **Words to know（术语）**：只列出这条广告用到的术语，并注明其在规范中的位置。
 - **像设备一样渲染**
-  - HTML 与富媒体运行在带 MRAID 3.0 桥接的沙盒 Web 视图中。桥接调用都会被记录；点击和导航只会被记录，不会离开模拟器。`expand` 会铺满模拟屏幕，`resize` 会在应用之上按广告要求的位置绘制。旋转、折叠或跨屏时创意会继续运行：页面随之调整尺寸，MRAID 触发 `sizeChange`。页面看到的是模拟设备而不是 Mac：`screen`、`devicePixelRatio`、`navigator.platform`、语言、Android 上 Chrome 的 `userAgentData`，以及屏幕方向和 `orientationchange`（iOS 始终报告竖直时的屏幕尺寸，Android 会随之旋转）。
+  - HTML 与富媒体运行在带 MRAID 3.0 桥接的沙盒 Web 视图中。桥接调用都会被记录；点击和导航只会被记录，不会离开模拟器。`setOrientationProperties` 会为插屏广告旋转应用，`expand` 会铺满模拟屏幕，`resize` 会在应用之上按广告要求的位置绘制。旋转、折叠或跨屏时创意会继续运行：页面随之调整尺寸，MRAID 触发 `sizeChange`。页面看到的是模拟设备而不是 Mac：`screen`、`devicePixelRatio`、`navigator.platform`、语言、Android 上 Chrome 的 `userAgentData`，以及屏幕方向和 `orientationchange`（iOS 始终报告竖直时的屏幕尺寸，Android 会随之旋转）。
   - 像在设备上一样触摸。在手机、折叠屏和平板上，鼠标就是 HTML 创意和 HTML 伴随广告的一根手指，每个 frame 都是如此：它们能看到 `TouchEvent`、`ontouchstart`、值为 5 的 `navigator.maxTouchPoints`，`matchMedia('(pointer: coarse)')` 与 `(hover: none)` 也会给出手机上的结果，因此会走移动端的逻辑。
     - 点击就是轻点：按手机上的顺序依次收到 `pointerdown`（`pointerType: "touch"`）、`touchstart`、`pointerup`、`touchend`，然后是 `mousemove`、`mousedown`、`mouseup` 和 click。创意如果取消了这次轻点（在 `touchstart` 或 `touchend` 中调用 `preventDefault()`），就和手机上一样不会收到 click。如果 `touchend` 把手指下方的元素隐藏了，click 会落到此时手指下方的元素上，因此下层链接被意外点击跳转的问题会像在手机上一样暴露出来。
     - 拖动就是滑动：`touchmove` 事件发给手指按下时所在的元素，不会产生 click。它会滚动手指本来会滚动的内容（`overflow` 轮播、长页面；遵守 CSS `touch-action`），除非创意取消了它；松手后会带着惯性滑动，并停在轮播的 scroll-snap 吸附点上。
@@ -118,7 +118,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
     - 商店页面的外观与真实商店一致：Android 上是 Google Play 应用（图标、标题、开发者、"Contains ads"、评分、下载量、年龄分级、**Install**、截图、"About this app"），iOS 上是 App Store（图标、名称、**GET** 或价格、评分数、年龄、类别、大小、截图、描述；SDK 弹出的页面带 **Done**，由 `itms-apps:` 打开 App Store 应用时带有它的标签栏），支持浅色与深色，以及手机、折叠屏和平板。内容来自该应用的公开商品页，仅凭应用 ID 加载，并在你的 Mac 上解析；商品页没有的信息不会显示。页面末尾的 **Link details** 给出点击自身的链接及其解码后的参数（`referrer`）。离线时或加载失败时，页面会说明原因，并显示链接中的信息。商品页请求是该点击在 Network 中条目的子条目（"store listing"），图片是商品页请求的子条目；返回、Render、Reset 或另一次点击会取消它们，会话会记住最近的几个应用。Install 与 GET 不做任何事。
     - 网页在应用内浏览器（SFSafariViewController、Chrome Custom Tab）中打开，显示 URL 及其参数，但不会展示页面本身。真实模式下——或在模拟模式下点击浏览器中的 **Follow redirects…**（发出这一次点击之前会先确认，并且不带所粘贴请求中的标识符）——浏览器会跟随该网页的重定向：HTTP 重定向（最多 10 次），以及页面自身的跳转（脚本、`<meta>` 刷新、`Refresh` 响应头；最多 5 个页面）。页面自身的跳转通过在一个无法访问任何网络的隔离 Web 视图中运行已收到的 HTML（最多 5 秒）得到，同一次点击不会重复请求同一个 URL：重定向到 Google Play 的点击服务器在 Android 上会打开 Google Play，以深度链接结尾的会打开对应应用，否则浏览器显示最后的 URL 及其 HTTP 状态码，或停止的原因。每一跳都是该点击在 Network 中条目的子条目；返回、Render、Reset、Lose、Offline 以及离开真实模式都会立即停止跟随。Universal Links 与 App Links 按网页打开：模拟器无法知道某个应用声明了哪些域名。`tel:`、`sms:` 和 `mailto:` 分别打开电话、信息和邮件。
     - 跳转到其他应用后，iOS 会在状态栏显示 "◀ The Daily Brief"，Android 则提供返回按钮；应用内浏览器和应用商店页面带有 Done 或关闭按钮。在发布者应用被覆盖期间，广告不在视野内：可见性计时停止、MRAID 曝光为 0、视频暂停（全屏视频也一样），直到返回为止，随后继续播放。创意页面会变为隐藏（`visibilitychange`），其媒体也会停住。
-    - **Device** 菜单还可以回到主屏幕、锁定设备或接入来电；广告随之进入后台，返回时的行为与点击跳转后一致。
+    - **Device** 菜单还可以摇一摇（`devicemotion`，用于摇一摇跳转的广告）、回到主屏幕、锁定设备或接入来电；广告随之进入后台，返回时的行为与点击跳转后一致。
     - 该点击在 Network 中的条目以及生命周期日志会说明打开了什么、原因是什么（例如 "Deep link: no installed app opens lazada: links → Fallback https://…: Opens in the in-app browser"）。
   - Open Measurement：像装有 OM SDK 的应用那样运行，验证脚本会被加载并收到会话的事件。详见 [Open Measurement](#open-measurement)。
   - 图片横幅（OpenRTB 3.0 `display.banner`）。

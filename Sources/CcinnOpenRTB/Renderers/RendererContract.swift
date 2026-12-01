@@ -53,6 +53,8 @@ struct RenderRequest: Equatable {
     var publisherAppBundle: String? = nil
     /// Where the ad is on the screen in use, in points (`adSize` at its place); `nil`: not on a simulated screen.
     var adFrame: CGRect? = nil
+    /// How often the user shook the device.
+    var shakes = 0
     /// The player lets the user skip the video (the request's `video.skip`), for a VAST without its own `skipoffset`.
     var videoSkip: BidRequestSummary.Impression.VideoSkip? = nil
     /// Which replay of the auction this render is (0: its first play); shown in every network source (`AuctionReplays`).
@@ -125,12 +127,16 @@ protocol AdRenderingHost: AnyObject {
     /// The render's Open Measurement side while Open Measurement is on: an HTML creative attaches its web view (the OM
     /// service is injected into it) and reports what its scripts register. `nil`: off, or not this render any more.
     var openMeasurement: OpenMeasurementHub? { get }
+    /// MRAID `forceOrientation`: the app turns for the ad; `nil`: as the user holds the device.
+    func forceOrientation(_ orientation: ForcedOrientation?)
 }
 
 extension AdRenderingHost {
     var scriptTrackers: [ScriptTracker] { [] }
 
     var openMeasurement: OpenMeasurementHub? { nil }
+
+    func forceOrientation(_ orientation: ForcedOrientation?) {}
 
     func adopt(_ injector: ScriptTrackerInjector) {}
 

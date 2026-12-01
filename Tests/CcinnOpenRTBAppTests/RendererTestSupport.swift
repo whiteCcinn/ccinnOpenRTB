@@ -48,6 +48,9 @@ final class RecordingHost: AdRenderingHost {
         playheadAtEvents.append(statuses.last?.playhead)
     }
 
+    private(set) var forcedOrientations: [ForcedOrientation?] = []
+    func forceOrientation(_ orientation: ForcedOrientation?) { forcedOrientations.append(orientation) }
+
     func navigate(to url: String, trigger: String, source: String) { navigations.append(Navigation(url: url, trigger: trigger)) }
 
     func navigate(to url: String, trigger: String, source: String, vastAdIndex: Int) {

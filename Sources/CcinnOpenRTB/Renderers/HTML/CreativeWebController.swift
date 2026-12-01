@@ -84,6 +84,8 @@ final class CreativeWebController: NSObject {
     private var messageBudget = CreativeWebController.messageCapacity
     private var forgedReported = false
     private var awaitingInitialLoad = false
+    /// The old page is being replaced by an empty one.
+    private var emptiesPage = false
     private var initialNavigation: WKNavigation?
     private var controllerName = ""
     /// This load's device global (random), and the screen it was told.
@@ -181,6 +183,8 @@ final class CreativeWebController: NSObject {
         let token = loadToken
         loadTask?.cancel()
         finishOpenRequests("The creative was reloaded before the load finished")
+        // Real mode ended: the page goes now, not when the one that replaces it has its sandbox.
+        let losesNetwork = content.blocksNetwork && self.content?.blocksNetwork == false
         self.content = content
         ledger = CreativeRequestLedger()
         logBudget = Self.logCapacity
@@ -193,6 +197,10 @@ final class CreativeWebController: NSObject {
         awaitingInitialLoad = false
         initialNavigation = nil
         webView.stopLoading()
+        if losesNetwork {
+            emptiesPage = true
+            webView.loadHTMLString("", baseURL: nil)
+        }
 
         let userContent = webView.configuration.userContentController
         userContent.removeAllUserScripts()
@@ -306,6 +314,14 @@ final class CreativeWebController: NSObject {
         isHidden = hidden
         webView.setAllMediaPlaybackSuspended(hidden)
         tellVisibility()
+    }
+
+    /// The user shook the device.
+    func shake() {
+        guard !deviceController.isEmpty, !tornDown else { return }
+        noteUserGesture()
+        let script = "const device = window[\(JSLiteral.string(deviceController))]; if (device) { device.shake(); }"
+        webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page, completionHandler: nil)
     }
 
     private func tellVisibility() {
@@ -533,6 +549,11 @@ extension CreativeWebController: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url?.absoluteString ?? ""
+        if emptiesPage, url == "about:blank", navigationAction.targetFrame?.isMainFrame == true {
+            emptiesPage = false
+            decisionHandler(.allow)
+            return
+        }
         let facts = NavigationFacts(url: url, isMainFrame: navigationAction.targetFrame?.isMainFrame ?? false,
                                     targetsNewWindow: navigationAction.targetFrame == nil,
                                     isInitialDocument: awaitingInitialLoad && url == content?.baseURL.absoluteString,
