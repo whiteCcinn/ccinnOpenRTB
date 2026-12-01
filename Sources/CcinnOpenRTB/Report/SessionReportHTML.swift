@@ -12,7 +12,6 @@ enum SessionReportHTML {
         <title>\(text(report.title)) · CcinnOpenRTB</title>
         <style>\(style)</style></head><body><main>
         \(header(report))
-        \(section("Setup", facts(report.facts)))
         \(section("What happens", list(report.steps)))
         \(section("How you can tell", evidence(report.evidence)))
         \(section("Timeline", timeline(report.timeline)))
@@ -28,7 +27,7 @@ enum SessionReportHTML {
         let picture = report.picture.map { "<img class=\"device\" alt=\"The device\" src=\"data:image/png;base64,\($0.base64EncodedString())\">" } ?? ""
         return """
         <header><div><p class="eyebrow">Ad render report</p><h1>\(text(report.title))</h1><p class="lead">\(text(report.summary))</p>
-        <p class="headline">\(text(report.headline))</p></div>\(picture)</header>
+        <p class="headline">\(text(report.headline))</p>\(facts(report.facts))</div>\(picture)</header>
         """
     }
 
@@ -122,7 +121,7 @@ enum SessionReportHTML {
     h1{font-size:34px;line-height:1.15;margin:6px 0 10px}.lead{font-size:17px;color:var(--dim);margin:0 0 14px}
     .headline{display:inline-block;background:var(--card);border-radius:999px;padding:6px 14px;margin:0;font-weight:600}
     section{margin-top:36px}h2{font-size:20px;margin:0 0 12px}.count{margin-left:8px;color:var(--dim);font-weight:400;font-size:15px}
-    dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
+    dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:26px 0 0}dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
     code{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap}.url{display:block;margin-top:4px}
     ul,ol{margin:0;padding-left:22px}.evidence,.issues{list-style:none;padding:0}.evidence li,.issues li{padding:8px 0;border-top:1px solid var(--line)}
     .evidence code{background:var(--card);border-radius:6px;padding:2px 8px;margin-right:10px;display:inline-block}
