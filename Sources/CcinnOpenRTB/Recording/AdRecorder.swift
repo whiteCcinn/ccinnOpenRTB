@@ -99,7 +99,8 @@ final class AdRecorder {
         var loop: Task<Void, Never>?
         var lastTouch: Double?
         var lastSpaceCheck: Double
-        let startedAt: Double
+        /// Its source delivers since then.
+        var startedAt: Double
 
         init(pipeline: RecordingPipeline, source: any FrameSource, locator: any DeviceLocating, options: RecordingOptions, deviceID: String, now: Double) {
             self.pipeline = pipeline
@@ -136,25 +137,33 @@ final class AdRecorder {
         phase = .starting
         stopsWhileStarting = false
         elapsed = 0
+        let run: Run
         do {
-            let run = try prepareRun(in: window)
-            self.run = run
-            try await run.source.start(FrameSourceConfiguration(framesPerSecond: run.options.boundedFramesPerSecond, sound: run.options.sound),
-                                       sink: run.pipeline)
-            guard self.run === run, !stopsWhileStarting else { return await give(up: run) }
-            observe(window, run: run)
-            run.pipeline.run()
-            phase = .recording
-            if rendering {
-                run.watch = RenderWatch(startGeneration: session.generation)
-                session.render()
-            }
-            run.loop = Task { [weak self] in await self?.loop(run) }
+            run = try prepareRun(in: window)
         } catch {
-            if let run { await give(up: run) }
             phase = .idle
             problem = error.localizedDescription
+            return
         }
+        self.run = run
+        // The window may close while the source starts; another recording may have started by then.
+        observe(window, run: run)
+        do {
+            try await run.source.start(FrameSourceConfiguration(framesPerSecond: run.options.boundedFramesPerSecond, sound: run.options.sound),
+                                       sink: run.pipeline)
+        } catch {
+            if self.run === run { problem = error.localizedDescription }
+            return await give(up: run)
+        }
+        guard self.run === run, !stopsWhileStarting else { return await give(up: run) }
+        run.startedAt = RecordingClock.now()
+        run.pipeline.run()
+        phase = .recording
+        if rendering {
+            run.watch = RenderWatch(startGeneration: session.generation)
+            session.render()
+        }
+        run.loop = Task { [weak self] in await self?.loop(run) }
     }
 
     func stop(_ reason: StopReason = .user) async {
@@ -238,7 +247,9 @@ final class AdRecorder {
         // Tenths: the button shows seconds, and the view is not drawn for every beat.
         if abs(progress.duration - elapsed) >= 0.1 { elapsed = progress.duration }
         if let failure = progress.failure { return .failure(failure) }
-        if progress.duration >= run.options.boundedLimit { return .limit }
+        if Self.hasReachedLimit(run.options.boundedLimit, recorded: progress.duration, running: now - run.startedAt, patience: environment.patience) {
+            return .limit
+        }
         if progress.frames == 0, now - run.startedAt > environment.patience { return .failure(RecordingError.noFrames.localizedDescription) }
         if session.device.id != run.deviceID { return .deviceChanged }
         if now - run.lastSpaceCheck >= Self.spaceCheckInterval {
@@ -247,6 +258,12 @@ final class AdRecorder {
         }
         if run.watch?.shouldStop(RenderSnapshot(session), lastTouch: run.lastTouch, at: now) == true { return .renderEnded }
         return nil
+    }
+
+    /// Its limit of pictures, or of time where the encoder takes none.
+    /// - Parameter patience: how late the first picture may be.
+    nonisolated static func hasReachedLimit(_ limit: Double, recorded: Double, running: Double, patience: Double) -> Bool {
+        recorded >= limit || running >= limit + patience
     }
 
     private func observe(_ window: NSWindow, run: Run) {

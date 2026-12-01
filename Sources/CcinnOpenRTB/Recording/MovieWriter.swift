@@ -25,7 +25,8 @@ final class MovieWriter: @unchecked Sendable {
     private let start: CMTime
     private var end: CMTime
     private var lastSound: CMTime
-    private var audioIsOpen: Bool
+    /// Whether the sound track still takes sound, and pictures wait for it.
+    private(set) var hasOpenSound: Bool
     private var isOver = false
 
     private(set) var frames = 0
@@ -88,7 +89,7 @@ final class MovieWriter: @unchecked Sendable {
         } else {
             audio = nil
         }
-        audioIsOpen = audio != nil
+        hasOpenSound = audio != nil
         guard writer.startWriting() else {
             throw RecordingError.writer(writer.error?.localizedDescription ?? "the writer did not start")
         }
@@ -120,8 +121,9 @@ final class MovieWriter: @unchecked Sendable {
         writer.status == .failed ? writer.error?.localizedDescription ?? "unknown error" : nil
     }
 
-    /// A buffer to draw the next picture in; `nil` when the encoder is behind (the picture is dropped).
-    func nextBuffer() -> CVPixelBuffer? {
+    /// A buffer to draw the picture of `time` in; `nil` when the encoder is behind (the picture is dropped).
+    func nextBuffer(at time: CMTime) -> CVPixelBuffer? {
+        closeSilentTrack(at: time)
         guard !isOver, writer.status == .writing, video.isReadyForMoreMediaData, let pool = adaptor.pixelBufferPool else {
             dropped += 1
             return nil
@@ -137,25 +139,26 @@ final class MovieWriter: @unchecked Sendable {
     /// - Returns: whether the picture is in the file.
     @discardableResult
     func append(_ buffer: CVPixelBuffer, at time: CMTime, lasting duration: CMTime) -> Bool {
+        closeSilentTrack(at: time)
         guard !isOver, writer.status == .writing, video.isReadyForMoreMediaData, adaptor.append(buffer, withPresentationTime: time) else {
             dropped += 1
             return false
         }
         frames += 1
         end = time + duration
-        closeSilentTrack(at: time)
         return true
     }
 
     func append(_ sound: CMSampleBuffer) {
-        guard !isOver, audioIsOpen, let audio, writer.status == .writing, sound.isValid, sound.presentationTimeStamp >= start,
+        guard !isOver, hasOpenSound, let audio, writer.status == .writing, sound.isValid, sound.presentationTimeStamp >= start,
               audio.isReadyForMoreMediaData, audio.append(sound) else { return }
         lastSound = sound.presentationTimeStamp
     }
 
+    /// Also when there is no room for pictures: they may be waiting for this sound.
     private func closeSilentTrack(at time: CMTime) {
-        guard audioIsOpen, (time - lastSound).seconds > Self.soundPatience else { return }
-        audioIsOpen = false
+        guard !isOver, hasOpenSound, writer.status == .writing, (time - lastSound).seconds > Self.soundPatience else { return }
+        hasOpenSound = false
         audio?.markAsFinished()
     }
 
@@ -165,7 +168,7 @@ final class MovieWriter: @unchecked Sendable {
         isOver = true
         guard frames > 0, writer.status == .writing else { return }
         video.markAsFinished()
-        if audioIsOpen { audio?.markAsFinished() }
+        if hasOpenSound { audio?.markAsFinished() }
         writer.endSession(atSourceTime: end)
     }
 

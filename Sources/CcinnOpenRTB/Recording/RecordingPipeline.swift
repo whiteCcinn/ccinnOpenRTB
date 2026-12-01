@@ -140,20 +140,20 @@ final class RecordingPipeline: FrameSink, @unchecked Sendable {
         let index = Int(((time - start) * rate + 0.25).rounded(.down))
         guard index > lastIndex else { return }
 
+        let length = CMTime(value: 1, timescale: CMTimeScale(options.boundedFramesPerSecond))
+        let timestamp = Self.time(start) + CMTimeMultiply(length, multiplier: Int32(clamping: index))
         let rings = touches.rings(at: time)
         let buffer: CVPixelBuffer
         if let drawn, drawn.sequence == sequence, drawn.geometry == geometry, drawn.rings == rings {
             buffer = drawn.buffer
         } else {
             // Autoreleased: Core Image's temporaries of 30 pictures a second.
-            guard let next = writer.nextBuffer() else { return publish() }
+            guard let next = writer.nextBuffer(at: timestamp) else { return publish() }
             autoreleasepool { composer.draw(frame, geometry: geometry, rings: rings, into: next) }
             drawn = Drawn(sequence: sequence, geometry: geometry, rings: rings, buffer: next)
             buffer = next
         }
         // Every beat up to this one that a busy Mac missed is this picture, too.
-        let length = CMTime(value: 1, timescale: CMTimeScale(options.boundedFramesPerSecond))
-        let timestamp = Self.time(start) + CMTimeMultiply(length, multiplier: Int32(clamping: index))
         if writer.append(buffer, at: timestamp, lasting: length) { lastIndex = index }
         publish()
     }

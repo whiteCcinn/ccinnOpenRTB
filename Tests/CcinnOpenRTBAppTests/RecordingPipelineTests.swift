@@ -268,6 +268,22 @@ struct RecordingPipelineTests {
         #expect(abs(facts.duration - 4) < 0.05, "\(facts.duration)")
     }
 
+    /// Pictures wait for the sound between them: an encoder without room for one may be waiting for a sound that never comes.
+    @Test func aSilentTrackIsClosedWhenThereIsNoRoomForPictures() throws {
+        let folder = RecordingTestFolder()
+        let start = CMTime(seconds: 100, preferredTimescale: 1_000_000)
+        func later(_ seconds: Double) -> CMTime { start + CMTime(seconds: seconds, preferredTimescale: 1_000_000) }
+        let writer = try MovieWriter(file: try folder.folder.file(named: "test", extension: "mp4"), size: PixelSize(fitting: CGSize(width: 64, height: 64)), framesPerSecond: 30,
+                                     sound: true, start: start)
+        defer { writer.cancel() }
+        var held: [CVPixelBuffer] = []
+        while held.count < 100, let buffer = writer.nextBuffer(at: later(1)) { held.append(buffer) }
+        #expect(writer.dropped == 1 && writer.frames == 0, "there is no room: \(held.count)")
+        #expect(writer.hasOpenSound)
+        #expect(writer.nextBuffer(at: later(3)) == nil)
+        #expect(!writer.hasOpenSound)
+    }
+
     // MARK: Cutting
 
     @Test func aCutHasTheKeptPartsLengthAndPictures() async throws {

@@ -137,6 +137,17 @@ struct AdRecorderTests {
         #expect(recording.duration >= 0.9 && recording.note?.contains("limit") == true, "\(recording)")
     }
 
+    /// Pictures the encoder has no room for do not count: without any, it ends by the clock.
+    @Test func itsLimitIsOfTimeToo() {
+        func isOver(recorded: Double, running: Double) -> Bool {
+            AdRecorder.hasReachedLimit(30, recorded: recorded, running: running, patience: 5)
+        }
+        #expect(isOver(recorded: 30, running: 30))
+        #expect(!isOver(recorded: 29, running: 34.9), "its first picture came late")
+        #expect(isOver(recorded: 2, running: 35))
+        #expect(!isOver(recorded: 0, running: 0))
+    }
+
     @Test func noRecordingIsLongerThanTenMinutes() {
         #expect(RecordingOptions.bounded(limit: 99_999) == 600)
         #expect(RecordingOptions.bounded(limit: .infinity) == 120)
@@ -194,6 +205,21 @@ struct AdRecorderTests {
         #expect(bench.recorder.phase == .idle && bench.recorder.recordings.isEmpty)
         #expect(bench.folder.files.isEmpty, "gone at once, as a quit leaves no time: \(bench.folder.files)")
         #expect(await Wait.until(timeout: .seconds(60)) { bench.source.stops == 1 })
+    }
+
+    @Test(arguments: [true, false])
+    func closingTheWindowWhileItStartsEndsIt(starts: Bool) async throws {
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let bench = Bench(source: FakeFrameSource(startError: starts ? nil : RecordingUnavailable.noWindow, gate: gate, picture: RecordingPictures.frame()))
+        let start = Task { await bench.recorder.start() }
+        #expect(await Wait.until(timeout: .seconds(60)) { bench.source.starts == 1 })
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: bench.window)
+        #expect(bench.recorder.phase == .idle)
+        open.yield()
+        await start.value
+        #expect(bench.recorder.phase == .idle && bench.recorder.recordings.isEmpty && bench.recorder.problem == nil)
+        #expect(bench.source.stops > 0 && bench.source.configuration == (starts ? FrameSourceConfiguration(framesPerSecond: 30, sound: false) : nil))
+        #expect(bench.folder.files.isEmpty, "\(bench.folder.files)")
     }
 
     @Test func anotherWindowsClosingDoesNotStopIt() async throws {
