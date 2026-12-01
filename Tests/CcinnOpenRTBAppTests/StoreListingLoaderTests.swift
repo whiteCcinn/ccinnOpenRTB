@@ -1,3 +1,4 @@
+import AppKit
 import CcinnOpenRTBKit
 import Foundation
 import RTBKit
@@ -326,6 +327,9 @@ struct StoreListingLoaderTests {
         #expect(large.cgImage.width == StoreImage.maxPixels && large.cgImage.height == StoreImage.maxPixels / 2)
         // A few bytes that promise a picture too large to decode.
         #expect(StoreImage(data: Self.png(width: 60_000, height: 60_000)) == nil)
+        let pdf = NSView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+        #expect(StoreImage(data: pdf.dataWithPDF(inside: pdf.bounds)) == nil, "a document is no picture")
+        #expect(StoreImage(data: Data("<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>".utf8)) == nil)
         #expect(StoreImage(data: Data()) == nil && StoreImage(data: Data([0x89, 0x50, 0x4E, 0x47])) == nil)
     }
 

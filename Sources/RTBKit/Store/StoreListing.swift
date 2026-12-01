@@ -23,6 +23,7 @@ public struct StoreListing: Sendable, Hashable {
     /// "Rated for 12+", "Everyone", "12+".
     public var contentRating: String?
     public var category: String?
+    public var isGame = false
     /// `nil`: free (or not said).
     public var price: String?
     public var containsAds = false

@@ -9,6 +9,8 @@ struct StoreImage: @unchecked Sendable, Equatable {
     static let maxBytes = 8 << 20
     /// A picture that claims more than this is not decoded.
     static let maxSourcePixels = 40_000_000
+    /// What the stores serve (ImageIO would read documents too).
+    private static let types: Set<String> = ["public.png", "public.jpeg", "org.webmproject.webp", "com.compuserve.gif", "public.heic", "public.avif"]
 
     /// Immutable, hence `@unchecked Sendable`.
     let cgImage: CGImage
@@ -16,6 +18,7 @@ struct StoreImage: @unchecked Sendable, Equatable {
     /// `nil`: not a picture, or too large.
     init?(data: Data) {
         guard !data.isEmpty, data.count <= Self.maxBytes, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source) as String?, Self.types.contains(type),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
               let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,

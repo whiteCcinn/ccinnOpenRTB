@@ -16,6 +16,10 @@ struct AppJumpView: View {
     let onBack: () -> Void
     /// Simulated mode: ask to follow the browser's page (`nil`: not offered).
     var onFollow: (() -> Void)?
+    /// The public listing a store's screen shows.
+    var storeListing: StoreListingPage?
+    /// Ask for it again (`nil`: not offered).
+    var onRetryListing: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,8 +38,10 @@ struct AppJumpView: View {
         case let .app(app):
             ThirdPartyAppScreen(app: app, usedFallback: foreground.usedFallback, insets: insets)
         case let .store(page):
-            StoreScreen(page: page, platform: foreground.platform, usedFallback: foreground.usedFallback,
-                        showsClose: !(foreground.platform == .apple && foreground.jumpedToAnotherApp), insets: insets, onBack: onBack)
+            StoreScreen(page: page, listing: storeListing?.foregroundID == foreground.id ? storeListing : nil, usedFallback: foreground.usedFallback,
+                        showsClose: !(foreground.platform == .apple && foreground.jumpedToAnotherApp), insets: storeInsets, size: size, onBack: onBack,
+                        onRetry: onRetryListing)
+                .id(foreground.id)
         case let .browser(page):
             InAppBrowserScreen(page: page, platform: foreground.platform, usedFallback: foreground.usedFallback,
                                status: BrowserStatus(foreground), clickedURL: foreground.clickedURL, insets: insets, onBack: onBack, onFollow: onFollow)
@@ -49,10 +55,19 @@ struct AppJumpView: View {
         return EdgeInsets(top: CGFloat(area.top), leading: CGFloat(area.leading), bottom: CGFloat(area.bottom), trailing: CGFloat(area.trailing))
     }
 
+    /// The system's Back, when shown, stands between a store's page and the screen's lower edge.
+    private var storeInsets: EdgeInsets {
+        var insets = insets
+        if showsSystemBack { insets.bottom = 0 }
+        return insets
+    }
+
+    private var showsSystemBack: Bool { foreground.jumpedToAnotherApp && !(foreground.platform == .apple && layout.showsStatusBar) }
+
     /// The system's way back after a jump to another app: Android's Back, and iOS's when no status bar shows its "◀ App"
     /// (an iPhone in landscape).
     @ViewBuilder private var systemBack: some View {
-        if foreground.jumpedToAnotherApp, !(foreground.platform == .apple && layout.showsStatusBar) {
+        if showsSystemBack {
             Button(action: onBack) {
                 Label("Back to \(publisherApp)", systemImage: "chevron.backward")
                     .font(.system(size: 13, weight: .semibold))
@@ -110,7 +125,7 @@ struct BackBreadcrumb: View {
 
 /// A deterministic app icon: the name's initial on a colour chosen from the name (`inverted`: in that colour on white,
 /// for the app's own coloured bar).
-private struct AppIconTile: View {
+struct AppIconTile: View {
     let name: String
     var size: CGFloat = 56
     var inverted = false
@@ -141,7 +156,7 @@ enum AppJumpPalette {
 }
 
 /// Label / value rows: the link and its parameters, selectable.
-private struct LinkDetails: View {
+struct LinkDetails: View {
     let rows: [(label: String, value: String)]
 
     var body: some View {
@@ -171,7 +186,7 @@ private struct LinkDetails: View {
 }
 
 /// A small "Fallback" note: the link itself could not be opened.
-private struct FallbackBadge: View {
+struct FallbackBadge: View {
     let visible: Bool
 
     var body: some View {
@@ -240,88 +255,6 @@ private struct ThirdPartyAppScreen: View {
             }
         }
         .padding(.top, 4)
-    }
-}
-
-// MARK: - Store
-
-private struct StoreScreen: View {
-    let page: StorePage
-    let platform: DevicePlatform
-    let usedFallback: Bool
-    /// A sheet in the publisher app has Done (or Back); the App Store app opened by `itms-apps:` has the status bar's ◀.
-    let showsClose: Bool
-    let insets: EdgeInsets
-    let onBack: () -> Void
-
-    private var appName: String {
-        switch page.store {
-        case .googlePlay: page.appID.isEmpty ? "App" : ClickThroughResolver.appName(package: page.appID)
-        case .appStore: page.appID.isEmpty ? "App" : "App \(page.appID)"
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    product
-                    FallbackBadge(visible: usedFallback)
-                    LinkDetails(rows: [(page.store.rawValue + " link", page.url), ("App", page.appID)] + LinkDetails.parameters(page.parameters))
-                }
-                .padding(16)
-                .padding(.leading, insets.leading)
-                .padding(.trailing, insets.trailing)
-            }
-        }
-    }
-
-    private var topBar: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: insets.top)
-            HStack {
-                if showsClose {
-                    Button(action: onBack) {
-                        Group {
-                            if platform == .apple { Text("Done").font(.system(size: 16, weight: .semibold)) } else { Image(systemName: "arrow.left") }
-                        }
-                        .touchTarget()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
-                    .help("Close the store and return to the ad")
-                } else {
-                    Color.clear.frame(width: 40, height: 1)
-                }
-                Spacer()
-                Label(page.store.rawValue, systemImage: page.store == .appStore ? "applelogo" : "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                Spacer()
-                Color.clear.frame(width: 40, height: 1)
-            }
-            .padding(.leading, 16 + insets.leading)
-            .padding(.trailing, 16 + insets.trailing)
-            .frame(height: 44)
-        }
-        .background(MockPalette.bar)
-        .overlay(alignment: .bottom) { MockPalette.separator.frame(height: 0.5) }
-    }
-
-    private var product: some View {
-        HStack(spacing: 14) {
-            AppIconTile(name: appName, size: 72)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(appName).font(.system(size: 18, weight: .bold)).lineLimit(2)
-                Text("Opened from an ad").font(.system(size: 12)).foregroundStyle(.secondary)
-                Text(page.store == .appStore ? "GET" : "Install")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 5)
-                    .background(page.store == .appStore ? Color.accentColor : Color.green, in: Capsule())
-            }
-        }
     }
 }
 

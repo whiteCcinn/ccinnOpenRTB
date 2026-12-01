@@ -88,7 +88,9 @@ public enum GooglePlayListingParser {
             var listing = StoreListing(name: name)
             listing.developer = StoreText.line(GooglePlayListingParser.one(app?["author"])?["name"]?.stringValue)
             listing.summary = StoreText.paragraph(app?["description"]?.stringValue) ?? StoreText.paragraph(metaSummary)
-            listing.category = app?["applicationCategory"]?.stringValue.flatMap(GooglePlayListingParser.category)
+            let category = app?["applicationCategory"]?.stringValue
+            listing.category = category.flatMap(GooglePlayListingParser.category)
+            listing.isGame = category?.hasPrefix("GAME") == true
             listing.contentRating = StoreText.line(app?["contentRating"]?.stringValue)
             let image = GooglePlayListingParser.one(app?["image"])
             listing.icon = (StoreImageURL.accepted(image?.stringValue ?? image?["url"]?.stringValue) ?? StoreImageURL.accepted(metaImage))

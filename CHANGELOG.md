@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Store pages that look like the stores.** A click-through that opens a store now shows the app's page as the Google Play app or the App Store draws it — icon, name, developer, rating, downloads or age and size, Install or GET, screenshots, description — instead of an initial and the raw link, in light and dark, on phones, foldables and tablets, in both orientations. It is filled from the app's public listing (Google Play's web page: its schema.org data, then its `og:` tags and visible text; Apple's iTunes Lookup), and missing facts are not shown. The click's link and its decoded parameters (`referrer`) are one tap away, under **Link details** at the end of the page; placeholders stand in while the listing loads, and nothing moves when it arrives.
+  - **A new request in Simulated and Real mode**: the listing is fetched by the app id alone (never the click's URL, `referrer` or parameters, which could attribute an install; not at all in Simulated mode when the id is made of the pasted request's identifiers), through the monitor, as a child of the click's Network entry; its pictures come from the store's image hosts only and are its children. Offline loads nothing: the page says so and shows what the link says, as it does, with **Try again**, when a listing does not load. Back, Render, Reset, Lose, another device or another click cancels it; the last few apps are remembered for the session.
+
 ## [1.9.1] - 2026-12-01
 
 ### Fixed

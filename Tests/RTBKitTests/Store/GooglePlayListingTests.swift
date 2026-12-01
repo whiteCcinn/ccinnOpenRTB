@@ -12,7 +12,7 @@ struct GooglePlayListingTests {
         #expect(listing.name == "Paper Boats: Fold&Sail")
         #expect(listing.developer == "Harbour & Sons")
         #expect(listing.summary == "Fold a boat. It's quick.")
-        #expect(listing.category == "Role playing")
+        #expect(listing.category == "Role playing" && listing.isGame)
         #expect(listing.contentRating == "Rated for 12+")
         #expect(listing.rating.map { abs($0 - 4.93396) < 0.001 } == true && listing.ratingCount == 12258)
         #expect(listing.price == nil, "free")
