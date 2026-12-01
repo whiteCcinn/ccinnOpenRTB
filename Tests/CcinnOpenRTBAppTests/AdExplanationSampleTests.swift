@@ -30,6 +30,7 @@ struct AdExplanationSampleTests {
     nonisolated static let titles: [String: String] = [
         "ortb25-banner-html": "Banner 320×50",
         "ortb26-mraid-interstitial": "Interstitial, HTML rich media (MRAID 3)",
+        "ortb26-app-install": "Interstitial, HTML rich media (MRAID 3)",
         "ortb25-nurl-markup": "Ad not delivered yet",
         "ortb26-html-omid": "Banner 300×250",
         "ortb25-native10-wrapped": "In-feed native ad",

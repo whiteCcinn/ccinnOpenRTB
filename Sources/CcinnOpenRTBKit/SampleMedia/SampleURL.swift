@@ -18,6 +18,11 @@ public struct SampleImageSpec: Sendable, Hashable {
         "companion": (300, 250),
         "banner": (320, 50),
         "interstitial": (320, 480),
+        // Paper Harbor, the game of the app-install sample (`PaperHarborArt`).
+        "game-icon": (512, 512),
+        "game-1": (720, 1280),
+        "game-2": (720, 1280),
+        "game-3": (720, 1280),
     ]
 
     public init?(name: String) {
