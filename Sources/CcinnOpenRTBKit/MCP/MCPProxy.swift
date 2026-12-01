@@ -11,7 +11,7 @@ public enum MCPProxy {
     /// Where the app listens, when not at the usual place (tests).
     static let directoryFlag = "--mcp-directory"
 
-    private static let lastAnswersTime = DispatchTimeInterval.seconds(5)
+    private static let lastAnswersTime = DispatchTimeInterval.seconds(20)
 
     public static func isRequested(in arguments: [String] = CommandLine.arguments) -> Bool { arguments.dropFirst().contains(flag) }
 

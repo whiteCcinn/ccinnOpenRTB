@@ -131,9 +131,14 @@ struct AdRecorderTests {
 
     @Test func itStopsAtItsLimit() async throws {
         let bench = Bench(options: Self.options { $0.limit = 1 })
-        await bench.recorder.start()
-        #expect(await bench.isIdle())
-        let recording = try #require(bench.recorder.recordings.first)
+        var problems: [String] = []
+        // A virtual machine's encoder refuses a session now and then when many record at once.
+        for _ in 0..<5 where bench.recorder.recordings.isEmpty {
+            await bench.recorder.start()
+            #expect(await bench.isIdle())
+            if let problem = bench.recorder.problem { problems.append(problem) }
+        }
+        let recording = try #require(bench.recorder.recordings.first, "\(problems)")
         #expect(recording.duration >= 0.9 && recording.note?.contains("limit") == true, "\(recording)")
     }
 

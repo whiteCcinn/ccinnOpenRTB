@@ -302,10 +302,15 @@ struct NetworkListTests {
         #expect(controller.fold(false))
         #expect(await Wait.until(timeout: .seconds(60)) { list.table?.numberOfRows == 4 })
 
-        fixture.log.selection = fixture.monitor.entries.first?.id
-        #expect(await Wait.until(timeout: .seconds(60)) { table.selectedRow == 1 })
-        #expect(controller.clearSelection())
-        #expect(await Wait.until(timeout: .seconds(60)) { table.selectedRow == -1 })
+        let first = try #require(fixture.monitor.entries.first?.id)
+        fixture.log.selection = first
+        let isSelected = await Wait.until(timeout: .seconds(60)) { list.table?.selectedRow == 1 }
+        #expect(isSelected, """
+        row \(list.table?.selectedRow ?? -2) of \(list.table?.numberOfRows ?? -1), the same table: \(list.table === table), \
+        selected in the log: \(fixture.log.selection == first), row 1 is it: \(list.table?.controller?.rows.dropFirst().first?.request?.entry.id == first)
+        """)
+        #expect(list.table?.controller?.clearSelection() == true)
+        #expect(await Wait.until(timeout: .seconds(60)) { list.table?.selectedRow == -1 })
         #expect(fixture.log.selection == nil)
     }
 
