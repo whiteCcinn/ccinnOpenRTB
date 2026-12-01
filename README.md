@@ -45,7 +45,7 @@ By default no tracker is sent, and Offline loads nothing at all: see [Offline, S
 
 ## Offline, Simulated and Real
 
-Every session starts in **Simulated** mode. **Simulated mode never sends trackers or notices; it does load the ad's content (VAST, images, video) from the URLs in the markup, which the ad server can see. Choose Offline to load nothing.** That trackers are never sent is enforced in the structure of the code, not only by tests: the HTTP transport can only be called with a send permit, and no permit exists for a tracker in Simulated or Offline mode. Switch to **Real** only when you want trackers to reach their servers.
+Every session starts in **Simulated** mode. **Simulated mode never sends trackers or notices; it does load the ad's content (VAST, images, video) from the URLs in the markup, which the ad server can see. Choose Offline to load nothing.** That trackers are never sent is enforced in the structure of the code, not only by tests: the HTTP transport can only be called with a send permit, and no permit exists for a tracker in Simulated or Offline mode. (A click-through's landing link is not a tracker, but a click server counts it: Simulated requests one only when you press **Follow redirects…** and confirm that click.) Switch to **Real** only when you want trackers to reach their servers.
 
 The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip says what that mode loads and sends. The Simulator menu has the same choice. A window remembers Offline; it never remembers Real.
 
@@ -59,7 +59,7 @@ The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip s
 | **The ad's content**: VAST tag and wrapper fetches, images, media, Native `assetsurl`, markup by reference (AdCOM `display.curl`) | **Not loaded.** Recorded as `offline`; the ad shows what is missing | Fetched from the URLs in the markup | Fetched from the URLs in the markup |
 | **Markup delivered by the win notice** (a bid with `nurl` and no `adm`) | Not fetched | Not fetched: the win notice is a tracker. The ad slot says so; switching to Real fetches it | The `nurl` response body is the markup, and the URLs inside it hang under that request |
 | **`data:` URLs and built-in sample media** (`ccinn-sample://`) | Decoded or generated on the Mac | Decoded or generated on the Mac | Decoded or generated on the Mac |
-| **Click-throughs** | Recorded as navigation; the device shows what it would open (an app, a store, its in-app browser) | Same as Offline | Same, and the web page the device shows (the link, or the bid's fallback) also opens on the Mac when **Settings ▸ Network ▸ Open click-throughs in browser in Real mode** is on (off by default), in the default web browser — the app that opens web links, never an app that claims the link. Deep links never open on the Mac. |
+| **Click-throughs** | Recorded as navigation; the device shows what it would open (an app, a store, its in-app browser) | Same as Offline; **Follow redirects…** on the device sends one click's link and follows it, after a confirmation | The same, and the web page the device opens (the link, or the bid's fallback) is **requested and its HTTP redirects followed**, with the simulated device's User-Agent and no cookies; the device opens what they end on (a store and an app's link are not requested). A click server counts this as a click. The Mac opens the page instead, and the simulator does not request it, when **Settings ▸ Network ▸ Open click-throughs in browser in Real mode** is on (off by default), in the default web browser — the app that opens web links, never an app that claims the link. Deep links never open on the Mac. |
 | **A bid request you send from the [Client](#the-client-tab) tab** | Recorded as `offline`, **not sent** | Sent to the URL you entered, exactly as you typed it | Sent to the URL you entered, exactly as you typed it |
 | **A cookie-sync run from the [Sync](#the-sync-tab) tab** | Recorded as `offline`, **not sent** | Sent with the window's in-memory cookie jar, every redirect followed | Sent with the window's in-memory cookie jar, every redirect followed |
 | **A Prebid.js auction from the [Prebid](#the-prebid-tab) tab** | Prebid.js runs if that version was loaded before (it is cached); the bidders' requests are recorded as `offline`, **not sent** | Prebid.js fetched from jsDelivr once per version; the bidders' requests sent to their endpoints, without cookies | Same as Simulated |
@@ -105,7 +105,7 @@ The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip s
     - A deep link (`lazada://product/123`) opens its app, shown with the link, its route and its parameters. **Apps** under the device chooses whether deep links' apps are installed; when they are not, the bid's fallback opens (Native `link.fallback`, AdCOM `urlfb`), or nothing does and the device says why.
     - Android `intent://…#Intent;scheme=…;package=…;end` links open the app when installed (named by `package`, `component` or `scheme`), else their `S.browser_fallback_url`, else the bid's fallback, else the package's Google Play page; `scheme=https` is a web page, and iOS cannot open them. `javascript:`, `about:` and `data:` links open nothing, and `mraid.playVideo` is the SDK's own player, not a jump.
     - App Store links (`apps.apple.com/…/id…`, `itms-apps:`) open the App Store page on iOS and Google Play links (`play.google.com/store/apps/details?id=…`, `market:`) Google Play on Android; on the other platform they are web pages, or nothing opens them.
-    - Web pages open in the in-app browser (SFSafariViewController, a Chrome Custom Tab), showing the URL and its parameters; the page itself is not loaded. Universal Links and App Links open as web pages: the simulator cannot know which domains an app claims. `tel:`, `sms:` and `mailto:` open Phone, Messages and Mail.
+    - Web pages open in the in-app browser (SFSafariViewController, a Chrome Custom Tab), showing the URL and its parameters; the page itself is not shown. In Real mode — or in Simulated mode with **Follow redirects…** in the browser, which asks before it sends that one click and withholds the pasted request's identifiers — the browser follows the page's HTTP redirects (at most 10; not JavaScript or `<meta>` ones): a click server that redirects to Google Play opens Google Play on Android, one that ends on a deep link opens the app, and otherwise the browser shows the last URL and its HTTP status, or why it stopped. Each hop is a child of the click's Network entry; Back, Render, Reset, Lose, Offline and leaving Real mode stop it. Universal Links and App Links open as web pages: the simulator cannot know which domains an app claims. `tel:`, `sms:` and `mailto:` open Phone, Messages and Mail.
     - iOS shows "◀ The Daily Brief" in the status bar after a jump to another app, Android a Back control; the in-app browser and store sheets have Done or close. While something covers the publisher app the ad is not in view: viewability timers stop, MRAID exposure is 0 and its video pauses (full screen too), until you go back.
     - The click's Network entry and the lifecycle log say what opened and why ("Deep link: no installed app opens lazada: links → Fallback https://…: Opens in the in-app browser").
   - Open Measurement, as an app with the OM SDK runs it: verification scripts load and get the session's events. See [Open Measurement](#open-measurement).
@@ -338,7 +338,7 @@ More shortcuts are listed in the menus.
 - **Network**
   - Every session starts in Simulated mode (or Offline, if its window was Offline). This is deliberately not a setting: Real mode is switched on per session, with a confirmation.
   - **Request timeout**: 5, 10, 15, 30 or 60 s. The default is 15 s.
-  - **Open click-throughs in browser in Real mode**: off by default. While it is off, click-throughs are only recorded.
+  - **Open click-throughs in browser in Real mode**: off by default: Real mode follows click-throughs on the device. While it is on, the default browser opens and follows them instead.
 
 ## Building from source
 
@@ -349,7 +349,7 @@ git clone https://github.com/whiteCcinn/ccinnopenrtb.git && cd ccinnopenrtb
 swift build                          # debug build
 swift test                           # unit, renderer and end-to-end acceptance tests
 scripts/build-app.sh --open          # build dist/CcinnOpenRTB.app and launch it
-scripts/package-release.sh 1.8.1     # universal .app, .zip, .dmg and checksums in dist/
+scripts/package-release.sh 1.9.0     # universal .app, .zip, .dmg and checksums in dist/
 ```
 
 The bundle's `Info.plist` is `Resources/Info.plist`; the build script adds the version. It allows plain http (see [SECURITY.md](SECURITY.md)): a bundled app is held to App Transport Security and `swift run` is not, so a test checks the file.

@@ -70,7 +70,7 @@ struct NetworkSettingsView: View {
                 Toggle(isOn: $openClickThroughs) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Open click-throughs in browser in Real mode")
-                        Text("Click-throughs are always recorded. With this on, Real mode also opens them in your default browser. CTV devices never navigate.")
+                        Text("Click-throughs are always recorded, and Real mode follows their redirects on the device. With this on, your default browser opens them and follows them instead. CTV devices never navigate.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

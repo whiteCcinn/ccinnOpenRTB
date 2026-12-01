@@ -53,6 +53,7 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { session.realModeConfirmation != nil }, set: { if !$0 { session.cancelRealMode() } })) {
             RealModeSheetHost(session: session)
         }
+        .modifier(FollowConfirmationAlert(session: session))
         .navigationTitle("CcinnOpenRTB")
         .providesNetworkMonitor(session.monitor)
         .focusedSceneValue(\.adSession, session)
@@ -90,8 +91,9 @@ enum LaunchCoordinator {
         NSApp.terminate(nil)
     }
 
-    /// Before a scripted quit: a pending Real-mode confirmation is cancelled (Simulated mode stays).
+    /// Before a scripted quit: a pending confirmation (Real mode, following a click) is cancelled.
     static func prepareToQuit(_ session: AdSession) {
+        session.cancelFollowRedirects()
         if session.realModeConfirmation != nil { session.cancelRealMode() }
     }
 

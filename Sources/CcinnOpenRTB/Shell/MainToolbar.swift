@@ -156,7 +156,8 @@ struct RealModeSheet: View {
                     Text("Send real trackers?").font(.title2.weight(.semibold))
                     Text("""
                     Real mode sends the win, billing, impression, viewability, click and loss trackers to their servers with the \
-                    device's User-Agent, for this window until you switch back or quit. Live campaigns will count them.
+                    device's User-Agent, for this window until you switch back or quit. A click also requests its landing link and \
+                    follows the redirects. Live campaigns will count them.
                     """)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

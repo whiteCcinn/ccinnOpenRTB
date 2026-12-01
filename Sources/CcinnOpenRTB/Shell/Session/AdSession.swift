@@ -78,6 +78,12 @@ final class AdSession: AdRenderingHost {
     private(set) var foreground: DeviceForeground? { didSet { if oldValue != foreground { visibilityInputsChanged() } } }
     /// A click-through that opened nothing: the device says why.
     private(set) var clickThroughNotice: ClickThroughNotice?
+    /// The click-through whose redirects the in-app browser follows now (Real mode, or confirmed in Simulated mode).
+    @ObservationIgnored private var followed: FollowedClick?
+    /// The click on the device's screen that Simulated mode may follow, when the user confirms it.
+    private var followable: FollowableClick?
+    /// "Follow redirects…" was asked for: nothing is sent until it is confirmed.
+    private(set) var followConfirmation: FollowConfirmation?
     /// The in-feed app's scroll position in points.
     var feedOffset: CGFloat = 0 { didSet { visibilityInputsChanged() } }
 
@@ -204,6 +210,7 @@ final class AdSession: AdRenderingHost {
 
     /// Back from what a click-through opened (iOS's "◀ App", Android's Back): the publisher app and the ad again.
     func returnToApp() {
+        stopFollowing(reason: "the browser was closed")
         foreground = nil
     }
 
@@ -214,6 +221,7 @@ final class AdSession: AdRenderingHost {
     /// A new generation (Render, Reset, Lose — and the render or reset another device or placement starts): the device is
     /// back in the publisher app. A jump only exists while an ad is ready, so this is the one place that ends it.
     private func closeJump() {
+        stopFollowing(reason: Self.playEndedCancellation)
         foreground = nil
         clickThroughNotice = nil
     }
@@ -795,7 +803,13 @@ final class AdSession: AdRenderingHost {
                 let options = TrackingPlanOptions(exchangeSendsWinNotice: macros.exchangeSendsWinNotice && !prepared.markupFromWinNotice,
                                                   markupRequestID: prepared.markupEntryID, runsOMIDVerifications: openMeasurement)
                 let requests = services.trackingRequests(event, prepared.candidate, prepared.native, vast(for: event), context, options)
-                log(event.label, origin: origin, outcome: .fired(requests: dispatch(requests)))
+                // What a click-through may be requested as in Simulated mode (if the user asks): the same plan without the
+                // pasted request's identifiers, made only then.
+                let withheld = { [services, native = prepared.native, vast = vast(for: event), candidate = prepared.candidate] in
+                    services.trackingRequests(event, candidate, native, vast, context.withoutRequestIdentifiers(), options)
+                        .first { $0.category == .navigation }
+                }
+                log(event.label, origin: origin, outcome: .fired(requests: dispatch(requests, withheld: withheld)))
                 openMeasurementHub?.handle(event, playback: omPlayback(for: event))
             }
         }
@@ -823,13 +837,13 @@ final class AdSession: AdRenderingHost {
     /// Dispatches trackers with the device's User-Agent; navigations are recorded (and opened only when allowed). Each
     /// keeps the parent the plan gave it: the request that delivered the document its URL is in, never a tracker.
     @discardableResult
-    private func dispatch(_ requests: [TrackerRequest]) -> Int {
+    private func dispatch(_ requests: [TrackerRequest], withheld: (() -> TrackerRequest?)? = nil) -> Int {
         var sentNotices = 0
         for var request in requests {
             if let prepared { request.source = AuctionReplays.source(request.source, candidateID: prepared.candidate.id, replay: replay) }
             if request.category == .navigation {
                 recordNavigation(url: request.url, trigger: request.trigger, source: request.source, parentID: request.parentID,
-                                 fallback: request.fallback)
+                                 fallback: request.fallback, withheld: withheld)
                 continue
             }
             let entryID = monitor.dispatch(request, userAgent: device.userAgent)
@@ -844,13 +858,17 @@ final class AdSession: AdRenderingHost {
 
     /// The one choke point for every click-through (tracking-plan navigations and the renderers' own): what the device
     /// opens (`ClickThroughResolver`: the app a deep link names, a store, the in-app browser, a system app, the bid's
-    /// fallback) covers the publisher app; in Real mode with "Open click-throughs in browser" the Mac opens the web page
-    /// the device shows. The Network entry and the log say what happened.
-    private func recordNavigation(url: String, trigger: String, source: String, parentID: UUID?, fallback: String? = nil) {
+    /// fallback) covers the publisher app. In Real mode the in-app browser follows its page's redirects and the device
+    /// opens what they end on — unless "Open click-throughs in browser" has the Mac open the page: the Mac's browser
+    /// follows them, and a second request would be a second click. The Network entry and the log say what happened.
+    /// - Parameter withheld: the navigation without the pasted request's identifiers (`nil`: the link has none of them).
+    private func recordNavigation(url: String, trigger: String, source: String, parentID: UUID?, fallback: String? = nil,
+                                  withheld: (() -> TrackerRequest?)? = nil) {
         guard device.supportsClickThrough, trigger != MRAIDCommand.playVideoTrigger else {
             monitor.recordNavigation(url: url, trigger: trigger, source: source, parentID: parentID)
             return
         }
+        stopFollowing(reason: "another click-through opened")
         let resolution = ClickThroughResolver.resolve(url, fallback: fallback, platform: device.platform, appsInstalled: appsInstalled)
         var opened = false
         if let page = resolution.webPageURL,
@@ -859,15 +877,198 @@ final class AdSession: AdRenderingHost {
             opened = browser.open(target)
             if !opened { log(trigger, origin: source, outcome: .ignored("no default web browser: the click-through was not opened")) }
         }
-        monitor.recordNavigation(url: url, trigger: trigger, source: source, parentID: parentID, openedInBrowser: opened,
-                                 note: resolution.summary + (opened ? " · opened in the default browser" : ""))
-        log(resolution.summary, origin: "device", outcome: resolution.screen == nil ? .ignored("nothing opens") : .fired(requests: 0))
-        if let screen = resolution.screen {
-            clickThroughNotice = nil
-            foreground = DeviceForeground(screen: screen, platform: device.platform, usedFallback: resolution.usedFallback, openedOnMac: opened)
-        } else {
-            clickThroughNotice = ClickThroughNotice(text: resolution.sentences)
+        let note = resolution.summary + (opened ? " · opened in the default browser" : "")
+        let click = FollowedClick(url: url, trigger: trigger, source: source, fallback: resolution.usedFallback ? nil : fallback,
+                                  usedFallback: resolution.usedFallback)
+        func record() -> UUID {
+            monitor.recordNavigation(url: url, trigger: trigger, source: source, parentID: parentID, openedInBrowser: opened, note: note)
         }
+        var follow: NavigationFollow?
+        var recorded: UUID?
+        if case let .browser(page)? = resolution.screen, !opened {
+            // The page is the link itself, or where it or the bid falls back to: then the page hangs under the recorded link.
+            let isLink = page.url == url.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !isLink { recorded = record() }
+            follow = startFollowing(page, of: click, parentID: isLink ? parentID : recorded, note: note)
+            if isLink, follow == nil { recorded = record() }
+        } else {
+            recorded = record()
+        }
+        show(resolution, of: click, opened: opened, follow: follow)
+        if follow == nil, !opened, let recorded, case let .browser(page)? = foreground?.screen, let shown = foreground?.id {
+            followable = FollowableClick(foregroundID: shown, navigationID: recorded, page: page, click: click, bidFallback: fallback,
+                                         withheld: withheld)
+        }
+    }
+
+    /// The device opens `resolution`'s screen (or says why there is none); `follow`: its page's redirects are followed.
+    private func show(_ resolution: ClickThroughResolution, of click: FollowedClick, opened: Bool = false, follow: NavigationFollow?) {
+        log(resolution.summary, origin: "device", outcome: resolution.screen == nil ? .ignored("nothing opens") : .fired(requests: 0))
+        guard let screen = resolution.screen else {
+            foreground = nil
+            clickThroughNotice = ClickThroughNotice(text: resolution.sentences)
+            return
+        }
+        clickThroughNotice = nil
+        foreground = DeviceForeground(screen: screen, platform: device.platform, usedFallback: click.usedFallback || resolution.usedFallback,
+                                      openedOnMac: opened, load: follow == nil ? nil : .following)
+        if let follow { awaitEnd(of: follow, click: click) }
+    }
+
+    // MARK: Following redirects
+
+    /// A click-through whose redirects are followed.
+    private struct FollowedClick {
+        var url: String
+        var trigger: String
+        var source: String
+        /// The bid's fallback, until it was used.
+        var fallback: String?
+        var usedFallback: Bool
+        /// Pages followed so far: an intent's browser fallback starts another.
+        var pages = 0
+        /// The page being followed, and the click's first one (whose note says what the click came to).
+        var entryID: UUID?
+        var rootID: UUID?
+        /// The user confirmed this click's chain in Simulated mode.
+        var userConfirmed = false
+    }
+
+    /// A recorded click whose page is on the device, unrequested.
+    private struct FollowableClick {
+        var foregroundID: UUID
+        /// The click's recorded navigation.
+        var navigationID: UUID
+        var page: WebPage
+        var click: FollowedClick
+        var bidFallback: String?
+        var withheld: (() -> TrackerRequest?)?
+    }
+
+    /// How many pages one click may follow: an intent's browser fallback is another page, which can end on an intent again.
+    static let maxFollowedPages = 3
+
+    private func startFollowing(_ page: WebPage, of click: FollowedClick, parentID: UUID?, note: String) -> NavigationFollow? {
+        guard click.pages < Self.maxFollowedPages else { return nil }
+        let platform = device.platform
+        return monitor.followNavigation(url: page.url, trigger: click.trigger, source: click.source, parentID: parentID,
+                                        userAgent: device.userAgent, note: note, userConfirmed: click.userConfirmed,
+                                        handsOver: { ClickThroughResolver.leavesBrowser($0, platform: platform) })
+    }
+
+    private func awaitEnd(of follow: NavigationFollow, click: FollowedClick) {
+        var click = click
+        click.pages += 1
+        click.entryID = follow.entryID
+        if click.rootID == nil { click.rootID = follow.entryID }
+        followed = click
+        Task { [weak self] in
+            let outcome = await follow.outcome.value
+            // Closed, replaced or rendered again meanwhile: the answer is nobody's.
+            guard let self, let current = self.followed, current.entryID == follow.entryID else { return }
+            self.followed = nil
+            self.navigationEnded(outcome, click: current)
+        }
+    }
+
+    private func navigationEnded(_ outcome: NavigationOutcome, click: FollowedClick) {
+        let steps = outcome.redirects == 0 ? [] : [outcome.redirects == 1 ? "1 redirect" : "\(outcome.redirects) redirects"]
+        switch outcome.end {
+        case .handedOver:
+            var resolution = ClickThroughResolver.resolve(outcome.url, fallback: click.fallback, platform: device.platform, appsInstalled: appsInstalled)
+            resolution.steps = steps + resolution.steps
+            var click = click
+            if resolution.usedFallback { (click.fallback, click.usedFallback) = (nil, true) }
+            var follow: NavigationFollow?
+            if case let .browser(page)? = resolution.screen {
+                follow = startFollowing(page, of: click, parentID: click.entryID, note: resolution.summary)
+            }
+            annotate(click, resolution.summary)
+            show(resolution, of: click, follow: follow)
+            foreground?.clickedURL = click.url
+            if case .browser? = foreground?.screen, follow == nil {
+                foreground?.load = .stopped("more than \(Self.maxFollowedPages) fallback pages", redirects: outcome.redirects)
+            }
+        case let .page(status):
+            stay(on: outcome, click: click, load: .page(status: status, redirects: outcome.redirects),
+                 summary: (steps + ["The page answers HTTP \(status)"]).joined(separator: " → "))
+        case let .stopped(reason):
+            stay(on: outcome, click: click, load: .stopped(reason, redirects: outcome.redirects),
+                 summary: (steps + ["Stopped: \(reason)"]).joined(separator: " → "))
+        }
+    }
+
+    /// The in-app browser stays on the chain's last URL.
+    private func stay(on outcome: NavigationOutcome, click: FollowedClick, load: DeviceForeground.PageLoad, summary: String) {
+        annotate(click, summary)
+        log(summary, origin: "device", outcome: .fired(requests: 0))
+        guard var shown = foreground else { return }
+        let last = ClickThroughResolver.resolve(outcome.url, platform: device.platform, appsInstalled: appsInstalled)
+        if case .browser? = last.screen, let screen = last.screen { shown.screen = screen }
+        shown.load = load
+        shown.clickedURL = outcome.redirects > 0 || click.pages > 1 ? click.url : nil
+        foreground = shown
+    }
+
+    private func annotate(_ click: FollowedClick, _ note: String) {
+        if let id = click.rootID { monitor.annotateNavigation(id, note: note) }
+    }
+
+    // MARK: Following redirects in Simulated mode (confirmed)
+
+    /// The in-app browser shows a page Simulated mode has not requested: the user may have it followed.
+    var canFollowRedirects: Bool {
+        guard monitor.mode == .simulated, !monitor.offline, let followable, let foreground else { return false }
+        return foreground.id == followable.foregroundID && foreground.load == nil && !foreground.openedOnMac
+    }
+
+    /// Asks before the chain is sent: `confirmFollowRedirects` with this question sends it.
+    func requestFollowRedirects() {
+        guard canFollowRedirects, let followable, let page = withheldPage(of: followable) else { return }
+        followConfirmation = FollowConfirmation(foregroundID: followable.foregroundID, url: page.url, host: page.host,
+                                                withholdsIdentifiers: page.url != followable.page.url)
+    }
+
+    func cancelFollowRedirects() {
+        followConfirmation = nil
+    }
+
+    /// Sends the click's chain: only with the question currently asked, and only while it still describes the device.
+    func confirmFollowRedirects(_ confirmation: FollowConfirmation) {
+        guard followConfirmation?.id == confirmation.id else { return }
+        followConfirmation = nil
+        guard canFollowRedirects, let followable, followable.foregroundID == confirmation.foregroundID else { return }
+        var click = followable.click
+        click.userConfirmed = true
+        click.rootID = followable.navigationID
+        let page = ClickThroughResolver.resolve(confirmation.url, platform: device.platform, appsInstalled: appsInstalled)
+        guard case let .browser(target)? = page.screen,
+              let follow = startFollowing(target, of: click, parentID: followable.navigationID, note: Self.confirmedFollowNote) else { return }
+        self.followable = nil
+        foreground?.load = .following
+        log("Following redirects of \(confirmation.host) at your request (Simulated mode)", origin: "device", outcome: .fired(requests: 1))
+        awaitEnd(of: follow, click: click)
+    }
+
+    nonisolated static let confirmedFollowNote = "Sent at your request (Simulated mode)"
+
+    /// The page as Simulated mode may request it: nothing derived from the pasted request's identifiers leaves the Mac
+    /// before Real mode is confirmed (`contentResolution`). `nil`: it is no web page without them.
+    private func withheldPage(of followable: FollowableClick) -> WebPage? {
+        guard let withheld = followable.withheld else { return followable.page }
+        guard let request = withheld() else { return nil }
+        let resolution = ClickThroughResolver.resolve(request.url, fallback: request.fallback, platform: device.platform, appsInstalled: appsInstalled)
+        guard case let .browser(page)? = resolution.screen else { return nil }
+        return page
+    }
+
+    /// The browser is closed, or leaves for another page: the chain ends where it is, and an unanswered question is void.
+    private func stopFollowing(reason: String) {
+        followConfirmation = nil
+        followable = nil
+        guard let click = followed else { return }
+        followed = nil
+        if let id = click.entryID { monitor.cancelNavigation(id, reason: reason) }
     }
 
     /// The one choke point for what the player fetches to render (VAST tag and wrapper URIs: the render's, the Native video
@@ -1093,6 +1294,7 @@ final class AdSession: AdRenderingHost {
             return
         }
         realModeConfirmation = nil
+        followConfirmation = nil
         let anotherBidOnTheDevice = prepared.map { $0.candidate.id != confirmation.target.candidateID } ?? false
         monitor.mode = .real
         log("Real mode on: trackers are sent", origin: "mode", outcome: .fired(requests: 0))
@@ -1129,6 +1331,7 @@ final class AdSession: AdRenderingHost {
     /// Real mode at once, and cancels every request in flight, content included.
     func useOfflineMode() {
         realModeConfirmation = nil
+        followConfirmation = nil
         guard !monitor.offline else { return }
         let wasReal = monitor.mode == .real
         monitor.offline = true

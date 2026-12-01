@@ -11,6 +11,19 @@ struct DeviceForeground: Equatable, Identifiable {
     var usedFallback: Bool
     /// The page was also opened in the Mac's default browser (Real mode, "Open click-throughs in browser").
     var openedOnMac: Bool
+    /// What the in-app browser requested (Real mode); `nil`: nothing.
+    var load: PageLoad?
+    /// The link that was clicked, when its redirects led elsewhere.
+    var clickedURL: String?
+
+    /// The in-app browser following a click-through's redirects.
+    enum PageLoad: Equatable {
+        case following
+        /// The page answered.
+        case page(status: Int, redirects: Int)
+        /// Why it went no further.
+        case stopped(String, redirects: Int)
+    }
 
     /// Another app took the screen: a deep link's app, a system app, a store app (`itms-apps:`, Google Play) — not the
     /// in-app browser, nor the App Store page an iOS SDK presents inside the publisher app for an `https` App Store link.
@@ -24,6 +37,17 @@ struct DeviceForeground: Equatable, Identifiable {
 
     /// iOS shows "◀ App" in the status bar after a jump to another app; Android has its Back.
     var showsBackBreadcrumb: Bool { platform == .apple && jumpedToAnotherApp }
+}
+
+/// The question "Follow redirects…" asks in Simulated mode: the one request chain the user would send.
+struct FollowConfirmation: Equatable, Identifiable {
+    let id = UUID()
+    /// The screen the click opened: another one voids the question.
+    let foregroundID: UUID
+    var url: String
+    var host: String
+    /// The link has values of the pasted request in it, which are not sent in Simulated mode.
+    var withholdsIdentifiers: Bool
 }
 
 /// A click-through that opened nothing: the device says why until it is dismissed or something else happens.

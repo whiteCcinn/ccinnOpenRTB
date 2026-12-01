@@ -25,6 +25,8 @@ public final class NetworkMonitor {
     public nonisolated static let maxContentBytes = 32 << 20
     /// Tracker bodies are read up to this size and then truncated (the size read is still recorded).
     public static let maxTrackerBodyBytes = 1 << 20
+    /// What is kept of the page a followed click-through ends on; the page is not rendered.
+    public nonisolated static let maxNavigationBodyBytes = 64 * 1024
     /// What an en-US iPhone sends.
     public nonisolated static let defaultAcceptLanguage = "en-US,en;q=0.9"
     /// The size of each byte-range request for progressive media.
@@ -60,7 +62,7 @@ public final class NetworkMonitor {
             isOffline = newValue
             guard newValue else { return }
             trackingMode = .simulated
-            cancelLoads(reason: Self.offlineCancellation) { _ in true }
+            cancelLoads(reason: Self.offlineCancellation) { _, _ in true }
         }
     }
     /// Seconds allowed for each request hop (Settings ▸ Network ▸ Request timeout); used clamped to 0.1…300.
@@ -446,13 +448,72 @@ public final class NetworkMonitor {
                             note: note ?? (openedInBrowser ? "Opened in the default browser" : DispatchPolicy.navigationNote))).id
     }
 
+    /// Records a click-through navigation and, in Real mode (or when the user confirmed this one, `userConfirmed`), follows
+    /// its HTTP redirects as the device's browser does, one recorded hop at a time, with the device's User-Agent and no cookies. A URL `handsOver` claims (a store's page, an
+    /// app's link: the device opens it, not the browser) ends the chain and is not requested. The page that answers is
+    /// not rendered: at most `maxNavigationBodyBytes` of it are kept.
+    ///
+    /// `nil`, with nothing recorded, when it may not be sent (Simulated, Offline) or is not an `http(s)` URL: the caller
+    /// records the navigation (`recordNavigation`). Leaving Real mode, Offline, `cancelInFlightTrackers` and
+    /// `cancelNavigation` stop it.
+    public func followNavigation(url: String, trigger: String, source: String, parentID: UUID?, userAgent: String, note: String,
+                                 userConfirmed: Bool = false, handsOver: @escaping @Sendable (String) -> Bool) -> NavigationFollow? {
+        guard let permit = DispatchPolicy.permit(for: .navigation, isScript: false, mode: mode, offline: offline,
+                                                 userConfirmed: userConfirmed) else { return nil }
+        let scheme = URLText.scheme(url)
+        guard scheme == "http" || scheme == "https", URLText.requestURL(url)?.host?.isEmpty == false else { return nil }
+        let root = append(NetworkEntry(parentID: parentID, sequence: 0, startedAt: clock.now(), category: .navigation, trigger: trigger,
+                                       source: source, template: url, url: url, state: .pending,
+                                       requestHeaders: requestHeaders(userAgent: userAgent), delivery: .network, sessionMode: mode, note: note))
+        let spec = LoadSpec(userAgent: userAgent, maxBodyBytes: Self.maxNavigationBodyBytes, failOnTruncation: false, acceptsAnyStatus: true,
+                            handsOver: handsOver, userConfirmed: userConfirmed)
+        let load = startLoad(root, permit: permit, spec: spec)
+        let outcome = Task { [weak self] () -> NavigationOutcome in
+            let result = await load.value
+            return self?.navigationOutcome(of: result, rootID: root.id, url: url) ?? NavigationOutcome(url: url, redirects: 0, end: .stopped("cleared"))
+        }
+        return NavigationFollow(entryID: root.id, outcome: outcome)
+    }
+
+    private func navigationOutcome(of result: Result<LoadedResponse, NetworkMonitorError>, rootID: UUID, url: String) -> NavigationOutcome {
+        // Not the hop that was refused (a loop, too many redirects): the chain did not go there.
+        let followed = log.children(of: rootID).filter { hop in
+            guard hop.isRedirectHop else { return false }
+            if case .failed = hop.state { return hop.delivery == .network }
+            return true
+        }
+        let redirects = followed.count
+        switch result {
+        case let .success(loaded):
+            if let target = loaded.handedOver { return NavigationOutcome(url: target, redirects: redirects, end: .handedOver) }
+            let last = loaded.url?.absoluteString ?? url
+            if let stop = loaded.redirectStop { return NavigationOutcome(url: last, redirects: redirects, end: .stopped(stop.description)) }
+            return NavigationOutcome(url: last, redirects: redirects, end: .page(status: loaded.status))
+        case let .failure(error):
+            return NavigationOutcome(url: followed.last?.url ?? url, redirects: redirects,
+                                     end: .stopped(error.errorDescription ?? "The request failed"))
+        }
+    }
+
+    /// Stops following one navigation (the user closed the browser, or another click replaced it).
+    public func cancelNavigation(_ id: UUID, reason: String) {
+        cancelLoads(reason: reason) { rootID, _ in rootID == id }
+    }
+
+    /// What became of a navigation, known only at the end of its chain.
+    public func annotateNavigation(_ id: UUID, note: String) {
+        update(id) { entry in
+            if entry.category == .navigation { entry.note = note }
+        }
+    }
+
     // MARK: Session
 
-    /// Cancels every tracker in flight (not content): its entry is finished at once as cancelled with `reason`, and no
+    /// Cancels every tracker in flight, and every navigation being followed (not content): its entry is finished at once as cancelled with `reason`, and no
     /// further redirect hop is sent. Leaving Real mode does this with `simulatedCancellation`; the session also calls it
     /// when a render ends (Render, Reset, a new generation).
     public func cancelInFlightTrackers(reason: String) {
-        cancelLoads(reason: reason) { $0.isTracker }
+        cancelLoads(reason: reason) { _, load in load.obeysMode }
     }
 
     /// The session's render ended (Render, Reset, a new generation): what the monitor prepared for it is released: the
@@ -502,19 +563,19 @@ public final class NetworkMonitor {
             guard let self else { return .failure(.cleared) }
             return await self.load(root, permit: permit, spec: spec)
         }
-        activeLoads[root.id] = ActiveLoad(task: task, isTracker: root.category.isTracker, currentEntryID: root.id)
+        activeLoads[root.id] = ActiveLoad(task: task, obeysMode: Self.obeysMode(root.category), currentEntryID: root.id)
         return task
     }
 
     /// Cancels the matching loads, and the load stops without recording anything more. A hop already handed to the
     /// transport is finished at once as cancelled; one not sent yet is recorded as not sent (Simulated, or Offline).
-    private func cancelLoads(reason: String, where matches: (ActiveLoad) -> Bool) {
+    private func cancelLoads(reason: String, where matches: (UUID, ActiveLoad) -> Bool) {
         let now = clock.now()
-        for (id, load) in activeLoads where matches(load) {
+        for (id, load) in activeLoads where matches(id, load) {
             activeLoads[id] = nil
             load.task.cancel()
             guard load.isSending else {
-                cancelledLoads[id] = markNotSent(load.currentEntryID, isTracker: load.isTracker, reason: reason)
+                cancelledLoads[id] = markNotSent(load.currentEntryID, obeysMode: load.obeysMode, reason: reason)
                 continue
             }
             let error = NetworkMonitorError.cancelled(reason)
@@ -566,8 +627,9 @@ public final class NetworkMonitor {
             }
             guard token == generation else { return .failure(.cleared) }
             if let cancelled = cancelledLoads[root.id] { return .failure(cancelled) }
-            guard let permit = DispatchPolicy.permit(for: root.category, isScript: root.isScript, mode: mode, offline: offline) else {
-                return .failure(markNotSent(currentID, isTracker: root.category.isTracker, reason: Self.simulatedCancellation))
+            guard let permit = DispatchPolicy.permit(for: root.category, isScript: root.isScript, mode: mode, offline: offline,
+                                                     userConfirmed: spec.userConfirmed) else {
+                return .failure(markNotSent(currentID, obeysMode: Self.obeysMode(root.category), reason: Self.simulatedCancellation))
             }
             visited.insert(Self.visitKey(method: hopRequest.method, url: requestURL.absoluteString))
 
@@ -641,6 +703,17 @@ public final class NetworkMonitor {
                                        method: nextRequest.method, state: .pending, isScript: root.isScript,
                                        requestHeaders: requestHeaders(userAgent: userAgent), redirectLocation: location, delivery: .network,
                                        sessionMode: mode, requestBodyBytes: nextRequest.body?.count)
+                if let handsOver = spec.handsOver, hops < Self.maxRedirects, next != nil, handsOver(nextURL) {
+                    hop.state = .simulated
+                    hop.delivery = .simulated
+                    hop.requestHeaders = [:]
+                    hop.requestBodyBytes = nil
+                    hop.finishedAt = hop.startedAt
+                    hop.note = "The device opens it: not requested"
+                    append(hop)
+                    return .success(LoadedResponse(body: response.body, status: response.status, headers: response.headers, url: requestURL,
+                                                   entryID: currentID, truncated: response.truncated, handedOver: nextURL))
+                }
                 let stop: RedirectStop? = if let deadEnd {
                     deadEnd
                 } else if hops >= Self.maxRedirects {
@@ -706,10 +779,13 @@ public final class NetworkMonitor {
         }
     }
 
+    /// Sent in Real mode only: trackers, and the navigations `followNavigation` follows.
+    private nonisolated static func obeysMode(_ category: TrackerCategory) -> Bool { category.isTracker || category == .navigation }
+
     /// Records a hop that will not be sent, because the mode or Offline changed (or the session cancelled trackers)
     /// before it went out: Offline content as offline, anything else as simulated.
-    private func markNotSent(_ id: UUID, isTracker: Bool, reason: String) -> NetworkMonitorError {
-        if offline, !isTracker {
+    private func markNotSent(_ id: UUID, obeysMode: Bool, reason: String) -> NetworkMonitorError {
+        if offline, !obeysMode {
             update(id) { entry in
                 entry.state = .blocked
                 entry.delivery = .offline
@@ -953,6 +1029,10 @@ struct LoadSpec: Sendable {
     var annotatesRedirects = false
     /// A Sync run's jar: read before every hop, filled from every response.
     var cookies: CookieSession?
+    /// A followed navigation: the redirect targets the device opens itself, which end the load unrequested.
+    var handsOver: (@Sendable (String) -> Bool)?
+    /// A followed navigation the user confirmed in Simulated mode.
+    var userConfirmed = false
 }
 
 /// What a load produced: the response of its final hop.
@@ -968,12 +1048,15 @@ struct LoadedResponse: Sendable {
     var truncated = false
     /// Why the load ended on a redirect instead of following it.
     var redirectStop: RedirectStop?
+    /// The redirect target a navigation handed over to the device, unrequested.
+    var handedOver: String?
 }
 
 /// One load in progress.
 struct ActiveLoad {
     let task: Task<Result<LoadedResponse, NetworkMonitorError>, Never>
-    let isTracker: Bool
+    /// Leaving Real mode cancels it (a tracker, a followed navigation).
+    let obeysMode: Bool
     /// The current hop (the root, then each redirect hop).
     var currentEntryID: UUID
     /// The current hop has been handed to the transport.

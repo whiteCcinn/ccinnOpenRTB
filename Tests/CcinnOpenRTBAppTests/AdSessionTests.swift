@@ -812,7 +812,8 @@ struct AdSessionTests {
         #expect(settingOff.monitor.liveEntries.last?.category == .navigation)
     }
 
-    /// Without a default web browser the click-through is recorded as not opened, and the lifecycle log says why.
+    /// Without a default web browser the Mac opens nothing: the lifecycle log says why, and the simulator follows the link
+    /// itself (one request either way).
     @Test func noDefaultBrowserMeansTheClickThroughIsNotOpened() async throws {
         let harness = SessionHarness(Fixtures.input([display]), opensClickThroughs: true)
         harness.browser.hasBrowser = false
@@ -821,7 +822,9 @@ struct AdSessionTests {
         await harness.renderAndWait()
         harness.session.fireManually(.click(assetID: nil))
         let navigation = try #require(harness.monitor.liveEntries.first { $0.category == .navigation })
-        #expect(navigation.delivery == .simulated)
+        #expect(navigation.delivery == .network)
+        await harness.monitor.waitUntilIdle()
+        #expect(harness.transport.requests.filter { $0.url.absoluteString == "https://landing.example/" }.count == 1)
         #expect(harness.session.lifecycleLog.contains { entry in
             if case let .ignored(reason) = entry.outcome { reason.contains("no default web browser") } else { false }
         })

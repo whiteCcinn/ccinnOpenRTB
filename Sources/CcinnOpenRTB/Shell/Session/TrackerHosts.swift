@@ -3,7 +3,7 @@ import Foundation
 import RTBKit
 
 /// The tracker hosts of a bid, listed by the Real-mode confirmation (design D9): every host Real mode could send a
-/// tracker to. Content (VAST wrappers, media, images) is fetched in both modes and is not listed.
+/// tracker to, and the hosts of the click-throughs it follows. Content (VAST wrappers, media, images) is fetched in both modes and is not listed.
 enum TrackerHosts {
     struct Host: Hashable, Identifiable, Sendable {
         var name: String
@@ -54,6 +54,7 @@ enum TrackerHosts {
                 }
             }
         }
+        if case let .image(banner) = candidate.markup, let link = banner.link { templates += linkTemplates(link) }
         if let resolved {
             templates += resolvedTemplates(resolved)
         } else {
@@ -89,6 +90,15 @@ enum TrackerHosts {
     }
 
     static let verificationScriptKind = "verification script"
+    /// A click-through Real mode requests to follow its redirects.
+    static let clickThroughKind = "click-through"
+
+    private static func clickThrough(_ url: String?) -> [Template] { url.map { [Template(kind: clickThroughKind, url: $0)] } ?? [] }
+
+    /// A link's click trackers, its destination and its fallback.
+    private static func linkTemplates(_ link: AdLink) -> [Template] {
+        link.clickTrackers.map { Template(kind: "click", url: $0) } + clickThrough(link.url) + clickThrough(link.fallback)
+    }
 
     /// The OM verification scripts an OM player loads (`omid` JavaScriptResources).
     static func verificationScriptTemplates(_ verifications: [VASTVerification]) -> [Template] {
@@ -155,10 +165,7 @@ enum TrackerHosts {
         for tracker in native.eventTrackers {
             result.append(Template(kind: tracker.method == 2 ? "script" : nativeKind(tracker.event), url: tracker.url))
         }
-        result += native.link.clickTrackers.map { Template(kind: "click", url: $0) }
-        for asset in native.assets {
-            result += (asset.link?.clickTrackers ?? []).map { Template(kind: "click", url: $0) }
-        }
+        for link in [native.link] + native.assets.compactMap(\.link) { result += linkTemplates(link) }
         if let script = native.jsTracker { result += scriptSources(script).map { Template(kind: "script", url: $0) } }
         return result
     }
@@ -172,7 +179,9 @@ enum TrackerHosts {
             result += ad.errors.map { Template(kind: "error", url: $0) }
             result += viewableTemplates(ad.viewableImpression)
             for verification in ad.verifications { result += verification.trackingEvents.map { Template(kind: "verification", url: $0.url) } }
+            for creative in ad.inline.creatives { result += clickThrough(creative.linear?.clickThrough) }
             for companion in ad.inline.creatives.flatMap(\.companions) { result += companionTemplates(companion) }
+            for icon in ad.icons { result += iconTemplates(icon) }
         }
         result += vast.failureErrorURLs.map { Template(kind: "error", url: $0) }
         for failure in vast.adFailures { result += failure.errorURLs.map { Template(kind: "error", url: $0) } }
@@ -197,7 +206,8 @@ enum TrackerHosts {
             for creative in creatives {
                 if let linear = creative.linear {
                     result += linear.trackingEvents.map { Template(kind: "event", url: $0.url) }
-                    result += linear.clickTrackings.map { Template(kind: "click", url: $0) }
+                    result += linear.clickTrackings.map { Template(kind: "click", url: $0) } + clickThrough(linear.clickThrough)
+                    for icon in linear.icons { result += iconTemplates(icon) }
                 }
                 for companion in creative.companions { result += companionTemplates(companion) }
             }
@@ -209,6 +219,12 @@ enum TrackerHosts {
 
     private static func companionTemplates(_ companion: VASTCompanion) -> [Template] {
         companion.trackingEvents.map { Template(kind: "event", url: $0.url) } + companion.clickTrackings.map { Template(kind: "click", url: $0) }
+            + clickThrough(companion.clickThrough)
+    }
+
+    private static func iconTemplates(_ icon: VASTIcon) -> [Template] {
+        icon.viewTrackings.map { Template(kind: "event", url: $0) } + icon.clickTrackings.map { Template(kind: "click", url: $0) }
+            + clickThrough(icon.clickThrough)
     }
 
     private static func viewableTemplates(_ viewable: VASTViewableImpression) -> [Template] {

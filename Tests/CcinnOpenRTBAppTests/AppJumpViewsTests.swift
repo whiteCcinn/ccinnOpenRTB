@@ -110,4 +110,17 @@ struct AppJumpViewsTests {
             harness.close()
         }
     }
+
+    @Test func theBrowserSaysWhatBecameOfItsPage() {
+        func status(_ load: DeviceForeground.PageLoad?, openedOnMac: Bool = false) -> BrowserStatus {
+            BrowserStatus(DeviceForeground(screen: .browser(WebPage(url: "https://a.example/", host: "a.example", parameters: [])), platform: .android,
+                                           usedFallback: false, openedOnMac: openedOnMac, load: load))
+        }
+        #expect(status(.following).isWorking && status(.following).text == "Following redirects…")
+        #expect(status(.page(status: 200, redirects: 0)).text == "The page answered HTTP 200. It is not shown in the simulator.")
+        #expect(status(.page(status: 404, redirects: 1)).text.contains("HTTP 404 after 1 redirect."))
+        #expect(status(.stopped("no answer", redirects: 2)).text == "Stopped after 2 redirects: no answer")
+        #expect(status(nil, openedOnMac: true).text.contains("default browser"))
+        #expect(status(nil).text.contains("Real mode follows its redirects") && !status(nil).isWorking)
+    }
 }

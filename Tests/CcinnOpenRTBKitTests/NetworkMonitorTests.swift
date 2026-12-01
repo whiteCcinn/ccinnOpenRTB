@@ -53,9 +53,8 @@ struct DispatchPolicyTests {
     }
 
     @Test(arguments: [TrackingMode.simulated, .real])
-    func contentIsAlwaysFetchedNavigationAndCreativeNever(mode: TrackingMode) {
+    func contentIsAlwaysFetchedCreativeNever(mode: TrackingMode) {
         #expect(DispatchPolicy.permit(for: .content, isScript: false, mode: mode) != nil)
-        #expect(DispatchPolicy.permit(for: .navigation, isScript: false, mode: mode) == nil)
         #expect(DispatchPolicy.permit(for: .creative, isScript: false, mode: mode) == nil)
     }
 }

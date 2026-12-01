@@ -45,7 +45,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 
 ## 离线、模拟与真实模式
 
-每个会话都从**模拟模式**（Simulated）开始。**模拟模式永远不会发出监测请求或通知；但它会从广告素材中的 URL 加载广告内容（VAST、图片、视频），广告服务器能够看到这些请求。选择离线模式（Offline）则什么都不加载。**监测请求永不发出这一点由代码结构本身保证，而不仅仅依靠测试：HTTP 传输层只能凭“发送许可”调用，而模拟模式和离线模式下的监测请求根本拿不到这种许可。只有当你确实希望监测请求到达其服务器时，才切换到**真实模式**（Real）。
+每个会话都从**模拟模式**（Simulated）开始。**模拟模式永远不会发出监测请求或通知；但它会从广告素材中的 URL 加载广告内容（VAST、图片、视频），广告服务器能够看到这些请求。选择离线模式（Offline）则什么都不加载。**监测请求永不发出这一点由代码结构本身保证，而不仅仅依靠测试：HTTP 传输层只能凭“发送许可”调用，而模拟模式和离线模式下的监测请求根本拿不到这种许可。（点击跳转的落地链接不是监测请求，但点击服务器会计为一次点击：模拟模式只有在你点击 **Follow redirects…** 并确认这一次点击后才会请求它。）只有当你确实希望监测请求到达其服务器时，才切换到**真实模式**（Real）。
 
 工具栏显示 **Offline · Simulated · Real**，每一段的提示文字都会说明该模式会加载什么、发出什么。Simulator 菜单中也有同样的选择。窗口会记住离线模式，但永远不会记住真实模式。
 
@@ -59,7 +59,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 | **广告内容**：VAST 标签与 Wrapper 请求、图片、媒体文件、Native `assetsurl`、按引用提供的素材（AdCOM `display.curl`） | **不加载**。记录为 `offline`，广告位上会说明缺少什么 | 从素材中的 URL 加载 | 从素材中的 URL 加载 |
 | **由竞价成功通知返回的广告素材**（有 `nurl` 但没有 `adm` 的出价） | 不请求 | 不请求：竞价成功通知本身是监测请求。广告位上会说明原因，切换到真实模式后才会请求 | 使用 `nurl` 的响应体作为广告素材，素材中的 URL 都挂在该请求之下 |
 | **`data:` URL 与内置示例媒体**（`ccinn-sample://`） | 在本机解码或生成 | 在本机解码或生成 | 在本机解码或生成 |
-| **点击跳转** | 记录为导航；设备上显示它本来会打开的内容（应用、应用商店或应用内浏览器） | 与 Offline 相同 | 同上；另外在开启 **Settings ▸ Network ▸ Open click-throughs in browser in Real mode** 时（默认关闭），设备上显示的网页（链接本身或出价中的备用链接）也会在 Mac 上用默认 Web 浏览器打开——即打开网页链接的那个应用，绝不会交给声明了该链接的其他应用。深度链接永远不会在 Mac 上打开。 |
+| **点击跳转** | 记录为导航；设备上显示它本来会打开的内容（应用、应用商店或应用内浏览器） | 与 Offline 相同；设备上的 **Follow redirects…** 会在确认之后发出这一次点击的链接并跟随重定向 | 同上；另外会**请求设备打开的网页（链接本身或出价中的备用链接）并跟随其 HTTP 重定向**，使用模拟设备的 User-Agent、不带 cookie；设备打开重定向的最终目标（应用商店与应用链接不会被请求）。点击服务器会把这次请求计为一次点击。在开启 **Settings ▸ Network ▸ Open click-throughs in browser in Real mode** 时（默认关闭），改由 Mac 用默认 Web 浏览器打开该网页，模拟器不再请求它——即打开网页链接的那个应用，绝不会交给声明了该链接的其他应用。深度链接永远不会在 Mac 上打开。 |
 | **你在 [Client](#client-标签页) 标签页中发送的竞价请求** | 记录为 `offline`，**不发出** | 按你输入的内容发往你填写的 URL | 按你输入的内容发往你填写的 URL |
 | **[Sync](#sync-标签页) 标签页中的 Cookie 同步运行** | 记录为 `offline`，**不发出** | 带着该窗口内存中的 Cookie 罐发出，跟随每一次重定向 | 带着该窗口内存中的 Cookie 罐发出，跟随每一次重定向 |
 | **[Prebid](#prebid-标签页) 标签页中的 Prebid.js 竞价** | 若该版本此前加载过（已缓存），Prebid.js 照常运行；各竞价方的请求记录为 `offline`，**不发出** | 每个版本从 jsDelivr 获取一次 Prebid.js；各竞价方的请求发往其端点，不带 Cookie | 与模拟模式相同 |
@@ -105,7 +105,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
     - 深度链接（`lazada://product/123`）会打开对应的应用，并显示该链接、它的路由和参数。设备下方的 **Apps** 菜单用来选择深度链接对应的应用是否已安装；未安装时会打开出价中的备用链接（Native `link.fallback`、AdCOM `urlfb`），如果没有可打开的内容，设备会说明原因。
     - Android 的 `intent://…#Intent;scheme=…;package=…;end` 链接在应用已安装时打开应用（由 `package`、`component` 或 `scheme` 指定），否则打开其 `S.browser_fallback_url`，再否则打开出价中的备用链接，最后才打开该包名在 Google Play 的页面；`scheme=https` 是普通网页，iOS 无法打开这类链接。`javascript:`、`about:` 和 `data:` 链接不会打开任何内容，`mraid.playVideo` 由 SDK 自带的播放器播放，不算跳转。
     - App Store 链接（`apps.apple.com/…/id…`、`itms-apps:`）在 iOS 上打开 App Store 页面，Google Play 链接（`play.google.com/store/apps/details?id=…`、`market:`）在 Android 上打开 Google Play；在另一个平台上它们是普通网页，或者没有任何应用能打开。
-    - 网页在应用内浏览器（SFSafariViewController、Chrome Custom Tab）中打开，显示 URL 及其参数，但不会加载页面本身。Universal Links 与 App Links 按网页打开：模拟器无法知道某个应用声明了哪些域名。`tel:`、`sms:` 和 `mailto:` 分别打开电话、信息和邮件。
+    - 网页在应用内浏览器（SFSafariViewController、Chrome Custom Tab）中打开，显示 URL 及其参数，但不会展示页面本身。真实模式下——或在模拟模式下点击浏览器中的 **Follow redirects…**（发出这一次点击之前会先确认，并且不带所粘贴请求中的标识符）——浏览器会跟随该网页的 HTTP 重定向（最多 10 次；不含 JavaScript 或 `<meta>` 跳转）：重定向到 Google Play 的点击服务器在 Android 上会打开 Google Play，以深度链接结尾的会打开对应应用，否则浏览器显示最后的 URL 及其 HTTP 状态码，或停止的原因。每一跳都是该点击在 Network 中条目的子条目；返回、Render、Reset、Lose、Offline 以及离开真实模式都会立即停止跟随。Universal Links 与 App Links 按网页打开：模拟器无法知道某个应用声明了哪些域名。`tel:`、`sms:` 和 `mailto:` 分别打开电话、信息和邮件。
     - 跳转到其他应用后，iOS 会在状态栏显示 "◀ The Daily Brief"，Android 则提供返回按钮；应用内浏览器和应用商店页面带有 Done 或关闭按钮。在发布者应用被覆盖期间，广告不在视野内：可见性计时停止、MRAID 曝光为 0、视频暂停（全屏视频也一样），直到返回为止。
     - 该点击在 Network 中的条目以及生命周期日志会说明打开了什么、原因是什么（例如 "Deep link: no installed app opens lazada: links → Fallback https://…: Opens in the in-app browser"）。
   - Open Measurement：像装有 OM SDK 的应用那样运行，验证脚本会被加载并收到会话的事件。详见 [Open Measurement](#open-measurement)。
@@ -338,7 +338,7 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
 - **Network（网络）**
   - 每个会话都从模拟模式开始（如果其窗口处于离线模式，则从离线模式开始）。这是有意不做成设置项的：真实模式只能按会话开启，并且需要确认。
   - **Request timeout（请求超时）**：5、10、15、30 或 60 秒，默认 15 秒。
-  - **Open click-throughs in browser in Real mode（真实模式下在浏览器中打开点击跳转）**：默认关闭。关闭时，点击跳转只会被记录。
+  - **Open click-throughs in browser in Real mode（真实模式下在浏览器中打开点击跳转）**：默认关闭，此时真实模式会在设备上跟随点击跳转。开启后，改由默认浏览器打开并跟随。
 
 ## 从源码构建
 
@@ -349,7 +349,7 @@ git clone https://github.com/whiteCcinn/ccinnopenrtb.git && cd ccinnopenrtb
 swift build                          # Debug 构建
 swift test                           # 单元测试、渲染器测试与端到端验收测试
 scripts/build-app.sh --open          # 构建 dist/CcinnOpenRTB.app 并启动
-scripts/package-release.sh 1.8.1     # 在 dist/ 中生成通用架构 .app、.zip、.dmg 与校验和
+scripts/package-release.sh 1.9.0     # 在 dist/ 中生成通用架构 .app、.zip、.dmg 与校验和
 ```
 
 应用包的 `Info.plist` 即 `Resources/Info.plist`，版本号由构建脚本写入。它允许明文 http（见 [SECURITY.md](SECURITY.md)）：打包后的应用受 App Transport Security 约束，`swift run` 则不受约束，因此由测试检查该文件。

@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-01
+
+### Added
+
+- **Click-through redirects in Real mode.** The in-app browser now follows its page's HTTP redirects, as a phone's does, and the device opens what they end on: a click server (`https://jump…/click/…`) that redirects to Google Play opens Google Play on Android, one that ends on `market:`, `intent:` or a deep link opens what the device would open for it, and otherwise the browser shows the last URL and its HTTP status, or why it stopped. Each hop is a child of the click's Network entry, with the simulated device's User-Agent and no cookies; a store's page and an app's link are not requested. JavaScript and `<meta>` redirects are not followed.
+  - **Simulated mode: Follow redirects…** in the in-app browser asks, naming the host, and then sends that one click's link and follows it; the ad's trackers stay unsent, and the pasted request's identifiers are sent as `-1`. Without it Simulated requests nothing, and Offline never does.
+  - **A click in Real mode now requests the landing link, which a click server counts as a click.** With "Open click-throughs in browser in Real mode" on, the Mac's browser opens and follows the link instead, and the simulator does not request it.
+  - The Real-mode confirmation lists the click-through hosts, and the click trackers of image banners and the trackers of VAST icons, which it left out.
+
 ## [1.8.1] - 2026-12-01
 
 ### Fixed
@@ -152,7 +161,8 @@ First public release.
 - **Check for Updates…** in the app menu, a quiet daily check that can be turned off, **Skip This Version**, and **Download & Open**, which verifies the disk image against the release's `SHA256SUMS.txt`. Project links in the Help menu and the About window.
 - Launch arguments for checks: `--sample`, `--device`, `--placement`, `--mode offline|simulated|real`, `--landscape`, `--folded`, `--spanned`, `--visibility`, `--zoom`, `--no-render`, `--snapshot <file.png>` (the current video frame and any sheet drawn in; `--snapshot-delay`, `--quit-after-snapshot`), `--export-har <file.har>`, `--open-network`, `--demo-network`, `--snapshot-network <file.png>` (with `--network-layout`, `--network-select`) and `--no-update-check`.
 
-[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.6.0...v1.7.0

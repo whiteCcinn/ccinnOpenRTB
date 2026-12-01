@@ -55,7 +55,8 @@ enum DispatchPolicy {
     /// - Offline is Simulated tracking plus offline content: trackers are recorded whatever `mode` says.
     /// - A bid request the user sends (the Client tab) or a sync the user runs (the Sync tab) is no tracker: sent in either
     ///   mode, recorded and not sent when Offline.
-    /// - Navigation and creative requests are never sent by the monitor.
+    /// - Creative requests are never sent by the monitor, and a dispatched navigation is only recorded: following one is
+    ///   `NetworkMonitor.followNavigation`, with a `permit` of its own.
     static func action(for category: TrackerCategory, isScript: Bool, mode: TrackingMode, offline: Bool = false,
                        destination: Destination = .remote) -> DispatchAction {
         switch category {
@@ -81,9 +82,14 @@ enum DispatchPolicy {
     }
 
     /// A permit for the next hop of a chain, re-checked against the mode and Offline at that moment: switching back to
-    /// Simulated stops a tracker's redirect chain before its next hop, and going Offline stops any chain.
+    /// Simulated stops a tracker's redirect chain before its next hop, and going Offline stops any chain. A click-through
+    /// is followed in Real mode, or when the user confirmed this one (`userConfirmed`, which permits nothing else): a click
+    /// server counts a click.
     static func permit(for category: TrackerCategory, isScript: Bool, mode: TrackingMode, offline: Bool = false,
-                       destination: Destination = .remote) -> SendPermit? {
+                       destination: Destination = .remote, userConfirmed: Bool = false) -> SendPermit? {
+        if category == .navigation {
+            return !offline && (mode == .real || userConfirmed) ? SendPermit(category: category, mode: mode) : nil
+        }
         if case let .send(permit) = action(for: category, isScript: isScript, mode: mode, offline: offline, destination: destination) {
             return permit
         }

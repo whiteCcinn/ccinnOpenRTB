@@ -14,6 +14,8 @@ struct AppJumpView: View {
     /// Where Back returns to.
     let publisherApp: String
     let onBack: () -> Void
+    /// Simulated mode: ask to follow the browser's page (`nil`: not offered).
+    var onFollow: (() -> Void)?
 
     var body: some View {
         screen
@@ -31,8 +33,8 @@ struct AppJumpView: View {
             StoreScreen(page: page, platform: foreground.platform, usedFallback: foreground.usedFallback,
                         showsClose: !(foreground.platform == .apple && foreground.jumpedToAnotherApp), insets: insets, onBack: onBack)
         case let .browser(page):
-            InAppBrowserScreen(page: page, platform: foreground.platform, usedFallback: foreground.usedFallback, openedOnMac: foreground.openedOnMac,
-                               insets: insets, onBack: onBack)
+            InAppBrowserScreen(page: page, platform: foreground.platform, usedFallback: foreground.usedFallback,
+                               status: BrowserStatus(foreground), clickedURL: foreground.clickedURL, insets: insets, onBack: onBack, onFollow: onFollow)
         case let .system(app, target):
             SystemAppScreen(app: app, target: target, insets: insets, onBack: onBack)
         }
@@ -321,18 +323,26 @@ private struct InAppBrowserScreen: View {
     let page: WebPage
     let platform: DevicePlatform
     let usedFallback: Bool
-    let openedOnMac: Bool
+    let status: BrowserStatus
+    let clickedURL: String?
     let insets: EdgeInsets
     let onBack: () -> Void
+    let onFollow: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    status
+                    statusLine
+                    if let onFollow {
+                        Button("Follow redirects…", action: onFollow)
+                            .buttonStyle(.bordered)
+                            .help("Send this click's link and follow its redirects, after a confirmation")
+                    }
                     FallbackBadge(visible: usedFallback)
-                    LinkDetails(rows: [("Landing page", page.url), ("Host", page.host)] + LinkDetails.parameters(page.parameters))
+                    LinkDetails(rows: [("Landing page", page.url), ("Host", page.host)] + (clickedURL.map { [("Clicked link", $0)] } ?? [])
+                        + LinkDetails.parameters(page.parameters))
                 }
                 .padding(16)
                 .padding(.leading, insets.leading)
@@ -371,12 +381,46 @@ private struct InAppBrowserScreen: View {
         .overlay(alignment: .bottom) { MockPalette.separator.frame(height: 0.5) }
     }
 
-    private var status: some View {
+    private var statusLine: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: openedOnMac ? "safari" : "globe").font(.system(size: 22)).foregroundStyle(.secondary)
-            Text(openedOnMac ? "Opened in your Mac's default browser too (Real mode)." : "The landing page is not loaded in the simulator.")
+            if status.isWorking {
+                ProgressView().controlSize(.small).frame(width: 22, height: 22)
+            } else {
+                Image(systemName: status.symbol).font(.system(size: 22)).foregroundStyle(.secondary)
+            }
+            Text(status.text)
                 .font(.system(size: 14))
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// What the in-app browser says about its page.
+struct BrowserStatus: Equatable {
+    var text: String
+    var symbol: String
+    var isWorking = false
+
+    init(_ foreground: DeviceForeground) {
+        switch foreground.load {
+        case .following:
+            (text, symbol, isWorking) = ("Following redirects…", "globe", true)
+        case let .page(status, redirects):
+            (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)). It is not shown in the simulator.", "globe")
+        case let .stopped(reason, redirects):
+            (text, symbol) = ("Stopped\(Self.after(redirects)): \(reason)", "exclamationmark.triangle")
+        case nil where foreground.openedOnMac:
+            (text, symbol) = ("Opened in your Mac's default browser too (Real mode).", "safari")
+        case nil:
+            (text, symbol) = ("The landing page is not loaded in the simulator. Real mode follows its redirects.", "globe")
+        }
+    }
+
+    private static func after(_ redirects: Int) -> String {
+        switch redirects {
+        case 0: ""
+        case 1: " after 1 redirect"
+        default: " after \(redirects) redirects"
         }
     }
 }

@@ -19,8 +19,9 @@ struct TrackerHostsTests {
                               eventTrackers: [NativeEventTracker(event: 2, method: 1, url: "https://view.native.example/v")])
         let summary = TrackerHosts.summary(candidate: candidate, native: native, vastDocuments: [], resolved: nil)
         #expect(summary.hosts.map(\.name) == ["bill.dsp.example", "click.example", "imp.native.example", "js.adcom.example",
-                                              "js.native.example", "loss.dsp.example", "view.adcom.example", "view.native.example",
-                                              "win.dsp.example"])
+                                              "js.native.example", "l.example", "landing.example", "loss.dsp.example", "view.adcom.example",
+                                              "view.native.example", "win.dsp.example"])
+        #expect(summary.hosts.first { $0.name == "landing.example" }?.kinds == [TrackerHosts.clickThroughKind])
         #expect(summary.hosts.first { $0.name == "click.example" }?.count == 2)
         #expect(summary.hosts.first { $0.name == "view.adcom.example" }?.kinds == ["impression"])
         #expect(summary.notes.contains { $0.contains("the creative's own scripts") }, "scripts may make requests no list can know")
@@ -90,6 +91,39 @@ struct TrackerHostsTests {
         let afterRender = TrackerHosts.summary(candidate: candidate, native: nil, vastDocuments: [document], resolved: resolved)
         #expect(afterRender.hosts.map(\.name) == ["bill.dsp.example", "imp.inline.example", "loss.dsp.example", "mrc.example", "pod.example"])
         #expect(afterRender.notes.isEmpty)
+    }
+
+    /// Real mode follows click-throughs: their hosts are listed, whoever declares them; what no browser opens is not a host.
+    @Test func clickThroughHostsAreListed() throws {
+        func hosts(_ summary: TrackerHosts.Summary) -> [String] {
+            summary.hosts.filter { $0.kinds.contains(TrackerHosts.clickThroughKind) }.map(\.name)
+        }
+        let native = NativeAd(assets: [NativeAsset(id: 1, content: .title(text: "x"), link: AdLink(url: "https://asset.example/"))],
+                              link: AdLink(url: "lazada://p", fallback: "https://fallback.example/"))
+        #expect(hosts(TrackerHosts.summary(candidate: Fixtures.candidate(.native("{}"), format: .native), native: native, vastDocuments: [],
+                                           resolved: nil)) == ["asset.example", "fallback.example"])
+
+        var ad = RendererFixtures.linearAd(clickThrough: "https://video.example/c", companions: [
+            VASTCompanion(width: 1, height: 1, resources: [.staticResource(url: "https://c.example/i.png", creativeType: "image/png")],
+                          clickThrough: "https://companion.example/c"),
+        ])
+        ad.icons = [VASTIcon(program: "AdChoices", width: 1, height: 1, resources: [], clickThrough: "https://icon.example/",
+                             clickTrackings: ["https://iconclick.example/"], viewTrackings: ["https://iconview.example/"])]
+        let video = Fixtures.candidate(.vast(.xml("<VAST/>")), format: .video)
+        #expect(hosts(TrackerHosts.summary(candidate: video, native: nil, vastDocuments: [], resolved: ResolvedVAST(ads: [ad])))
+            == ["companion.example", "icon.example", "video.example"])
+        let kinds = Dictionary(uniqueKeysWithValues: TrackerHosts.summary(candidate: video, native: nil, vastDocuments: [],
+                                                                          resolved: ResolvedVAST(ads: [ad])).hosts.map { ($0.name, $0.kinds) })
+        #expect(kinds["iconclick.example"] == ["click"] && kinds["iconview.example"] == ["event"])
+        let xml = "<VAST version=\"3.0\"><Ad><InLine><AdSystem>a</AdSystem><AdTitle>t</AdTitle><Creatives><Creative><Linear><Duration>00:00:05</Duration>"
+            + "<VideoClicks><ClickThrough>https://inline.example/c</ClickThrough></VideoClicks></Linear></Creative></Creatives></InLine></Ad></VAST>"
+        let document = try #require(VASTParser.parse(xml).document)
+        #expect(hosts(TrackerHosts.summary(candidate: video, native: nil, vastDocuments: [document], resolved: nil)) == ["inline.example"])
+
+        let banner = ImageBanner(imageURL: "https://img.example/b.png", link: AdLink(url: "https://banner.example/", clickTrackers: ["https://trkr.example/"]))
+        let summary = TrackerHosts.summary(candidate: Fixtures.candidate(.image(banner)), native: nil, vastDocuments: [], resolved: nil)
+        #expect(hosts(summary) == ["banner.example"])
+        #expect(summary.hosts.first { $0.name == "trkr.example" }?.kinds == ["click"])
     }
 
     @Test func adcomAndNativeEventNumberingsAreNotConfused() {

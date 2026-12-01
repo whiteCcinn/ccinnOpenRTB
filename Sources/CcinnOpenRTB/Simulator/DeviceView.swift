@@ -202,12 +202,18 @@ private struct AppJumpLayer: View {
     let session: AdSession
     let layout: ScreenLayout
 
+    /// Offered only for a page Simulated mode has not requested.
+    private var onFollow: (() -> Void)? {
+        guard session.canFollowRedirects else { return nil }
+        return { session.requestFollowRedirects() }
+    }
+
     var body: some View {
         let area = Self.area(in: layout)
         ZStack(alignment: .bottom) {
             if let foreground = session.foreground {
                 AppJumpView(foreground: foreground, layout: layout, size: area.size, publisherApp: MockAppNames.publisher(for: session.placement),
-                            onBack: session.returnToApp)
+                            onBack: session.returnToApp, onFollow: onFollow)
                     .transition(.move(edge: .trailing))
             }
             if let notice = session.clickThroughNotice {

@@ -139,6 +139,14 @@ public enum ClickThroughResolver {
         return ClickThroughResolution(screen: nil, steps: steps, usedFallback: false)
     }
 
+    /// Whether the device, not its browser, opens `url`: any scheme but http(s), and a store's page on its own platform.
+    public static func leavesBrowser(_ url: String, platform: DevicePlatform) -> Bool {
+        let link = Link(url)
+        guard link.scheme == "http" || link.scheme == "https" else { return true }
+        if case .browser = web(link, platform: platform).screen { return false }
+        return true
+    }
+
     private struct Attempt {
         var screen: ClickThroughScreen?
         var steps: [String]
