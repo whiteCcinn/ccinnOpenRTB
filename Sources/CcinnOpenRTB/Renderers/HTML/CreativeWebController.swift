@@ -40,6 +40,8 @@ final class CreativeWebController: NSObject {
         var document: String
         /// The MRAID container to inject (`nil`: no MRAID, e.g. companions and script trackers).
         var mraid: MRAIDEnvironment?
+        /// The device's screen as it is held; `nil`: upright.
+        var screen: CreativeScreen?
         var blocksNetwork: Bool
         var disableScroll: Bool
         /// Network parent of the creative's requests (the markup's entry, when it was fetched).
@@ -84,6 +86,9 @@ final class CreativeWebController: NSObject {
     private var awaitingInitialLoad = false
     private var initialNavigation: WKNavigation?
     private var controllerName = ""
+    /// This load's device global (random), and the screen it was told.
+    private var deviceController = ""
+    private var screen: CreativeScreen?
     /// The MRAID geometry and exposure the page has, or gets once its script is there.
     private var geometry: MRAIDGeometry?
     private var exposure = 0.0
@@ -193,6 +198,13 @@ final class CreativeWebController: NSObject {
         userContent.removeAllContentRuleLists()
         userContent.addUserScript(WKUserScript(source: CreativeScripts.instrumentation(nonce: bridgeNonce), injectionTime: .atDocumentStart,
                                                forMainFrameOnly: false, in: .page))
+        if let device = host?.device {
+            deviceController = "__ccinnDevice_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            let held = content.screen ?? CreativeScreen(device: device)
+            screen = held
+            userContent.addUserScript(WKUserScript(source: CreativeDeviceScript.source(device: device, screen: held, controller: deviceController),
+                                                   injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        }
         if let device = host?.device, device.maxTouchPoints > 0 {
             userContent.addUserScript(WKUserScript(source: TouchEmulation.script(nonce: bridgeNonce, maxTouchPoints: device.maxTouchPoints),
                                                    injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
@@ -268,8 +280,22 @@ final class CreativeWebController: NSObject {
 
     private static let layoutLimit = 0.5
 
+    /// The device turned, folded or spanned: `screen`, its orientation and `orientationchange`.
+    func updateScreen(_ next: CreativeScreen) {
+        guard !deviceController.isEmpty, next != screen else { return }
+        screen = next
+        tellScreen(next)
+    }
+
+    private func tellScreen(_ screen: CreativeScreen) {
+        guard !tornDown else { return }
+        let script = "const device = window[\(JSLiteral.string(deviceController))]; if (device) { device.turn(screen); }"
+        webView.callAsyncJavaScript(script, arguments: ["screen": screen.argument], in: nil, in: .page, completionHandler: nil)
+    }
+
     /// What changed while the document loaded (its script answers only from the document's start), then `ready`.
     private func becomeReady() {
+        if let screen { tellScreen(screen) }
         if let geometry { callController("setGeometry(geometry)", arguments: ["geometry": geometry.argument]) }
         callController("update(update)", arguments: ["update": ["exposure": exposure]])
         callController("ready()")

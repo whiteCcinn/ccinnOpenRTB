@@ -51,9 +51,13 @@ struct MRAIDEnvironment: Equatable, Codable, Sendable {
     /// Banner placements must not scroll.
     var disableScroll: Bool
 
-    static let supportedFeatures: [String: Bool] = [
-        "sms": false, "tel": false, "calendar": false, "storePicture": false, "inlineVideo": true, "vpaid": false, "location": false,
-    ]
+    /// `sms` and `tel` links open the system's app on a phone; tablets and TVs have none.
+    static func supportedFeatures(on device: DeviceProfile) -> [String: Bool] {
+        let phone = device.family != .ctv && device.family != .tablet
+        return [
+            "sms": phone, "tel": phone, "calendar": false, "storePicture": false, "inlineVideo": true, "vpaid": false, "location": false,
+        ]
+    }
 
     init(request: RenderRequest) {
         let device = request.device
@@ -73,7 +77,7 @@ struct MRAIDEnvironment: Equatable, Codable, Sendable {
         defaultPosition = MRAIDRect(x: x.rounded(), y: y.rounded(), width: adWidth, height: adHeight)
         exposedPercentage = Self.percentage(request.visibleFraction)
         orientation = request.landscape ? "landscape" : "portrait"
-        supports = Self.supportedFeatures
+        supports = Self.supportedFeatures(on: device)
         // MRAID 3.0 §3.2: the publisher's app, never the advertiser's bid.bundle.
         appID = request.publisherAppBundle ?? request.placement.simulatedAppBundle
         disableScroll = !interstitial
@@ -81,6 +85,10 @@ struct MRAIDEnvironment: Equatable, Codable, Sendable {
 
     var geometry: MRAIDGeometry {
         MRAIDGeometry(screenSize: screenSize, maxSize: maxSize, defaultPosition: defaultPosition, orientation: orientation)
+    }
+
+    func screen(on device: DeviceProfile) -> CreativeScreen {
+        CreativeScreen(device: device, width: screenSize.width, height: screenSize.height, landscape: orientation == "landscape")
     }
 
     static func isInterstitial(_ placement: Placement) -> Bool {

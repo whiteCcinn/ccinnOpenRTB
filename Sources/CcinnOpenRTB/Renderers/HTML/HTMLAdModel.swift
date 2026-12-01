@@ -86,7 +86,7 @@ final class HTMLAdModel {
         // Open Measurement on: the OM service is in the creative's web view, so its own verification scripts find it.
         let openMeasurement = host?.openMeasurement
         controller.load(CreativeWebController.Content(document: HTMLDocumentBuilder.document(for: markup), mraid: environment,
-                                                      blocksNetwork: blocksNetwork, disableScroll: environment.disableScroll,
+                                                      screen: environment.screen(on: request.device), blocksNetwork: blocksNetwork, disableScroll: environment.disableScroll,
                                                       networkParentID: request.markupRequestID, source: source,
                                                       openMeasurement: openMeasurement == nil ? nil : OMServiceConfiguration()))
         openMeasurement?.attachCreative(controller)
@@ -96,6 +96,7 @@ final class HTMLAdModel {
     func follow(_ request: RenderRequest) {
         guard !isTornDown else { return }
         let environment = MRAIDEnvironment(request: request)
+        controller.updateScreen(environment.screen(on: request.device))
         controller.updateGeometry(environment.geometry)
         controller.updateExposure(environment.exposedPercentage)
     }

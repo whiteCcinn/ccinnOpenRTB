@@ -117,7 +117,8 @@ struct CreativeWebViewTests {
         #expect(ready)
         let events = try await harness.evaluate("return window.__events.map(function (e) { return e[0]; })") as? [String] ?? []
         #expect(events.prefix(4) == ["stateChange", "ready", "viewableChange", "exposureChange"], "\(events)")
-        #expect(try await harness.evaluate("return mraid.supports('sms')") as? Bool == false)
+        #expect(try await harness.evaluate("return mraid.supports('sms')") as? Bool == true, "sms: opens the phone's Messages")
+        #expect(try await harness.evaluate("return mraid.supports('calendar')") as? Bool == false)
         #expect(try await harness.evaluate("return mraid.supports('inlineVideo')") as? Bool == true)
         #expect(harness.host.logs.contains { $0.origin == "MRAID" && $0.message.hasPrefix("mraid.getVersion() → \"3.0\"") })
     }
