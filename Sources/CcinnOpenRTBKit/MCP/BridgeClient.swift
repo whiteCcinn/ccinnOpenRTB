@@ -208,7 +208,7 @@ public final class BridgeClient: MCPBackend {
             defer { state.nextID &+= 1 }
             return JSONRPCID.number(state.nextID)
         }
-        func giveUp(_ problem: BridgeProblem) {
+        @Sendable func giveUp(_ problem: BridgeProblem) {
             guard let waiting = link.state.withLock({ $0.waiting.removeValue(forKey: id) }) else { return }
             connection.send(JSONRPCMessage.notification(BridgeProtocol.cancel, ["id": id.json]))
             waiting.resume(returning: .failure(problem))

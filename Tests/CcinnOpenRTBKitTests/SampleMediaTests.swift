@@ -94,7 +94,7 @@ struct SampleMediaGenerationTests {
     @Test(arguments: ["game-icon", "game-1", "game-2", "game-3"])
     func theGamesPicturesAreTheSameWhenDrawnAtOnce(name: String) throws {
         let spec = try #require(SampleImageSpec(name: name))
-        func pixels() -> Data? { SampleImageRenderer.render(spec)?.dataProvider?.data as Data? }
+        @Sendable func pixels() -> Data? { SampleImageRenderer.render(spec)?.dataProvider?.data as Data? }
         let alone = try #require(pixels())
         let different = OSAllocatedUnfairLock(initialState: 0)
         DispatchQueue.concurrentPerform(iterations: 24) { _ in
