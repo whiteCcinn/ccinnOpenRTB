@@ -94,7 +94,7 @@ final class AgentBoard {
     func load() {
         guard !isLoaded else { return }
         isLoaded = true
-        guard let store, retentionDays() > 0 else { return }
+        guard let store, retentionDays() > 0 else { return save() }
         // Windows are numbered anew in every run: an `S1` of an earlier one is another window now.
         let kept = store.load().map { question in
             var question = question
@@ -102,6 +102,12 @@ final class AgentBoard {
             return question
         }
         questions = (kept + questions).suffix(Self.capacity)
+        dropOld()
+    }
+
+    /// Forgets what is no longer kept, on disk too.
+    func clean() {
+        load()
         dropOld()
     }
 
@@ -252,7 +258,8 @@ final class AgentBoard {
     /// What is older than conversations are kept goes.
     private func dropOld() {
         let days = retentionDays()
-        guard days > 0 else { return }
+        // Nothing is kept: what an earlier setting did goes.
+        guard days > 0 else { return save() }
         let oldest = now().addingTimeInterval(-Double(min(days, 36_500)) * 86_400)
         let kept = questions.filter { $0.askedAt >= oldest }
         guard kept.count != questions.count else { return }
