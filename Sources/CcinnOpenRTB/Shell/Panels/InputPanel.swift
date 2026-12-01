@@ -68,9 +68,10 @@ struct InputPanel: View {
             StatusLine(session: session)
         }
         .focusedSceneValue(\.inputWorkspace, workspace)
-        .onAppear { tab = storedTab }
+        // A file opened before the panel appeared counts for more than the tab shown last time.
+        .onAppear { if workspace.reveal == nil { tab = storedTab } }
         .onChange(of: tab) { _, tab in storedTab = tab }
-        .onChange(of: workspace.reveal) { _, reveal in
+        .onChange(of: workspace.reveal, initial: true) { _, reveal in
             if let reveal { tab = reveal.side == .request ? .request : .response }
         }
     }

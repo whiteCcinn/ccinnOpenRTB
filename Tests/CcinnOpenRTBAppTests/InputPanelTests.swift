@@ -221,11 +221,23 @@ struct InputPanelTests {
         let panel = PanelWindow()
         defer { panel.close() }
         let request = #"{"id":"r1","imp":[{"id":"1","banner":{}}]}"#
+        #expect(await panel.waitForEditor() != nil)
         try await withFile("request.json", request) { url in
             panel.workspace.open([url], into: .request, of: panel.session)
             #expect(await Wait.until(timeout: .seconds(60)) { panel.session.requestText == request })
         }
         #expect(panel.session.responseText.isEmpty)
+        #expect(await panel.waitForEditor("Bid request") != nil)
+    }
+
+    /// Opened before the panel was drawn: its tab is the one shown.
+    @Test func aFileOpenedBeforeThePanelAppearsShowsItsTab() async throws {
+        let panel = PanelWindow()
+        defer { panel.close() }
+        try await withFile("request.json", "{}") { url in
+            panel.workspace.open([url], into: .request, of: panel.session)
+            #expect(await Wait.until(timeout: .seconds(60)) { panel.workspace.reveal != nil })
+        }
         #expect(await panel.waitForEditor("Bid request") != nil)
     }
 
