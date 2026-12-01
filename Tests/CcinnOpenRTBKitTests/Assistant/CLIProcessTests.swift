@@ -81,7 +81,7 @@ struct CLIProcessTests {
         echo $$ > "\(fake.path("leader"))"
         wait
         """)
-        let process = CLIProcess(CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(600), grace: .seconds(30))) { _ in }
+        let process = CLIProcess(CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(60), grace: .seconds(30))) { _ in }
         async let running = process.run()
         let fake = fake
         #expect(await settles { fake.read("leader") != nil && fake.read("child") != nil && fake.read("grandchild") != nil })
@@ -99,7 +99,7 @@ struct CLIProcessTests {
         echo $$ > "\(fake.path("leader"))"
         while :; do sleep 1; done
         """)
-        let process = CLIProcess(CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(600), grace: .milliseconds(200))) { _ in }
+        let process = CLIProcess(CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(60), grace: .milliseconds(200))) { _ in }
         async let running = process.run()
         let fake = fake
         #expect(await settles { fake.read("leader")?.isEmpty == false })
@@ -109,7 +109,7 @@ struct CLIProcessTests {
 
     @Test func cancellingTheTaskStopsIt() async throws {
         let path = try fake.script("slow", "echo $$ > \"\(fake.path("leader"))\"; sleep 600")
-        let task = Task { await CLIProcess.output(of: CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(600), grace: .milliseconds(200))).outcome }
+        let task = Task { await CLIProcess.output(of: CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(60), grace: .milliseconds(200))).outcome }
         let fake = fake
         #expect(await settles { fake.read("leader")?.isEmpty == false })
         task.cancel()
@@ -147,10 +147,19 @@ struct CLIProcessTests {
         }
     }
 
+    /// A command that ends by itself takes what it left in its group with it.
+    @Test func whatACommandLeavesRunningEndsWithIt() async throws {
+        let (outcome, text) = try await run("sleep 600 >/dev/null 2>&1 & echo $! > \"\(fake.path("child"))\"; echo answer")
+        #expect(outcome.end == .exited(0))
+        #expect(text == "answer\n")
+        let child = try #require(fake.read("child").flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
+        #expect(await settles(.seconds(30)) { !processExists(child) })
+    }
+
     @Test func quittingEndsWhatRuns() async throws {
         let path = try fake.script("stubborn", "trap '' TERM; echo $$ > \"\(fake.path("leader"))\"; while :; do sleep 1; done")
         let commands = CLIRunningCommands()
-        let process = CLIProcess(CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(600)), running: commands) { _ in }
+        let process = CLIProcess(CLICommand(executable: path, environment: ["PATH": "/usr/bin:/bin"]), limits: CLILimits(time: .seconds(60)), running: commands) { _ in }
         async let running = process.run()
         let fake = fake
         #expect(await settles { fake.read("leader")?.isEmpty == false })

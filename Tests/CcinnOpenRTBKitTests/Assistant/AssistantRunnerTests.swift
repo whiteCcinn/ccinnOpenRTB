@@ -195,9 +195,10 @@ struct AssistantRunnerTests {
 
     @Test func aHungCommandEndsAtTheTimeLimitWithWhatItSaid() async throws {
         let path = try fake.claude(lines([ClaudeLines.start, ClaudeLines.delta("half")]) + "trap '' TERM; sleep 600")
-        let events = await ask(path, time: .milliseconds(1_500))
+        // Long enough for a starved runner to start a shell.
+        let events = await ask(path, time: .seconds(6))
         #expect(events.text == "half")
-        #expect(events.failure == .timedOut(seconds: 1))
+        #expect(events.failure == .timedOut(seconds: 6))
     }
 
     @Test func aCommandThatStaysAfterItsLastWordDoesNotHoldTheAnswer() async throws {

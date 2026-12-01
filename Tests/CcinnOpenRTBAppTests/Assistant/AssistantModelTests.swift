@@ -194,6 +194,8 @@ struct AssistantModelTests {
         await harness.ask("And now?")
         for value in values { #expect(harness.runner.requests[1].prompt.contains(value), "\(value)") }
         #expect(harness.model.includesIdentifiers == false, "for that question only")
+        let kept = try #require(await harness.library.store.load().conversations.first)
+        for value in values { #expect(kept.evidence?.contains(value) == false, "\(value)") }
         // The next question neither has them nor repeats the answer that had.
         await harness.ask("And then?")
         for value in values { #expect(!harness.runner.requests[2].prompt.contains(value), "\(value)") }
