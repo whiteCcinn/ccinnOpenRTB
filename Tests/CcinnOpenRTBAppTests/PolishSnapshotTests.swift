@@ -95,8 +95,6 @@ struct PolishSnapshotTests {
 
     @Test func panels() async throws {
         let harness = try await session("ortb26-vast30-skippable", render: true)
-        try await everySize("macros") { MacrosPane(session: harness.session) }
-        try await everySize("inspector") { InspectorPane(session: harness.session) }
         let sync = SyncModel(target: harness.session)
         try await everySize("sync") { SyncPane(sync: sync) }
         let cache = TemporaryDirectory()
@@ -120,6 +118,37 @@ struct PolishSnapshotTests {
         try await everySize("tabs", height: 300) {
             InputPanel(session: harness.session, client: client, sync: sync, prebid: prebid)
         }
+    }
+
+    @Test func inspector() async throws {
+        let waiting = try await session("ortb26-vast30-skippable")
+        _ = await Wait.until(timeout: .seconds(20)) { waiting.session.inspectedVAST != nil }
+        try await everySize("inspector-waiting") { InspectorPane(session: waiting.session) }
+        for (name, sample) in [("video", "ortb26-vast30-skippable"), ("native", "ortb26-native12-eventtrackers")] {
+            let harness = try await session(sample, render: true)
+            harness.session.fireManually(.rendered)
+            harness.session.fireManually(.viewable(.mrc50))
+            if harness.session.isVAST {
+                harness.session.fireManually(.video(.start, adIndex: 0))
+                harness.session.fireManually(.video(.firstQuartile, adIndex: 0))
+            }
+            await harness.waitUntilSettled()
+            try await everySize("inspector-\(name)", height: 900) { InspectorPane(session: harness.session) }
+        }
+    }
+
+    @Test func macros() async throws {
+        let harness = try await session("ortb26-vast30-skippable", render: true)
+        try await everySize("macros") { MacrosPane(session: harness.session) }
+        harness.session.macros.clearingPrice = "7.10"
+        harness.session.macros.seatID = "another-seat"
+        harness.session.macros.minimumToWin = "abc"
+        harness.session.macros.customMacros = [MacroEntry(key: "CAMPAIGN", value: "summer")]
+        harness.session.macros.requestValues[1].value = "other.example.com"
+        harness.session.macros.requestValues[2].value = "https://other.example.com/a-long-page-address/that-does-not-fit"
+        harness.session.macros.requestValues.remove(at: 4)
+        harness.session.macros.deterministic = true
+        try await everySize("macros-changed", height: 1500) { MacrosPane(session: harness.session) }
     }
 
     @Test func settings() async throws {

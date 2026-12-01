@@ -67,11 +67,8 @@ struct InspectorPane: View {
         let nodes = InspectorTree.build(candidate: rendered?.candidate ?? candidate, native: rendered?.native ?? session.inspectedNative,
                                         vastDocument: session.inspectedVAST, resolved: rendered?.vast)
         return VSplitView {
-            List(nodes, children: \.children) { node in
-                InspectorRow(node: node)
-            }
-            .listStyle(.inset(alternatesRowBackgrounds: true))
-            .frame(minHeight: 160, maxHeight: .infinity)
+            InspectorOutlineView(nodes: nodes, firings: session.inspectorFirings(of: candidate))
+                .frame(minHeight: 160, maxHeight: .infinity)
             let contentHosts = session.contactedContentHosts
             if !contentHosts.isEmpty {
                 ScrollView {
@@ -83,33 +80,6 @@ struct InspectorPane: View {
                 IssuesList(issues: session.issues)
                     .frame(minHeight: 80, idealHeight: 180, maxHeight: 360)
             }
-        }
-    }
-}
-
-private struct InspectorRow: View {
-    let node: InspectorNode
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: node.symbol)
-                .font(.caption)
-                .foregroundStyle(Theme.accent)
-                .frame(width: 16)
-            Text(node.title).fontWeight(node.children == nil ? .regular : .medium)
-            if let detail = node.detail, !detail.isEmpty {
-                Text(detail)
-                    .font(Theme.monospacedSmall)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-            }
-        }
-        .help(node.detail ?? node.title)
-        .contextMenu {
-            if let detail = node.detail { Button("Copy Value") { Pasteboard.copy(detail) } }
-            Button("Copy Title") { Pasteboard.copy(node.title) }
         }
     }
 }
