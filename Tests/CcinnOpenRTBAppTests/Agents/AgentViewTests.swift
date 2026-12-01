@@ -48,7 +48,7 @@ struct AgentViewTests {
         let session = await stage.userSession()
         let (bridge, files) = try bridge(stage)
         defer { bridge.stop(); try? FileManager.default.removeItem(at: files.directory); UserDefaults.standard.removePersistentDomain(forName: "agents.views") }
-        let client = BridgeClient(files: files)
+        let client = BridgeClient(files: files, helloSeconds: 60)
         client.clientConnected(MCPClientInfo(name: "claude-code", version: "2.1.0"))
         _ = await client.call("list_sessions", arguments: [:])
         _ = stage.board.ask("Can the tracking of this delivery report? ${NO_SUCH} looks odd in the billing notice.", evidence: "…", session: "S1")
@@ -78,7 +78,7 @@ struct AgentViewTests {
         _ = await stage.userSession()
         let (bridge, files) = try bridge(stage)
         defer { bridge.stop(); try? FileManager.default.removeItem(at: files.directory); UserDefaults.standard.removePersistentDomain(forName: "agents.views") }
-        let client = BridgeClient(files: files)
+        let client = BridgeClient(files: files, helloSeconds: 60)
         client.clientConnected(MCPClientInfo(name: "claude-code", version: "2.1.0"))
         _ = await client.call("check_trackers", arguments: [:])
         let defaults = try #require(UserDefaults(suiteName: "agents.views"))

@@ -29,16 +29,18 @@ public final class BridgeConnection: Sendable {
     private let state: OSAllocatedUnfairLock<State>
     private let onEvent: @Sendable (Event) -> Void
     private let outputLimit: Int
+    private let lastWordsSeconds: Double
 
     /// Takes over `descriptor`; events come one at a time, from the connection's own queue, once `start` is called.
     public init(descriptor: Int32, messageLimit: Int = AgentLimits.messageBytes, outputLimit: Int = AgentLimits.pendingOutputBytes,
-                onEvent: @escaping @Sendable (Event) -> Void) {
+                lastWordsSeconds: Double = BridgeConnection.lastWordsSeconds, onEvent: @escaping @Sendable (Event) -> Void) {
         UnixSocket.prepare(descriptor)
         peerProcess = UnixSocket.peerProcess(of: descriptor)
         let queue = DispatchQueue(label: "io.github.whiteccinn.ccinnopenrtb.agents", qos: .userInitiated)
         self.queue = queue
         self.onEvent = onEvent
         self.outputLimit = outputLimit
+        self.lastWordsSeconds = lastWordsSeconds
         state = OSAllocatedUnfairLock(initialState: State(framer: LineFramer(maxLineBytes: messageLimit)))
         channel = DispatchIO(type: .stream, fileDescriptor: descriptor, queue: queue) { _ in Darwin.close(descriptor) }
         channel.setLimit(lowWater: 1)
@@ -81,7 +83,7 @@ public final class BridgeConnection: Sendable {
     }
 
     /// How long a peer has to take what was sent to it before the connection closes anyway.
-    private static let lastWordsTime = DispatchTimeInterval.seconds(5)
+    public static let lastWordsSeconds = 5.0
 
     /// Closes it once what was sent is written, or the peer does not take it; `closed` follows.
     public func closeAfterSending() {
@@ -92,7 +94,7 @@ public final class BridgeConnection: Sendable {
         if isOver {
             close()
         } else {
-            queue.asyncAfter(deadline: .now() + Self.lastWordsTime) { self.close() }
+            queue.asyncAfter(deadline: .now() + lastWordsSeconds) { self.close() }
         }
     }
 

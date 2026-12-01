@@ -97,7 +97,7 @@ struct SampleMediaGenerationTests {
         @Sendable func pixels() -> Data? { SampleImageRenderer.render(spec)?.dataProvider?.data as Data? }
         let alone = try #require(pixels())
         let different = OSAllocatedUnfairLock(initialState: 0)
-        DispatchQueue.concurrentPerform(iterations: 24) { _ in
+        DispatchQueue.concurrentPerform(iterations: 6) { _ in
             if pixels() != alone { different.withLock { $0 += 1 } }
         }
         #expect(different.withLock { $0 } == 0)

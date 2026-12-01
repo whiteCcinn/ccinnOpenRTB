@@ -36,15 +36,19 @@ jobs:
         run: swift test --skip-build --skip IntegrationTests --filter '^RTBKitTests\.'
 
       - name: Unit tests (CcinnOpenRTBKit)
+        if: ${{ !cancelled() }}
         run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBKitTests\.'
 
       - name: Unit tests (app, A–D)
+        if: ${{ !cancelled() }}
         run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBAppTests\.[A-D]'
 
       - name: Unit tests (app, E–N)
+        if: ${{ !cancelled() }}
         run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBAppTests\.[E-N]'
 
       - name: Unit tests (app, O–Z)
+        if: ${{ !cancelled() }}
         run: swift test --skip-build --skip IntegrationTests --filter '^CcinnOpenRTBAppTests\.[O-Z]'
 
       - name: App bundle

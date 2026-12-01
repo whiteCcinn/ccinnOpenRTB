@@ -32,7 +32,7 @@ struct AgentBridgeTests {
         }
 
         func client(_ name: String = "claude-code", seconds: Double = 60) -> BridgeClient {
-            let client = BridgeClient(files: files, answerSeconds: seconds)
+            let client = BridgeClient(files: files, answerSeconds: seconds, helloSeconds: 60)
             client.clientConnected(MCPClientInfo(name: name, version: "2.1"))
             return client
         }
@@ -244,7 +244,7 @@ struct AgentBridgeTests {
         defer { stage.end() }
         let session = await stage.tools.userSession()
         let events = OSAllocatedUnfairLock<[String]>(initialState: [])
-        let client = BridgeClient(files: stage.files) { resource, text in events.withLock { $0.append("\(resource) \(text)") } }
+        let client = BridgeClient(files: stage.files, helloSeconds: 60) { resource, text in events.withLock { $0.append("\(resource) \(text)") } }
         client.clientConnected(MCPClientInfo(name: "claude-code", version: "2.1"))
         _ = await client.call("list_sessions", arguments: [:])
         let evidence = try #require(await stage.bridge.evidence(of: session))

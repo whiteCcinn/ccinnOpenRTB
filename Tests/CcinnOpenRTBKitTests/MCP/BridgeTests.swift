@@ -78,7 +78,7 @@ struct BridgeTests {
     private static let client = MCPClientInfo(name: "codex", version: "1")
 
     private func connectedClient(_ files: BridgeFiles, seconds: Double = 60, onEvent: @escaping @Sendable (String, String) -> Void = { _, _ in }) -> BridgeClient {
-        let client = BridgeClient(files: files, answerSeconds: seconds, onEvent: onEvent)
+        let client = BridgeClient(files: files, answerSeconds: seconds, helloSeconds: 60, onEvent: onEvent)
         client.clientConnected(Self.client)
         return client
     }
@@ -304,12 +304,11 @@ struct BridgeTests {
         let (near, far) = try Self.pair()
         let heard = OSAllocatedUnfairLock<[BridgeConnection.Event]>(initialState: [])
         let ended = OSAllocatedUnfairLock(initialState: false)
-        let one = BridgeConnection(descriptor: near) { if $0 == .closed { ended.withLock { $0 = true } } }
+        let one = BridgeConnection(descriptor: near, lastWordsSeconds: 60) { if $0 == .closed { ended.withLock { $0 = true } } }
         let other = BridgeConnection(descriptor: far) { event in heard.withLock { $0.append(event) } }
         one.start()
         other.start()
-        // More than a socket takes at once; not more than a starved machine moves before the connection gives up on it.
-        one.send(["words": .string(String(repeating: "w", count: 40_000))])
+        one.send(["words": .string(String(repeating: "w", count: 300_000))])
         one.closeAfterSending()
         try #require(await MCPWait.until { heard.withLock { $0.last == .closed } && ended.withLock { $0 } })
         #expect(heard.withLock { $0.count } == 2)

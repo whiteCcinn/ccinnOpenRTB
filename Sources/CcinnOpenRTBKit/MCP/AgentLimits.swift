@@ -24,7 +24,7 @@ public enum AgentLimits {
     public static let callsPerMinute = 240
     /// Renders and interactions of one client.
     public static let actionsPerMinute = 60
-    public static let helloSeconds = 5.0
+    public static let helloSeconds = 15.0
     /// The longest a tool may wait for something to happen.
     public static let waitSeconds = 45.0
     /// The proxy gives up on an answer.

@@ -100,11 +100,14 @@ public final class BridgeClient: MCPBackend {
     private let connecting = AsyncMutex()
     private let onEvent: @Sendable (String, String) -> Void
     private let answerSeconds: Double
+    private let helloSeconds: Double
 
     /// - Parameter onEvent: something happened in the app: the resource it is about, and what.
-    public init(files: BridgeFiles, answerSeconds: Double = AgentLimits.answerSeconds, onEvent: @escaping @Sendable (String, String) -> Void = { _, _ in }) {
+    public init(files: BridgeFiles, answerSeconds: Double = AgentLimits.answerSeconds, helloSeconds: Double = AgentLimits.helloSeconds,
+                onEvent: @escaping @Sendable (String, String) -> Void = { _, _ in }) {
         self.files = files
         self.answerSeconds = answerSeconds
+        self.helloSeconds = helloSeconds
         self.onEvent = onEvent
     }
 
@@ -170,7 +173,7 @@ public final class BridgeClient: MCPBackend {
         connection.start()
         let client = state.withLockUnchecked { $0.client } ?? MCPClientInfo(name: "unnamed client", version: "")
         do {
-            _ = try await Self.ask(BridgeProtocol.hello, ["protocol": .int(BridgeProtocol.version), "name": .string(client.name), "version": .string(client.version)], connection, link, seconds: AgentLimits.helloSeconds)
+            _ = try await Self.ask(BridgeProtocol.hello, ["protocol": .int(BridgeProtocol.version), "name": .string(client.name), "version": .string(client.version)], connection, link, seconds: helloSeconds)
         } catch {
             connection.close()
             throw error
