@@ -99,6 +99,10 @@ final class AdSession: AdRenderingHost {
 
     private(set) var phase: RenderPhase = .idle
     private(set) var prepared: PreparedAd?
+    /// The full-screen ad was closed: the publisher app is back on the device, until the next render.
+    private(set) var isDismissed = false { didSet { if oldValue != isDismissed { visibilityInputsChanged() } } }
+    /// A display ad loaded out of view: its impression fires when the first of it is in view.
+    @ObservationIgnored private var impressionAwaitsView = false
     /// Incremented by every render, reset and loss; renderers restart on change.
     private(set) var generation = 0
     /// Which replay of its auction the current play is (0: the first play, or nothing played); see `AuctionReplays`.
@@ -211,8 +215,8 @@ final class AdSession: AdRenderingHost {
     }
 
     /// What the ad's viewability and its renderers see: nothing while another app, a store or the in-app browser covers
-    /// the publisher app (`foreground`), else `visibleFraction`.
-    var exposedFraction: Double { foreground == nil ? visibleFraction : 0 }
+    /// the publisher app (`foreground`) or once the ad was closed, else `visibleFraction`.
+    var exposedFraction: Double { foreground == nil && !isDismissed ? visibleFraction : 0 }
 
     /// Back from what a click-through opened (iOS's "◀ App", Android's Back): the publisher app and the ad again.
     func returnToApp() {
@@ -230,6 +234,8 @@ final class AdSession: AdRenderingHost {
         stopFollowing(reason: Self.playEndedCancellation)
         foreground = nil
         clickThroughNotice = nil
+        impressionAwaitsView = false
+        isDismissed = false
     }
 
     /// The slider: sets the in-feed scroll position or the visibility directly.
@@ -249,13 +255,14 @@ final class AdSession: AdRenderingHost {
 
     /// What the renderer draws; `nil` unless an ad is on the device.
     var renderRequest: RenderRequest? {
-        guard phase == .ready, let prepared else { return nil }
+        guard phase == .ready, !isDismissed, let prepared else { return nil }
         var candidate = prepared.candidate
         if let deviceMarkup = prepared.deviceMarkup { candidate.markup = deviceMarkup }
         return RenderRequest(candidate: candidate, native: prepared.native, vast: prepared.vast, device: device, placement: placement,
                              landscape: landscape, spanned: spanned, folded: folded, adSize: adSize, visibleFraction: exposedFraction,
                              covered: foreground != nil, generation: generation, markupRequestID: prepared.markupEntryID,
-                             publisherAppBundle: renderInput.request?.appBundle, replay: replay)
+                             publisherAppBundle: renderInput.request?.appBundle,
+                             videoSkip: Self.requestImpression(for: candidate, in: renderInput)?.videoSkip, replay: replay)
     }
 
     /// The selected bid differs from the one on the device (the response was edited or another bid picked).
@@ -374,7 +381,11 @@ final class AdSession: AdRenderingHost {
 
     /// The impression of the pasted request that `candidate` bids on: by `impid`, else the request's only impression.
     private func requestImpression(for candidate: AdCandidate) -> BidRequestSummary.Impression? {
-        guard let impressions = parsed.request?.impressions else { return nil }
+        Self.requestImpression(for: candidate, in: parsed)
+    }
+
+    private static func requestImpression(for candidate: AdCandidate, in input: ParsedInput) -> BidRequestSummary.Impression? {
+        guard let impressions = input.request?.impressions else { return nil }
         return impressions.first { $0.id == candidate.impID } ?? (impressions.count == 1 ? impressions.first : nil)
     }
 
@@ -448,6 +459,7 @@ final class AdSession: AdRenderingHost {
         lastReportedFraction = fraction
         guard phase == .ready else { return }
         deliver(viewability.visibility(fraction, at: clock.now()), origin: "viewability")
+        if impressionAwaitsView, fraction > 0 { handle(.rendered, origin: "renderer") }
         scheduleViewabilityTimer()
     }
 
@@ -746,6 +758,12 @@ final class AdSession: AdRenderingHost {
             log(event.label, origin: origin, outcome: .ignored(problem))
             return
         }
+        // An ad nobody sees makes no impression; a player decides itself when its first frame is shown.
+        if event == .rendered, origin == "renderer", exposedFraction <= 0, viewability.kind == .display || viewability.kind == .native {
+            if !impressionAwaitsView { log(event.label, origin: origin, outcome: .ignored("the ad is not in view yet: its impression waits")) }
+            impressionAwaitsView = true
+            return
+        }
         guard deliver([event], origin: origin) else { return }
         let now = clock.now()
         var follow: [AdLifecycleEvent] = []
@@ -760,7 +778,9 @@ final class AdSession: AdRenderingHost {
         default:
             break
         }
+        if event == .rendered { impressionAwaitsView = false }
         deliver(follow, origin: "viewability")
+        if event == .closed, placement.isFullScreen { isDismissed = true }
         scheduleViewabilityTimer()
     }
 

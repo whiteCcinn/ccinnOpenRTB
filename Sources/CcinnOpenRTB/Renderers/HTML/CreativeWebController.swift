@@ -256,7 +256,17 @@ final class CreativeWebController: NSObject {
         guard !controllerName.isEmpty, next != geometry else { return }
         geometry = next
         callController("setGeometry(geometry)", arguments: ["geometry": next.argument])
+        // The page waits for its viewport; this ends the wait of one that gets another size (or none, off screen). On the
+        // main queue, so that it comes after the app's own layout however busy it is.
+        let token = loadToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutLimit) { [weak self] in
+            guard let self, self.loadToken == token, self.geometry == next else { return }
+            let size = self.webView.bounds.size
+            self.callController("layoutDone(width, height)", arguments: ["width": size.width, "height": size.height])
+        }
     }
+
+    private static let layoutLimit = 0.5
 
     /// What changed while the document loaded (its script answers only from the document's start), then `ready`.
     private func becomeReady() {

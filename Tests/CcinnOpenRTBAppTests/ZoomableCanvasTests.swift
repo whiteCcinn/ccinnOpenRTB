@@ -83,11 +83,19 @@ struct ZoomableCanvasTests {
                 if took < ClickWindow.certainTap || before != [hits.button, hits.tap, probe.clicks.count] { return }
             }
         }
+        /// Clicks a control until it counts (a stalled runner loses taps); where nothing is drawn, no repeat would count.
+        func hit(_ x: CGFloat, _ y: CGFloat, _ count: () -> Int) async {
+            let before = count()
+            for _ in 0..<5 {
+                await click(x, y)
+                if await Wait.until(timeout: .seconds(2), { count() > before }) { return }
+            }
+        }
         // The middle and just inside two corners, then just outside each side.
-        for (x, y) in [(109, 125), (97, 118), (121, 132)] as [(CGFloat, CGFloat)] { await click(x, y) }
-        #expect(await Wait.until(timeout: .seconds(20)) { hits.button == 3 }, "button \(hits.button) of 3 at \(scale)")
-        for (x, y) in [(215, 70), (203, 63), (227, 77)] as [(CGFloat, CGFloat)] { await click(x, y) }
-        #expect(await Wait.until(timeout: .seconds(20)) { hits.tap == 3 }, "tap \(hits.tap) of 3 at \(scale)")
+        for (x, y) in [(109, 125), (97, 118), (121, 132)] as [(CGFloat, CGFloat)] { await hit(x, y) { hits.button } }
+        #expect(hits.button == 3, "button \(hits.button) of 3 at \(scale)")
+        for (x, y) in [(215, 70), (203, 63), (227, 77)] as [(CGFloat, CGFloat)] { await hit(x, y) { hits.tap } }
+        #expect(hits.tap == 3, "tap \(hits.tap) of 3 at \(scale)")
         for (x, y) in [(130, 125), (109, 141), (194, 70), (215, 86)] as [(CGFloat, CGFloat)] { await click(x, y) }
         #expect(hits.button == 3 && hits.tap == 3, "a click beside a control is nobody's at \(scale)")
         for (x, y) in [(290, 290), (255, 255), (325, 325)] as [(CGFloat, CGFloat)] { await click(x, y) }

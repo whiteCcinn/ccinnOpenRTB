@@ -50,6 +50,7 @@ enum VASTSpecRules {
         "MediaFile@codec": .v3_0,
         "Companion/CompanionClickTracking": .v3_0,
         "CompanionAds@required": .v3_0,
+        "Companion@renderingMode": .v4_1,
         "Icon@pxratio": .v4_1,
         "IconClicks/IconClickFallbackImages": .v4_1,
         "InLine/ViewableImpression": .v4_0,

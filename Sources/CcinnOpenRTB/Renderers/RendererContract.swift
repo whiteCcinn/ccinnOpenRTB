@@ -51,6 +51,8 @@ struct RenderRequest: Equatable {
     var markupRequestID: UUID? = nil
     /// The publisher's app (the pasted request's `app.bundle`); `nil`: the simulated host app (`Placement.simulatedAppBundle`).
     var publisherAppBundle: String? = nil
+    /// The player lets the user skip the video (the request's `video.skip`), for a VAST without its own `skipoffset`.
+    var videoSkip: BidRequestSummary.Impression.VideoSkip? = nil
     /// Which replay of the auction this render is (0: its first play); shown in every network source (`AuctionReplays`).
     var replay: Int = 0
 }

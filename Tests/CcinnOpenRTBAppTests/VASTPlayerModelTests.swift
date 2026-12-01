@@ -17,13 +17,15 @@ struct VASTPlayerModelTests {
 
     private func make(_ ads: [ResolvedVASTAd], device: DeviceProfile = RendererFixtures.phone, placement: Placement = .interstitial,
                       reportsRendered: Bool = true, choose: @escaping VASTMediaChooser = playEverything,
-                      readyTimeout: Duration = .seconds(30)) -> (VASTPlayerModel, RecordingHost, FakeEngine) {
+                      readyTimeout: Duration = .seconds(30),
+                      requestedSkip: BidRequestSummary.Impression.VideoSkip? = nil) -> (VASTPlayerModel, RecordingHost, FakeEngine) {
         let host = keepAlive.hold(RecordingHost(device: device))
         let engine = FakeEngine()
         var configuration = VASTPlayerConfiguration(placement: placement, device: device, playerSize: CGSize(width: 390, height: 219),
                                                     audioOnly: false, source: "bid 0.0 › VAST")
         configuration.reportsRendered = reportsRendered
         configuration.readyTimeout = readyTimeout
+        configuration.requestedSkip = requestedSkip
         let model = VASTPlayerModel(vast: ResolvedVAST(ads: ads), configuration: configuration, host: host, engine: engine, chooseMedia: choose)
         return (model, host, engine)
     }
@@ -686,6 +688,130 @@ struct VASTPlayerModelTests {
                 "exactly one navigation, even to the CompanionClickThrough URL, under its ad's hop")
         model.companionClicked(choice, adIndex: 0, url: nil)
         #expect(host.navigations.count == 1)
+    }
+
+    // MARK: Rewarded
+
+    private func rewarded(_ ads: [ResolvedVASTAd] = [RendererFixtures.linearAd(duration: 20)]) async -> (VASTPlayerModel, RecordingHost, FakeEngine) {
+        let (model, host, engine) = make(ads, placement: .rewarded)
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 20))
+        return (model, host, engine)
+    }
+
+    /// The reward comes with the end of the ad; closing it then asks nothing.
+    @Test func theRewardIsGrantedAtTheEnd() async {
+        let (model, host, engine) = await rewarded()
+        engine.tick(from: 0, to: 4)
+        #expect(!model.canGiveUpReward && model.rewardIn == 16)
+        engine.tick(from: 4, to: 20)
+        #expect(!model.rewardGranted)
+        engine.send(.ended)
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
+        #expect(model.rewardGranted && model.rewardIn == nil && !model.canGiveUpReward)
+        #expect(host.logs.contains { $0.message.hasPrefix("Reward granted") })
+        model.requestClose()
+        #expect(!model.asksBeforeClosing)
+        #expect(host.events.last == .closed)
+    }
+
+    /// Closed before the reward: after the close delay, and only once the user said so; the ad waits for the answer.
+    @Test func closingBeforeTheRewardAsks() async {
+        let (model, host, engine) = await rewarded()
+        engine.tick(from: 0, to: 6)
+        #expect(model.canGiveUpReward)
+        model.requestClose()
+        #expect(model.asksBeforeClosing && !engine.isPlaying)
+        #expect(!host.events.contains(.closed))
+        model.setCovered(true)
+        model.setCovered(false)
+        #expect(!engine.isPlaying, "the question is still there")
+        model.keepWatching()
+        #expect(!model.asksBeforeClosing && engine.isPlaying)
+        model.requestClose()
+        model.giveUpReward()
+        #expect(host.events.suffix(2) == [.video(.closeLinear, adIndex: 0), .closed])
+        #expect(!model.rewardGranted)
+        #expect(host.logs.contains { $0.message.hasPrefix("Closed before the reward") })
+        model.giveUpReward()
+        model.keepWatching()
+        #expect(host.events.filter { $0 == .closed }.count == 1)
+    }
+
+    /// An ad that ends (or fails) under the question has answered it.
+    @Test func theQuestionEndsWithTheAd() async {
+        let (model, _, engine) = await rewarded()
+        engine.tick(from: 0, to: 6)
+        model.requestClose()
+        #expect(model.asksBeforeClosing)
+        engine.send(.ended)
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
+        #expect(!model.asksBeforeClosing && model.rewardGranted)
+    }
+
+    /// Nothing played: there is nothing to reward, and nothing to ask.
+    @Test func anAdThatDidNotPlayGrantsNothing() async {
+        let (model, host, engine) = await rewarded()
+        engine.send(.failed("broken"))
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
+        #expect(!model.rewardGranted)
+        model.requestClose()
+        #expect(host.events.last == .closed)
+    }
+
+    @Test func onlyRewardedAdsReward() async {
+        let (model, _, engine) = make([RendererFixtures.linearAd(duration: 10)], placement: .interstitial)
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 10))
+        engine.tick(from: 0, to: 10)
+        #expect(!model.canGiveUpReward && model.rewardIn == nil)
+        engine.send(.ended)
+        #expect(await Wait.until(timeout: .seconds(60)) { model.phase == .finished })
+        #expect(!model.rewardGranted)
+    }
+
+    // MARK: The request's skip
+
+    /// OpenRTB `video.skip` / `skipmin` / `skipafter`, for a VAST without its own `skipoffset`.
+    @Test func theRequestsSkipApplies() async {
+        func state(_ skip: BidRequestSummary.Impression.VideoSkip?, vast: VASTOffset? = nil, placement: Placement = .interstitial,
+                   at playhead: Double = 6) async -> SkipButtonState {
+            let (model, _, engine) = make([RendererFixtures.linearAd(duration: 20, skipOffset: vast)], placement: placement, requestedSkip: skip)
+            model.start()
+            await waitForLoad(engine)
+            engine.send(.ready(duration: 20))
+            engine.tick(from: 0, to: playhead)
+            engine.send(.tick(playhead))
+            return model.skipState
+        }
+        #expect(await state(nil) == .hidden)
+        #expect(await state(.init()) == .available)
+        #expect(await state(.init(after: 8)) == .countdown(2))
+        #expect(await state(.init(minimumDuration: 20)) == .hidden, "skippable when longer than skipmin")
+        #expect(await state(.init(minimumDuration: 19)) == .available)
+        #expect(await state(.init(after: 1), vast: .seconds(9)) == .countdown(3), "the VAST's own offset wins")
+        #expect(await state(.init(), placement: .rewarded) == .hidden)
+    }
+
+    /// The end card is chosen for the screen as it is when the ad ends.
+    @Test func theEndCardIsForTheTurnedScreen() async {
+        func companion(_ id: String, _ width: Int, _ height: Int) -> VASTCompanion {
+            VASTCompanion(id: id, width: width, height: height, resources: [.staticResource(url: "https://c.example/\(id).png", creativeType: "image/png")])
+        }
+        let ad = RendererFixtures.linearAd(duration: 2, companions: [companion("portrait", 320, 480), companion("landscape", 480, 320)])
+        for (size, expected) in [(CGSize(width: 390, height: 780), "portrait"), (CGSize(width: 780, height: 390), "landscape")] {
+            let (model, _, engine) = make([ad], placement: .interstitial)
+            model.start()
+            await waitForLoad(engine)
+            model.setScreen(size)
+            engine.send(.ready(duration: 2))
+            engine.tick(from: 0, to: 2)
+            engine.send(.ended)
+            #expect(await Wait.until(timeout: .seconds(60)) { model.endCard != nil })
+            #expect(model.endCard?.choice.companion.id == expected)
+        }
     }
 }
 

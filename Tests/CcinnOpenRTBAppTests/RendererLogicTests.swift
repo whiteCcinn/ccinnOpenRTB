@@ -271,16 +271,44 @@ struct FullscreenChromePolicyTests {
     }
 
     @Test func rewardedCountsDownTheReward() {
-        #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: 0) == .rewardIn(15))
-        #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: 3, rewardDuration: 10) == .rewardIn(7))
+        #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: 0) == .rewardIn(15, closable: false))
+        #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: 3, rewardDuration: 10) == .rewardIn(7, closable: false))
+        #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: 5, rewardDuration: 10) == .rewardIn(5, closable: true))
         #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: 10, rewardDuration: 10) == .closable)
-        #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: .nan, rewardDuration: .infinity) == .rewardIn(15))
+        #expect(FullscreenChromePolicy.phase(placement: .rewarded, elapsed: .nan, rewardDuration: .infinity) == .rewardIn(15, closable: false))
     }
 
     @Test func inlinePlacementsHaveNoChrome() {
         for placement in [Placement.inlineBanner, .inFeed, .ctvInstream] {
             #expect(FullscreenChromePolicy.phase(placement: placement, elapsed: 100) == .none)
         }
+    }
+}
+
+@Suite("Ad timer")
+struct AdTimerTests {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// A store over the ad, a question: the close and reward timers stand still, as on a phone.
+    @Test func itCountsOnlyWhileItRuns() {
+        var timer = AdTimer()
+        #expect(timer.elapsed(at: start + 100) == 0, "not shown yet")
+        timer.setRunning(true, at: start)
+        #expect(timer.elapsed(at: start + 3) == 3)
+        timer.setRunning(false, at: start + 4)
+        timer.setRunning(false, at: start + 6)
+        #expect(timer.elapsed(at: start + 60) == 4)
+        timer.setRunning(true, at: start + 60)
+        timer.setRunning(true, at: start + 61)
+        #expect(timer.elapsed(at: start + 62) == 6)
+        #expect(timer.elapsed(at: start + 10) == 4, "a clock set back takes nothing away")
+    }
+
+    @Test func theEndCardClosesAfterItsDelay() {
+        #expect(FullscreenChromePolicy.endCardPhase(elapsed: 0) == .closeIn(3))
+        #expect(FullscreenChromePolicy.endCardPhase(elapsed: 2.5) == .closeIn(1))
+        #expect(FullscreenChromePolicy.endCardPhase(elapsed: 3) == .closable)
+        #expect(FullscreenChromePolicy.endCardPhase(elapsed: .nan) == .closeIn(3))
     }
 }
 

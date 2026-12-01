@@ -28,11 +28,14 @@ struct VASTPlayerConfiguration: Sendable {
     /// where a tap is the Native ad's click.
     var clicksOnPicture = true
     var readyTimeout: Duration = .seconds(15)
+    /// The request lets the user skip (`video.skip`): for a VAST without its own `skipoffset`.
+    var requestedSkip: BidRequestSummary.Impression.VideoSkip?
 
     var isCTV: Bool { device.family == .ctv || placement == .ctvInstream }
     var allowsClickThrough: Bool { !isCTV && device.supportsClickThrough }
     /// Rewarded ads are watched to the end.
-    var skipEnabled: Bool { placement != .rewarded }
+    var skipEnabled: Bool { !isRewarded }
+    var isRewarded: Bool { placement == .rewarded }
     var isInline: Bool { placement == .inFeed || placement == .inlineBanner }
     /// In-feed video autoplays muted; full-screen, CTV and audio ads play with sound.
     var startsMuted: Bool { isInline && !audioOnly }
@@ -77,6 +80,10 @@ final class VASTPlayerModel {
     private(set) var currentAdStarted = false
     /// The last media error the player reported (shown when no ad could play).
     private(set) var lastError: VASTErrorCode?
+    /// A rewarded ad was watched to its end.
+    private(set) var rewardGranted = false
+    /// The user wants to close a rewarded ad before its reward: the ad stands still until they decide.
+    private(set) var asksBeforeClosing = false
 
     @ObservationIgnored private let engine: any PlaybackEngine
     @ObservationIgnored private weak var host: (any AdRenderingHost)?
@@ -105,6 +112,11 @@ final class VASTPlayerModel {
     @ObservationIgnored private var lastStatus: PlaybackStatus?
     @ObservationIgnored private var pauseReasons: PauseReasons = []
     @ObservationIgnored private var visibleFraction = 1.0
+    /// The size of the screen the end card fills; the device may turn while the ad plays.
+    @ObservationIgnored private var screen: CGSize
+    /// Seconds of the pod ads played so far, the current one not included.
+    private var playedBefore = 0.0
+    @ObservationIgnored private var completedAds = 0
 
     /// What keeps the ad from playing: it plays while nothing does.
     private struct PauseReasons: OptionSet {
@@ -115,6 +127,8 @@ final class VASTPlayerModel {
         static let hidden = PauseReasons(rawValue: 1 << 1)
         /// Another app, a store or the in-app browser covers the publisher app.
         static let covered = PauseReasons(rawValue: 1 << 2)
+        /// "Close the ad?" is on screen.
+        static let question = PauseReasons(rawValue: 1 << 3)
     }
 
     init(vast: ResolvedVAST, configuration: VASTPlayerConfiguration, host: any AdRenderingHost, engine: any PlaybackEngine,
@@ -127,6 +141,7 @@ final class VASTPlayerModel {
         self.engine = engine
         self.chooseMedia = chooseMedia
         isMuted = configuration.startsMuted
+        screen = configuration.playerSize
     }
 
     // MARK: State for the views
@@ -172,6 +187,19 @@ final class VASTPlayerModel {
         log(.info, "Ad \(item.adIndex &+ 1): icon \(icon.program ?? "") clicked")
         host?.report(.iconClick(adIndex: item.adIndex, iconIndex: icon.iconIndex))
     }
+
+    /// A rewarded ad can be closed before its reward, after a question.
+    var canGiveUpReward: Bool {
+        configuration.isRewarded && !rewardGranted && (phase == .playing || phase == .loading)
+            && FullscreenChromePolicy.canGiveUpReward(elapsed: playedBefore + playhead)
+    }
+
+    /// Seconds to a rewarded ad's reward: the rest of the ad playing (a pod's later ads are not known to play).
+    var rewardIn: Int? {
+        guard configuration.isRewarded, !rewardGranted, phase == .playing, currentAdStarted, duration != nil else { return nil }
+        return max(1, PlayerClock.wholeSeconds(remaining))
+    }
+
     var remaining: Double { PlayerClock.remaining(playhead: playhead, duration: duration) }
     var progress: Double { PlayerClock.fraction(playhead: playhead, duration: duration) }
     /// The engine's player, for the video layer.
@@ -251,6 +279,33 @@ final class VASTPlayerModel {
             return
         }
         log(.info, "Ad \(item.adIndex &+ 1) clicked: ClickThrough \(url)")
+    }
+
+    /// The close button: a rewarded ad asks before its reward is given up.
+    func requestClose() {
+        guard canGiveUpReward else { return close() }
+        asksBeforeClosing = true
+        pauseReasons.insert(.question)
+        followPauseReasons()
+    }
+
+    func keepWatching() {
+        guard asksBeforeClosing else { return }
+        asksBeforeClosing = false
+        pauseReasons.remove(.question)
+        followPauseReasons()
+    }
+
+    func giveUpReward() {
+        guard asksBeforeClosing else { return }
+        asksBeforeClosing = false
+        log(.info, "Closed before the reward: none is granted")
+        close()
+    }
+
+    /// The screen turned: the end card is chosen for it as it is when the ad ends.
+    func setScreen(_ size: CGSize) {
+        screen = size
     }
 
     /// The user closed the ad (close button, CTV Back): `closeLinear` while an ad plays, then `.closed`.
@@ -347,6 +402,8 @@ final class VASTPlayerModel {
             let result = await play(item)
             if stopped || result == .closed || result == .cancelled { return }
             lastShownItem = result == .failed ? nil : item
+            if result == .completed { completedAds += 1 }
+            playedBefore += playhead.isFinite ? max(0, playhead) : 0
         }
         finishPod()
     }
@@ -417,9 +474,14 @@ final class VASTPlayerModel {
     private func finishPod() {
         phase = .finished
         isPlaying = false
+        keepWatching()
+        if configuration.isRewarded, completedAds > 0 {
+            rewardGranted = true
+            log(.info, "Reward granted: the ad played to its end")
+        }
         guard configuration.showsCompanions, !configuration.isCTV else { return }
         for item in items.reversed() {
-            if let choice = CompanionPicker.pick(item.companions, fitting: nil) {
+            if let choice = CompanionPicker.pickEndCard(item.companions, on: screen) {
                 endCard = EndCard(choice: choice, adIndex: item.adIndex)
                 return
             }
@@ -524,7 +586,14 @@ final class VASTPlayerModel {
     }
 
     private func updateSkip(_ item: VASTPodItem) {
-        skipState = SkipButtonState.make(skipOffset: item.skipOffset, playhead: playhead, duration: duration, enabled: configuration.skipEnabled)
+        skipState = SkipButtonState.make(skipOffset: item.skipOffset ?? requestedSkipOffset, playhead: playhead, duration: duration,
+                                         enabled: configuration.skipEnabled)
+    }
+
+    /// OpenRTB `video.skip`: skippable after `skipafter` seconds when the video is longer than `skipmin`.
+    private var requestedSkipOffset: VASTOffset? {
+        guard let skip = configuration.requestedSkip, let duration, duration > skip.minimumDuration else { return nil }
+        return .seconds(skip.after)
     }
 
     private func startReadyTimeout() {

@@ -111,8 +111,9 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
   - Open Measurement：像装有 OM SDK 的应用那样运行，验证脚本会被加载并收到会话的事件。详见 [Open Measurement](#open-measurement)。
   - 图片横幅（OpenRTB 3.0 `display.banner`）。
   - Native 1.0、1.1、1.2，提供信息流、内容流和应用安装三种布局，支持隐私链接与按资源的点击。
-  - VAST 视频与音频：跳过（来自 `skipoffset`）、静音、暂停、倒计时、点击跳转（轻点视频画面或 **Learn more**，从该广告的第一帧起有效，播放结束后停留的最后一帧上同样有效）、进度条、伴随广告（从该广告的第一帧起展示）或结束卡片、AdChoices 等行业图标、按 `sequence` 顺序播放的 Ad Pod，以及最多 5 层的 Wrapper 链。必需的伴随广告（`CompanionAds@required`）无法展示时（CTV 上一个都无法展示），该广告不会播放（错误 602）；Wrapper 的 `BlockedAdCategories` 会拒绝类别匹配的广告（错误 205）。
-  - 广告位：内嵌横幅、信息流、插屏、激励视频，以及 CTV 贴片（instream）。出价会自动选择合适的广告位（优先采用竞价请求中的激励或插屏曝光位，其次 320×480 的出价为插屏、Native 为信息流、视频为全屏；CTV 设备为贴片），也可以手动更改。全屏广告带有关闭按钮，点击区域在 Apple 设备上至少 44 pt、在 Android 设备上至少 50 pt；不可跳过的视频在播放结束后才提供关闭按钮。
+  - VAST 视频与音频：跳过（来自 `skipoffset`，没有时采用请求中的 `video.skip` / `skipmin` / `skipafter`）、静音、暂停、倒计时、点击跳转（轻点视频画面或 **Learn more**，从该广告的第一帧起有效，播放结束后停留的最后一帧上同样有效）、进度条、全屏时作为结束卡片展示的伴随广告（选择与屏幕形状相符的一个并铺满屏幕；`renderingMode` 为 `concurrent` 的伴随广告改为在视频播放时展示）、AdChoices 等行业图标、按 `sequence` 顺序播放的 Ad Pod，以及最多 5 层的 Wrapper 链。必需的伴随广告（`CompanionAds@required`）无法展示时（CTV 上一个都无法展示），该广告不会播放（错误 602）；Wrapper 的 `BlockedAdCategories` 会拒绝类别匹配的广告（错误 205）。
+  - 广告位：内嵌横幅、信息流、插屏、激励视频，以及 CTV 贴片（instream）。出价会自动选择合适的广告位（优先采用竞价请求中的激励或插屏曝光位，其次是 `video.plcmt` / `placement`；320×480 的出价为插屏、Native 为信息流、视频为全屏，页面内视频或不大于 300×250 的视频除外；CTV 设备为贴片），也可以手动更改。全屏广告带有关闭按钮，点击区域在 Apple 设备上至少 44 pt、在 Android 设备上至少 50 pt：展示类广告 5 秒后出现，不可跳过的视频在播放结束后出现，结束卡片在 3 秒后出现。关闭广告后回到发布者应用。广告被覆盖期间，这些计时都会停住。
+  - 激励视频：显示距离奖励的倒计时；视频播放结束（展示类广告为在屏 15 秒）后显示 "Reward granted"；5 秒后出现关闭按钮，在放弃奖励之前会用对应平台样式的对话框确认。
   - CTV：全屏播放 Ad Pod（"Ad 1 of 2"），用方向键、Return、Escape 和空格进行遥控器式焦点操作，不支持点击跳转。
 - **设备**：共 28 款（默认 iPhone 18 Pro）：从 SE 到 18 Pro Max 的 iPhone、Android 手机、包括 iPhone Duo 在内的折叠屏（折叠或展开）、Surface Duo（单屏或跨越铰链）、iPad，以及四个 CTV 平台，支持竖屏和横屏，每款设备都有各自的系统界面与模拟应用。详见[设备](#设备)。
 - **在正确的时机触发监测**：监测请求会在真实 SDK 或播放器触发它的时刻触发，OpenRTB、AdCOM 与 VAST 宏都会被展开，未知的宏会被报告。**Viewability** 滑块可以把广告滚入或滚出视野，并据此执行 MRC 规则：展示类广告 50% 可见持续 1 秒，视频广告 50% 可见持续 2 秒。**Fire** 按钮可以手动触发事件。详见[监测与宏](#监测与宏)。
@@ -227,7 +228,7 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 | 时机 | 触发的内容 |
 |---|---|
 | 竞价成功 | `nurl`（2.x）或 `purl`（3.0） |
-| 渲染 | `burl`、AdCOM 事件类型 1（loaded）与 2（impression）、Native `imptrackers` 以及事件为 1 的 `eventtrackers`。Native 广告在图标与主图加载完成或失败后触发（最迟在广告显示后 1 秒）。VAST 广告在第一个真正开始播放的广告的第一帧时触发 |
+| 渲染（内嵌广告须有任意部分进入视野） | `burl`、AdCOM 事件类型 1（loaded）与 2（impression）、Native `imptrackers` 以及事件为 1 的 `eventtrackers`。Native 广告在图标与主图加载完成或失败后触发（最迟在广告显示后 1 秒）。VAST 广告在第一个真正开始播放的广告的第一帧时触发 |
 | 每个 VAST 广告的第一帧 | 该广告 Wrapper 链中每个文档的 `Impression` URL、它的 `creativeView` 监测，以及播放器不会运行的验证资源的 `verificationNotExecuted`（`[REASON]` 为 2）：关闭 Open Measurement 时是全部验证资源；开启时是没有 `omid` JavaScriptResource 的那些 |
 | 验证脚本加载失败 | 它自己的 `verificationNotExecuted`，`[REASON]` 为 3，只触发一次（真实模式，开启 Open Measurement） |
 | 可见 | Native `eventtrackers` 2–4、AdCOM 事件 3–5 与 VAST `ViewableImpression`，在满足 MRC 规则时触发（展示类：50% 可见持续 1 秒；视频：50% 可见持续 2 秒） |

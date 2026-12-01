@@ -75,13 +75,15 @@ enum BidRequestReader {
                 formats.insert(.native)
                 nativeHints = nativeRequestHints(native, log: &log)
             }
-            // 2.6 `video.plcmt` 3 is "Interstitial"; `rwdd` is 2.6, older requests carry the reward in an extension.
-            let interstitial = (imp.flag("instl", log: &log) ?? false) || video?.int("plcmt", log: &log) == Self.interstitialVideoPlacement
+            let videoPlacement = video.flatMap { videoPlacement(plcmt: $0.int("plcmt", log: &log), subtype: $0.int("placement", log: &log)) }
+            // `rwdd` is 2.6, older requests carry the reward in an extension.
+            let interstitial = (imp.flag("instl", log: &log) ?? false) || videoPlacement == .interstitial
             let rewarded = (imp.flag("rwdd", log: &log) ?? false) || rewardedExtension(of: imp)
             impressions.append(BidRequestSummary.Impression(id: impID, formats: formats, size: size, secure: imp.flag("secure", log: &log) ?? false,
                                                             nativeHints: nativeHints,
                                                             quantityMultiplier: imp.object("qty", log: &log)?.double("multiplier", log: &log),
-                                                            isInterstitial: interstitial, isRewarded: rewarded))
+                                                            isInterstitial: interstitial, isRewarded: rewarded,
+                                                            videoPlacement: videoPlacement, videoSkip: video.flatMap { videoSkip($0, log: &log) }))
         }
         let device = request.object("device", log: &log)
         var facts = RequestFacts(id: id, impressions: impressions, log: log)
@@ -102,8 +104,32 @@ enum BidRequestReader {
         return facts.summary
     }
 
-    /// OpenRTB 2.6 List: Plcmt Subtypes – Video, 3 = "Interstitial".
-    static let interstitialVideoPlacement = 3
+    /// `plcmt` (2.6 List: Plcmt Subtypes – Video: 1 Instream, 2 Accompanying Content, 3 Interstitial, 4 No
+    /// Content/Standalone) wins; `subtype` is the deprecated `video.placement` or AdCOM `ptype` (1 In-Stream, 2 In-Banner,
+    /// 3 In-Article, 4 In-Feed, 5 Interstitial/Slider/Floating).
+    private static func videoPlacement(plcmt: Int?, subtype: Int?) -> BidRequestSummary.Impression.VideoPlacement? {
+        switch plcmt {
+        case 1: return .instream
+        case 2, 4: return .inPage
+        case 3: return .interstitial
+        default: break
+        }
+        return switch subtype {
+        case 1: .instream
+        case 2, 3, 4: .inPage
+        case 5: .interstitial
+        default: nil
+        }
+    }
+
+    private static func videoSkip(_ video: JSONObjectReader, log: inout IssueLog) -> BidRequestSummary.Impression.VideoSkip? {
+        guard video.flag("skip", log: &log) == true else { return nil }
+        func seconds(_ key: String) -> Double {
+            guard let value = video.double(key, log: &log), value.isFinite else { return 0 }
+            return max(0, value)
+        }
+        return .init(minimumDuration: seconds("skipmin"), after: seconds("skipafter"))
+    }
 
     /// The reward signal of requests older than 2.6 `rwdd`: Google's `imp.ext.is_rewarded_inventory` (a boolean) or Prebid's
     /// `imp.ext.prebid.is_rewarded_inventory` (an integer). Extensions are free-form, so they are read, never validated.
@@ -166,15 +192,19 @@ enum BidRequestReader {
                     formats.insert(.banner)
                 }
             }
-            if let video = placement?.object("video", log: &log) {
+            let video = placement?.object("video", log: &log)
+            if let video {
                 formats.insert(.video)
                 size = size ?? adSize(video, log: &log)
             }
+            let videoPlacement = video.flatMap { videoPlacement(plcmt: nil, subtype: $0.int("ptype", log: &log)) }
             if placement?.has("audio") == true { formats.insert(.audio) }
             impressions.append(BidRequestSummary.Impression(id: itemID, formats: formats, size: size,
                                                             secure: placement?.flag("secure", log: &log) ?? false, nativeHints: nativeHints,
-                                                            itemQuantity: itemQuantity(item, log: &log), isInterstitial: interstitial,
-                                                            isRewarded: placement?.flag("reward", log: &log) ?? false))
+                                                            itemQuantity: itemQuantity(item, log: &log),
+                                                            isInterstitial: interstitial || videoPlacement == .interstitial,
+                                                            isRewarded: placement?.flag("reward", log: &log) ?? false,
+                                                            videoPlacement: videoPlacement, videoSkip: video.flatMap { videoSkip($0, log: &log) }))
         }
         let context = request.object("context", log: &log)
         let device = context?.object("device", log: &log)

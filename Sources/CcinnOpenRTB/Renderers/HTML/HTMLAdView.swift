@@ -16,7 +16,7 @@ struct HTMLAdView: View {
         let key = HTMLAdModel.loadKey(markup: markup, request: request, blocksNetwork: blocksNetwork)
         ZStack {
             if let model {
-                HTMLAdContent(model: model, request: request)
+                HTMLAdContent(model: model, request: request, host: host)
             } else {
                 Color.clear
             }
@@ -44,10 +44,11 @@ struct HTMLAdView: View {
 private struct HTMLAdContent: View {
     @Bindable var model: HTMLAdModel
     let request: RenderRequest
+    let host: any AdRenderingHost
 
     var body: some View {
-        FullscreenChrome(placement: request.placement, customClose: model.customClose, isClosed: model.isClosed,
-                         onClose: { model.containerClose(fullscreen: true) }) {
+        FullscreenChrome(request: request, isShown: model.status == .ready, customClose: model.customClose, isClosed: model.isClosed,
+                         host: host, onClose: { model.containerClose(fullscreen: true) }) {
             ZStack(alignment: .topLeading) {
                 if model.isExpanded {
                     expandedPlaceholder

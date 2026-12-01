@@ -354,7 +354,6 @@ enum CreativeScripts {
       var postMessage = handler.postMessage.bind(handler);
       var schedule = window.setTimeout.bind(window);
       var listen = window.addEventListener.bind(window);
-      var unlisten = window.removeEventListener.bind(window);
       var parse = JSON.parse;
       var stringify = JSON.stringify;
       var defineSecret = Object.defineProperty;
@@ -375,8 +374,8 @@ enum CreativeScripts {
       var resizeProperties = null;
       var orientationProperties = { allowOrientationChange: true, forceOrientation: 'none' };
       var throttled = {};
-      var LAYOUT_LIMIT = 500;
-      var layoutTurn = 0;
+      var pendingLayout = null;
+      var listensToResize = false;
 
       function copy(value) { return value === undefined || value === null ? value : parse(stringify(value)); }
       function isNumber(value) { return typeof value === 'number' && isFinite(value); }
@@ -433,26 +432,23 @@ enum CreativeScripts {
       function setPosition(next) {
         var resized = next.width !== position.width || next.height !== position.height;
         position = next;
-        layoutTurn++;
+        pendingLayout = null;
         if (resized) { fire('sizeChange', next.width, next.height); }
       }
-      // Runs `done` once the page is laid out in `width` × `height`, as a container does after its layout, or after
-      // LAYOUT_LIMIT ms (an ad drawn at another size). Another position drops it.
+      // Runs `done` once the page is laid out in `width` × `height`, as a container does after its layout, or when the
+      // app has laid it out in another size (or not at all). Another position drops it.
       function afterLayout(width, height, done) {
-        var turn = ++layoutTurn;
-        function laidOut() { return Math.abs(window.innerWidth - width) <= 1 && Math.abs(window.innerHeight - height) <= 1; }
-        function finish() {
-          if (turn !== layoutTurn) { return; }
-          layoutTurn++;
-          done();
-        }
-        if (laidOut()) { finish(); return; }
-        listen('resize', function check() {
-          if (turn === layoutTurn && !laidOut()) { return; }
-          unlisten('resize', check);
-          finish();
-        });
-        schedule(finish, LAYOUT_LIMIT);
+        pendingLayout = { width: width, height: height, done: done };
+        if (!listensToResize) { listensToResize = true; listen('resize', function () { settleLayout(false); }); }
+        settleLayout(false);
+      }
+      function settleLayout(always) {
+        var pending = pendingLayout;
+        if (!pending) { return; }
+        var laidOut = Math.abs(window.innerWidth - pending.width) <= 1 && Math.abs(window.innerHeight - pending.height) <= 1;
+        if (!laidOut && !always) { return; }
+        pendingLayout = null;
+        pending.done();
       }
       function fireExposure() {
         var rect = exposure > 0 ? { x: 0, y: 0, width: position.width, height: Math.round(position.height * exposure) / 100 } : null;
@@ -626,6 +622,12 @@ enum CreativeScripts {
           fireExposure();
         },
         setGeometry: setGeometry,
+        // The app laid the ad out in `width` × `height`: what the page waits for is on its way to it, or not coming.
+        layoutDone: function (width, height) {
+          var pending = pendingLayout;
+          var coming = pending && Math.abs(pending.width - width) <= 1 && Math.abs(pending.height - height) <= 1;
+          if (!coming) { settleLayout(true); }
+        },
         containerClose: function () {
           if (state === 'expanded' || state === 'resized') { backToDefault(); }
           else if (state === 'default') { setState('hidden'); }

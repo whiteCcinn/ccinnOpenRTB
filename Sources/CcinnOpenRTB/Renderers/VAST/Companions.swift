@@ -23,6 +23,8 @@ struct CompanionChoice: Equatable, Sendable {
     /// plan uses, so exactly one navigation follows a click. Otherwise the companion opens its own and the player records it.
     var playerOpensClickThrough: Bool { companion.playerOpensClickThrough }
 
+    var isImage: Bool { if case .image = resource { true } else { false } }
+
     /// The declared size, when both dimensions are positive.
     var declaredSize: CGSize? {
         guard let width = companion.width, let height = companion.height, width > 0, height > 0 else { return nil }
@@ -49,19 +51,50 @@ enum CompanionPicker {
         }
     }
 
-    /// The largest renderable companion that fits `fitting` (below the player); any size when `fitting` is `nil` (an end
-    /// card scales it down). Ties keep document order.
-    static func pick(_ companions: [IndexedCompanion], fitting: CGSize?) -> CompanionChoice? {
-        var best: (choice: CompanionChoice, area: Double)?
-        for indexed in companions {
-            guard let resource = resource(of: indexed.companion) else { continue }
-            let choice = CompanionChoice(companionIndex: indexed.companionIndex, companion: indexed.companion, resource: resource)
-            let size = choice.declaredSize ?? defaultSize
-            if let fitting, size.width > fitting.width || size.height > fitting.height { continue }
-            let area = Double(size.width * size.height)
-            if best.map({ area > $0.area }) ?? true { best = (choice, area) }
+    private static func choices(_ companions: [IndexedCompanion]) -> [CompanionChoice] {
+        companions.compactMap { indexed in
+            resource(of: indexed.companion).map {
+                CompanionChoice(companionIndex: indexed.companionIndex, companion: indexed.companion, resource: $0)
+            }
+        }
+    }
+
+    private static func best(_ choices: [CompanionChoice], score: (CGSize) -> Double?) -> CompanionChoice? {
+        var best: (choice: CompanionChoice, score: Double)?
+        for choice in choices {
+            guard let score = score(choice.declaredSize ?? defaultSize) else { continue }
+            if best.map({ score > $0.score }) ?? true { best = (choice, score) }
         }
         return best?.choice
+    }
+
+    /// The largest renderable companion that fits `fitting` (below the player); any size when `fitting` is `nil`. Ties keep
+    /// document order.
+    static func pick(_ companions: [IndexedCompanion], fitting: CGSize?) -> CompanionChoice? {
+        best(choices(companions)) { size in
+            if let fitting, size.width > fitting.width || size.height > fitting.height { return nil }
+            return Double(size.width * size.height)
+        }
+    }
+
+    /// The companion shown while a full-screen video plays: only one that asks for it (`renderingMode` concurrent). The
+    /// others are end cards, as in-app players show them — and so are viewed at the end, not at the start.
+    static func pickBeside(_ companions: [IndexedCompanion], fitting: CGSize) -> CompanionChoice? {
+        pick(companions.filter { $0.companion.renderingMode == .concurrent }, fitting: fitting)
+    }
+
+    /// The end card for a screen: an `end-card` companion before any other, never a `concurrent` one; of those the one that
+    /// covers most of the screen when scaled to fit it — a portrait card on a portrait screen. Of the same shape, the
+    /// larger.
+    static func pickEndCard(_ companions: [IndexedCompanion], on screen: CGSize) -> CompanionChoice? {
+        let candidates = choices(companions).filter { $0.companion.renderingMode != .concurrent }
+        let declared = candidates.filter { $0.companion.renderingMode == .endCard }
+        return best(declared.isEmpty ? candidates : declared) { size in
+            let covered = CompanionArrangement.scaled(size, toFit: screen)
+            let area = Double(size.width * size.height)
+            // The shape decides; the area only between cards of the same shape.
+            return (Double(covered.width * covered.height) * 1_000).rounded() + area / (area + 1)
+        }
     }
 }
 
@@ -106,6 +139,22 @@ struct CompanionArrangement: Equatable {
         let companionFrame = CGRect(x: ((width - companion.width) / 2).rounded(), y: playerHeight + spacing, width: companion.width,
                                     height: companion.height)
         return CompanionArrangement(playerFrame: CGRect(x: 0, y: 0, width: width, height: playerHeight), companionFrame: companionFrame)
+    }
+
+    /// `size` scaled to the largest that fits `container`, whole points; zero without a size.
+    static func scaled(_ size: CGSize, toFit container: CGSize) -> CGSize {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return .zero }
+        let scale = min(clean(container.width) / size.width, clean(container.height) / size.height)
+        return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
+    /// How an end card of `declared` size fills the screen: a picture is scaled to fit it; a document keeps the size it was
+    /// made for, scaled down when it does not fit.
+    static func endCardSize(declared: CGSize?, isImage: Bool, on screen: CGSize) -> CGSize {
+        guard let declared, declared.width > 0, declared.height > 0 else { return screen }
+        let fitted = scaled(declared, toFit: screen)
+        if isImage || declared.width > screen.width || declared.height > screen.height { return fitted }
+        return declared
     }
 
     private static func clean(_ value: CGFloat) -> CGFloat {

@@ -150,8 +150,54 @@ struct CompanionTests {
         #expect(pick?.companion.id == "b")
         #expect(CompanionPicker.pick([big, medium, small], fitting: CGSize(width: 390, height: 60))?.companion.id == "c")
         #expect(CompanionPicker.pick([big], fitting: CGSize(width: 390, height: 400)) == nil)
-        #expect(CompanionPicker.pick([big, small], fitting: nil)?.companion.id == "a", "an end card scales the largest one down")
+        #expect(CompanionPicker.pick([big, small], fitting: nil)?.companion.id == "a")
         #expect(CompanionPicker.pick([broken], fitting: nil) == nil)
+    }
+
+    private func image(_ id: String, _ width: Int, _ height: Int, _ mode: VASTCompanion.RenderingMode = .default) -> IndexedCompanion {
+        var made = companion(id, width, height, [.staticResource(url: "https://c.example/\(id).png", creativeType: "image/png")])
+        made.companion.renderingMode = mode
+        return made
+    }
+
+    /// The end card is the one made for the screen as it is held.
+    @Test func theEndCardFitsTheScreensShape() {
+        let portrait = image("portrait", 320, 480), landscape = image("landscape", 480, 320), mrec = image("mrec", 300, 250)
+        let phone = CGSize(width: 393, height: 759)
+        for companions in [[portrait, landscape, mrec], [landscape, mrec, portrait]] {
+            #expect(CompanionPicker.pickEndCard(companions, on: phone)?.companion.id == "portrait")
+            #expect(CompanionPicker.pickEndCard(companions, on: CGSize(width: 759, height: 393))?.companion.id == "landscape")
+        }
+        #expect(CompanionPicker.pickEndCard([image("small", 160, 240), image("large", 640, 960)], on: phone)?.companion.id == "large",
+                "the same shape: the larger")
+        #expect(CompanionPicker.pickEndCard([image("first", 320, 480), image("second", 320, 480)], on: phone)?.companion.id == "first")
+        #expect(CompanionPicker.pickEndCard([companion("none", 320, 480, [])], on: phone) == nil)
+    }
+
+    /// `renderingMode`: an end-card before any other, a concurrent one never after the video and alone beside a
+    /// full-screen one.
+    @Test func renderingModeDecidesWhenACompanionShows() {
+        let phone = CGSize(width: 393, height: 759), below = CGSize(width: 393, height: 520)
+        let concurrent = image("concurrent", 320, 480, .concurrent), any = image("any", 320, 480), end = image("end", 300, 50, .endCard)
+        #expect(CompanionPicker.pickEndCard([concurrent, any, end], on: phone)?.companion.id == "end")
+        #expect(CompanionPicker.pickEndCard([concurrent, any], on: phone)?.companion.id == "any")
+        #expect(CompanionPicker.pickEndCard([concurrent], on: phone) == nil)
+        #expect(CompanionPicker.pickBeside([any, end], fitting: below) == nil)
+        #expect(CompanionPicker.pickBeside([any, end, concurrent], fitting: below)?.companion.id == "concurrent")
+        #expect(CompanionPicker.pickBeside([concurrent], fitting: CGSize(width: 393, height: 400)) == nil, "it does not fit")
+    }
+
+    /// A picture fills the screen; a document keeps the size it was made for unless it does not fit.
+    @Test func endCardsFillTheScreen() {
+        let screen = CGSize(width: 390, height: 780)
+        let size = CompanionArrangement.endCardSize
+        #expect(size(CGSize(width: 320, height: 480), true, screen) == CGSize(width: 390, height: 585))
+        #expect(size(CGSize(width: 1080, height: 1920), true, screen) == CGSize(width: 390, height: 693))
+        #expect(size(CGSize(width: 320, height: 480), false, screen) == CGSize(width: 320, height: 480))
+        #expect(size(CGSize(width: 640, height: 960), false, screen) == CGSize(width: 390, height: 585))
+        #expect(size(nil, true, screen) == screen)
+        #expect(size(CGSize(width: 0, height: CGFloat.nan), false, screen) == screen)
+        #expect(CompanionArrangement.scaled(CGSize(width: CGFloat.infinity, height: 1), toFit: screen) == .zero)
     }
 
     @Test func belowThePlayerOnlyWhenItFits() {

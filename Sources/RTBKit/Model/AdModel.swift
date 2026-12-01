@@ -226,9 +226,36 @@ public struct BidRequestSummary: Sendable, Hashable {
         /// The user is rewarded for viewing it: OpenRTB 2.6 `imp.rwdd`, the pre-2.6 extensions `imp.ext.is_rewarded_inventory`
         /// and `imp.ext.prebid.is_rewarded_inventory`, AdCOM `placement.reward`.
         public var isRewarded: Bool
+        /// Where the impression's video plays, when the request says.
+        public var videoPlacement: VideoPlacement?
+        /// The player lets the user skip the video.
+        public var videoSkip: VideoSkip?
+
+        /// OpenRTB 2.6 `video.plcmt` (List: Plcmt Subtypes – Video), else 2.x `video.placement` / AdCOM `video.ptype`
+        /// (List: Placement Subtypes – Video), as the simulator tells them apart.
+        public enum VideoPlacement: Sendable, Hashable {
+            case instream
+            /// In a banner, an article or a feed, or accompanying content: part of the page.
+            case inPage
+            case interstitial
+        }
+
+        /// OpenRTB 2.x `video.skip` 1 (AdCOM likewise) with `skipmin` and `skipafter`.
+        public struct VideoSkip: Sendable, Hashable {
+            /// Only videos longer than this many seconds can be skipped.
+            public var minimumDuration: Double
+            /// Seconds the video must play before it can be skipped.
+            public var after: Double
+
+            public init(minimumDuration: Double = 0, after: Double = 0) {
+                self.minimumDuration = minimumDuration
+                self.after = after
+            }
+        }
 
         public init(id: String, formats: Set<AdFormat>, size: AdSize? = nil, secure: Bool = false, nativeHints: NativeRequestHints? = nil,
-                    quantityMultiplier: Double? = nil, itemQuantity: Double? = nil, isInterstitial: Bool = false, isRewarded: Bool = false) {
+                    quantityMultiplier: Double? = nil, itemQuantity: Double? = nil, isInterstitial: Bool = false, isRewarded: Bool = false,
+                    videoPlacement: VideoPlacement? = nil, videoSkip: VideoSkip? = nil) {
             self.id = id
             self.formats = formats
             self.size = size
@@ -238,6 +265,8 @@ public struct BidRequestSummary: Sendable, Hashable {
             self.itemQuantity = itemQuantity
             self.isInterstitial = isInterstitial
             self.isRewarded = isRewarded
+            self.videoPlacement = videoPlacement
+            self.videoSkip = videoSkip
         }
     }
 

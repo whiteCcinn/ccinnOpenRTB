@@ -34,11 +34,21 @@ extension Placement {
         if impression?.isInterstitial == true { return .interstitial }
         switch format {
         case .native?: return .inFeed
-        case .video?, .audio?: return .interstitial
+        case .video?:
+            if impression?.videoPlacement == .inPage { return .inFeed }
+            // A request that does not say: a video no larger than a medium rectangle is part of the page.
+            if impression?.videoPlacement == nil, let size, isRectangle(size) { return .inFeed }
+            return .interstitial
+        case .audio?: return .interstitial
         case .banner?, nil:
             if let size, isInterstitialSize(size) { return .interstitial }
             return .inlineBanner
         }
+    }
+
+    /// The IAB medium rectangle (300×250) or smaller.
+    private static func isRectangle(_ size: AdSize) -> Bool {
+        size.width > 0 && size.height > 0 && size.width <= 300 && size.height <= 250
     }
 
     /// The IAB full-screen sizes (320×480, 480×320, 768×1024, 1024×768) and anything at least that large.

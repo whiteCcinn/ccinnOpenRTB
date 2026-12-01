@@ -20,7 +20,9 @@ extension VASTPlayerConfiguration {
         case let .nativeVideo(assetID): request.sourceRoot + " › native › asset \(assetID) (video) › VAST"
         }
         self.init(placement: request.placement, device: request.device, playerSize: playerSize, audioOnly: role.audioOnly, source: source)
+        requestedSkip = request.videoSkip
         if case .nativeVideo = role {
+            requestedSkip = nil
             reportsRendered = false
             showsCompanions = false
             clicksOnPicture = false
@@ -59,6 +61,7 @@ struct VASTPlayerView: View {
         }
         .onChange(of: request.visibleFraction) { _, fraction in model?.setVisibleFraction(fraction) }
         .onChange(of: request.covered) { _, covered in model?.setCovered(covered) }
+        .onChange(of: request.adSize) { _, size in if playerSize == nil { model?.setScreen(size) } }
         .onDisappear { model?.teardown() }
     }
 
@@ -129,13 +132,12 @@ private struct VideoPlayerLayout: View {
                         .offset(x: frame.minX, y: frame.minY)
                 }
                 if let endCard = model.endCard {
-                    EndCardView(endCard: endCard, model: model, host: host)
+                    EndCardView(endCard: endCard, model: model, host: host, screen: proxy.size)
                 } else if model.phase == .finished {
                     FinishedOverlay(model: model)
                 }
-                if case .ad = role, request.isFullscreen, model.phase == .finished {
-                    CloseControl(label: "Close ad") { model.close() }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                if case .ad = role, request.isFullscreen {
+                    FullscreenPlayerChrome(model: model, request: request)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -143,14 +145,16 @@ private struct VideoPlayerLayout: View {
     }
 
     /// A companion shown under the player while the ad plays (from its first frame, as players show companions on start),
-    /// when one fits.
+    /// when one fits; full screen only one made for it.
     private func belowCompanion(in size: CGSize) -> CompanionChoice? {
         guard model.configuration.showsCompanions, model.phase != .finished, model.currentAdStarted, let item = model.currentItem,
               size.width > 0 else { return nil }
         let playerHeight = size.width / (16.0 / 9.0)
         let remaining = size.height - playerHeight - CompanionArrangement.spacing
         guard remaining > 0 else { return nil }
-        return CompanionPicker.pick(item.companions, fitting: CGSize(width: size.width, height: remaining))
+        let fitting = CGSize(width: size.width, height: remaining)
+        return request.isFullscreen ? CompanionPicker.pickBeside(item.companions, fitting: fitting)
+            : CompanionPicker.pick(item.companions, fitting: fitting)
     }
 }
 
@@ -287,13 +291,16 @@ private struct AdBadge: View {
 
     var body: some View {
         let position = model.adCount > 1 ? "Ad \(model.adNumber) of \(model.adCount)" : "Ad"
-        Text("\(position) · \(PlayerClock.format(model.remaining))")
-            .font(.system(size: fontSize, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(.black.opacity(0.55)))
+        HStack(spacing: 6) {
+            Text("\(position) · \(PlayerClock.format(model.remaining))")
+                .font(.system(size: fontSize, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(.black.opacity(0.55)))
+            if let seconds = model.rewardIn { RewardBadge(state: .pending(seconds: seconds), fontSize: fontSize) }
+        }
     }
 }
 
@@ -415,19 +422,59 @@ private struct FinishedOverlay: View {
     }
 }
 
-/// The last ad's companion as the end card.
+/// The last ad's companion as the end card, filling the screen.
 private struct EndCardView: View {
     let endCard: VASTPlayerModel.EndCard
     let model: VASTPlayerModel
     let host: any AdRenderingHost
+    let screen: CGSize
 
     var body: some View {
+        let size = CompanionArrangement.endCardSize(declared: endCard.choice.declaredSize, isImage: endCard.choice.isImage, on: screen)
         ZStack {
             Color.black
             let source = model.items.indices.contains(endCard.adIndex) ? model.items[endCard.adIndex].source : model.configuration.source
             CompanionView(choice: endCard.choice, adIndex: endCard.adIndex, player: model, host: host, source: source)
-                .frame(maxWidth: endCard.choice.declaredSize?.width, maxHeight: endCard.choice.declaredSize?.height)
-                .padding(8)
+                .frame(width: size.width, height: size.height)
+        }
+    }
+}
+
+/// A full-screen ad's way out: the close button (the end card's after its delay, a rewarded ad's asking before the reward
+/// is given up) and the reward.
+private struct FullscreenPlayerChrome: View {
+    let model: VASTPlayerModel
+    let request: RenderRequest
+
+    @State private var endCardTimer = AdTimer()
+
+    private var endCardShows: Bool { model.endCard != nil && !request.covered }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.clear.allowsHitTesting(false)
+            HStack(alignment: .top, spacing: 0) {
+                if model.rewardGranted { RewardBadge(state: .granted).padding(10) }
+                if model.endCard != nil {
+                    TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                        endCardClose(FullscreenChromePolicy.endCardPhase(elapsed: endCardTimer.elapsed(at: context.date)))
+                    }
+                } else if model.phase == .finished || model.canGiveUpReward {
+                    CloseControl(label: "Close ad", action: model.requestClose)
+                }
+            }
+            if model.asksBeforeClosing {
+                GiveUpRewardQuestion(platform: request.device.platform, onKeepWatching: model.keepWatching, onClose: model.giveUpReward)
+            }
+        }
+        .onChange(of: endCardShows, initial: true) { _, shows in endCardTimer.setRunning(shows, at: Date()) }
+    }
+
+    @ViewBuilder private func endCardClose(_ phase: FullscreenChromePhase) -> some View {
+        if case let .closeIn(seconds) = phase {
+            ChromePill(text: "Close in \(seconds)")
+        } else {
+            CloseControl(label: "Close ad", action: model.requestClose)
         }
     }
 }

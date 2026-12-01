@@ -307,10 +307,16 @@ private struct FullScreenPlacement<Background: View>: View {
         ZStack(alignment: .topLeading) {
             background()
             if session.renderRequest != nil {
-                Color.black
-                AdSlotView(session: session, size: slot.size)
-                    .frame(width: slot.width, height: slot.height)
-                    .offset(x: slot.minX, y: slot.minY)
+                ZStack(alignment: .topLeading) {
+                    Color.black
+                    AdSlotView(session: session, size: slot.size)
+                        .frame(width: slot.width, height: slot.height)
+                        .offset(x: slot.minX, y: slot.minY)
+                }
+                .transition(.move(edge: .bottom))
+            } else if session.isDismissed {
+                // The ad was closed: the app it covered, as the ad found it.
+                EmptyView()
             } else {
                 Color.black.opacity(television ? 0.45 : 0.35)
                 // Legible on the dimmed app, and never under a hinge.
@@ -319,8 +325,11 @@ private struct FullScreenPlacement<Background: View>: View {
                     .offset(x: slot.minX, y: slot.minY)
                     .environment(\.colorScheme, .dark)
             }
-            OcclusionSheet(size: size, visibleFraction: session.visibleFraction, television: television)
+            if !session.isDismissed {
+                OcclusionSheet(size: size, visibleFraction: session.visibleFraction, television: television)
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.25), value: session.isDismissed)
     }
 }

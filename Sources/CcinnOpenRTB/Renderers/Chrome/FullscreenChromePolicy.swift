@@ -6,8 +6,9 @@ enum FullscreenChromePhase: Equatable, Sendable {
     case none
     /// Interstitial: the close button appears in N seconds.
     case closeIn(Int)
-    /// Rewarded: "Reward in N s"; the ad cannot be closed yet.
-    case rewardIn(Int)
+    /// Rewarded: "Reward in N s". Closing it now (`closable`, after the close delay) gives the reward up.
+    case rewardIn(Int, closable: Bool)
+    /// The close button; a rewarded ad's reward is granted.
     case closable
 }
 
@@ -15,6 +16,18 @@ enum FullscreenChromePolicy {
     static let interstitialCloseDelay: TimeInterval = 5
     /// How long a rewarded display (HTML / image / Native) ad must stay on screen.
     static let displayRewardDuration: TimeInterval = 15
+    /// How long an end card stays before it can be closed.
+    static let endCardCloseDelay: TimeInterval = 3
+
+    /// Closing a rewarded ad before its reward is asked about, once the close delay has passed.
+    static func canGiveUpReward(elapsed: TimeInterval) -> Bool {
+        elapsed.isFinite && elapsed >= interstitialCloseDelay
+    }
+
+    static func endCardPhase(elapsed: TimeInterval) -> FullscreenChromePhase {
+        let seconds = elapsed.isFinite ? max(0, elapsed) : 0
+        return seconds < endCardCloseDelay ? .closeIn(remaining(endCardCloseDelay - seconds)) : .closable
+    }
 
     static func phase(placement: Placement, elapsed: TimeInterval, rewardDuration: TimeInterval = displayRewardDuration)
         -> FullscreenChromePhase
@@ -27,7 +40,7 @@ enum FullscreenChromePolicy {
             return seconds < interstitialCloseDelay ? .closeIn(remaining(interstitialCloseDelay - seconds)) : .closable
         case .rewarded:
             let duration = rewardDuration.isFinite ? max(0, rewardDuration) : displayRewardDuration
-            return seconds < duration ? .rewardIn(remaining(duration - seconds)) : .closable
+            return seconds < duration ? .rewardIn(remaining(duration - seconds), closable: canGiveUpReward(elapsed: seconds)) : .closable
         }
     }
 

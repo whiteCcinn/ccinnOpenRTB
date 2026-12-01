@@ -12,7 +12,7 @@ struct NativeAdView: View {
     var body: some View {
         ZStack {
             if let model {
-                FullscreenChrome(placement: request.placement, isClosed: model.isClosed, onClose: model.close) {
+                FullscreenChrome(request: request, isShown: model.assets == .ready, isClosed: model.isClosed, host: host, onClose: model.close) {
                     switch model.assets {
                     case .ready:
                         NativeLayoutView(model: model, request: request, host: host)

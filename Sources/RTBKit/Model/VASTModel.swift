@@ -177,6 +177,16 @@ public struct VASTCompanion: Sendable, Hashable {
         case html(String)
     }
 
+    /// VAST 4.1+ `Companion@renderingMode`: when the companion is shown.
+    public enum RenderingMode: String, Sendable, Hashable, CaseIterable {
+        /// As the player does it (also without the attribute).
+        case `default`
+        /// After the linear ad.
+        case endCard = "end-card"
+        /// During the linear ad.
+        case concurrent
+    }
+
     public var id: String?
     public var width: Int?
     public var height: Int?
@@ -185,9 +195,10 @@ public struct VASTCompanion: Sendable, Hashable {
     public var clickTrackings: [String]
     /// Usually `creativeView`.
     public var trackingEvents: [VASTTracking]
+    public var renderingMode: RenderingMode
 
     public init(id: String? = nil, width: Int? = nil, height: Int? = nil, resources: [Resource] = [], clickThrough: String? = nil,
-                clickTrackings: [String] = [], trackingEvents: [VASTTracking] = []) {
+                clickTrackings: [String] = [], trackingEvents: [VASTTracking] = [], renderingMode: RenderingMode = .default) {
         self.id = id
         self.width = width
         self.height = height
@@ -195,6 +206,7 @@ public struct VASTCompanion: Sendable, Hashable {
         self.clickThrough = clickThrough
         self.clickTrackings = clickTrackings
         self.trackingEvents = trackingEvents
+        self.renderingMode = renderingMode
     }
 }
 

@@ -12,10 +12,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **A video plays on after Back from a click.** The click itself paused the video as if the user had, so it stayed paused when the app was back. Now what the click opens pauses it (`pause`), and Back resumes it (`resume`); a click that opens nothing leaves it playing, and the user's own pause stands.
 - **Turning, folding or spanning the device no longer reloads an HTML creative.** It keeps running, as on a phone: the page gets its resize, MRAID's `getScreenSize`, `getMaxSize`, positions and orientation follow, and `sizeChange` (then `exposureChange`) fires once the page is laid out in its new size; an expanded ad fills the turned screen, a resized one stays on it. In Real mode a reload requested the creative's own pixels again without a Render.
+- **Closing a full-screen ad gives the publisher app back** instead of a black "Ad closed" screen.
+- **No impression for an ad nobody sees.** An inline display or Native ad that loads out of view keeps its `.rendered` trackers (`burl`, impressions) until the first of it is in view; the log says that it waits. Viewability timers start then, too.
+- **The video's placement is the request's.** `video.plcmt` and `placement` (AdCOM `ptype`) decide between in-feed and interstitial; without them a video no larger than 300×250 is in-feed. Every video was an interstitial.
 - An HTML creative's viewport is exactly the ad's size after a turn, at every zoom (it could be a point short).
+
+### Added
+
+- **Rewarded ads as SDKs run them**: a countdown to the reward, "Reward granted" at the end of the video (or after 15 s of a display ad), and a close control from 5 s on that asks before the reward is given up, in an iOS or a Material dialog; the ad pauses meanwhile. A rewarded video could only be watched to its end.
+- **The request's skip.** A VAST without `skipoffset` is skippable when the request's `video.skip` is 1, after `skipafter` seconds and when longer than `skipmin`.
+- `Companion@renderingMode` (VAST 4.1+): `end-card`, `concurrent`, `default`.
 
 ### Changed
 
+- **Companions are end cards in full screen.** A companion shrank the player to a 16:9 band and was viewed (`creativeView`) at the start, also under a portrait video. The video now fills the screen and one companion follows, the one that fits the screen as it is held, scaled to fill it, with its close control after 3 s. `renderingMode="concurrent"` still shows one beside the video.
+- **Close and reward timers stand still while something covers the ad** and start when it is shown, not when its view is created.
 - **The mode switch carries its own colour**: the selected segment is red in Real mode and grey Offline. The REAL and OFFLINE badges beside it, which did not fit the toolbar, are gone; the red ribbon over the device stays.
 
 ## [1.9.1] - 2026-12-01

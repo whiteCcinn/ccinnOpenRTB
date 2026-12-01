@@ -11,7 +11,7 @@ struct ImageBannerView: View {
     var body: some View {
         ZStack {
             if let model {
-                FullscreenChrome(placement: request.placement, isClosed: model.isClosed, onClose: model.close) {
+                FullscreenChrome(request: request, isShown: model.image.image != nil, isClosed: model.isClosed, host: host, onClose: model.close) {
                     ZStack {
                         if request.isFullscreen { Color.black }
                         RemoteImageView(state: model.image)

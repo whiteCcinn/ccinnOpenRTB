@@ -687,13 +687,24 @@ struct VASTDecoder {
                                       clickTrackings: urls(element.children(named: "CompanionClickTracking"),
                                                            at: path + "/CompanionClickTracking", role: .tracker),
                                       trackingEvents: decodeTrackingEvents(element.firstChild(named: "TrackingEvents"),
-                                                                           at: path + "/TrackingEvents"))
+                                                                           at: path + "/TrackingEvents"),
+                                      renderingMode: decodeRenderingMode(of: element, at: path))
         if context == .inline, !resources.isEmpty, companion.displayResource == nil {
             report(.warning, "vast.companion.resource.unsupported",
                    "None of the companion's resources can be shown: a StaticResource must be an image or a script (VAST error \(VASTErrorCode.companionResourceUnsupported.rawValue), no Companion resource with a supported type).",
                    path)
         }
         return companion
+    }
+
+    private mutating func decodeRenderingMode(of element: VASTXMLElement, at path: String) -> VASTCompanion.RenderingMode {
+        guard let raw = element.attribute("renderingMode") else { return .default }
+        checkIntroduced("Companion@renderingMode", at: path + "@renderingMode")
+        let value = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        if let mode = VASTCompanion.RenderingMode(rawValue: value) { return mode }
+        report(.warning, "vast.companion.renderingMode.invalid",
+               "renderingMode=\"\(raw)\" must be default, end-card or concurrent; it is treated as default.", path + "@renderingMode")
+        return .default
     }
 
     /// The `StaticResource` / `IFrameResource` / `HTMLResource` children of a companion or an icon, in document order.
