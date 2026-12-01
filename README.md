@@ -116,7 +116,7 @@ The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip s
   - CTV: full-screen pod playback ("Ad 1 of 2"), remote-style focus with the arrow keys, Return, Escape and Space, and no click-through.
 - **Devices.** 28 devices (the iPhone 18 Pro by default): iPhones from SE to 18 Pro Max, Android phones, foldables including the iPhone Duo (folded or unfolded), the Surface Duo (one screen or spanned across the hinge), iPads and four CTV platforms, in portrait or landscape, each with its own system chrome and mock app. See [Devices](#devices).
 - **Tracking at the right moment.** Trackers fire when a real SDK or player would fire them, with OpenRTB, AdCOM and VAST macros expanded and unknown macros reported. A **Viewability** slider scrolls the ad in and out of view and drives the MRC rules: 50% for 1 s for display, 50% for 2 s for video. **Fire** buttons trigger events by hand. See [Tracking and macros](#tracking-and-macros).
-- **Network window.** Every request in real time as a table, a relationship tree and a waterfall, with details, filters, HAR export and copy as curl. See [The Network window](#the-network-window).
+- **Network log.** Every request in real time as a list, a relationship tree and a waterfall, with details, filters, HAR export and copy as curl — docked under or beside the ad, or in a window that can stay on top. See [The Network window](#the-network-window).
 - **Validation.** The inspector checks the response against the detected OpenRTB, Native and VAST versions: required fields, wrong types, invalid URLs, non-HTTPS trackers when the request requires secure creatives, an `adm` the DSP escaped twice (`openrtb.bid.adm.escaped`; a device could not read it, so it is rendered as received), missing playable media, wrapper depth, and fields that belong to another version. Each issue has a severity, a code, a message and a location (a JSON pointer or a VAST element path).
 - **Samples that work offline.** Built-in samples cover every supported format and version: HTML and MRAID (one with its own OM verification script, which shows on the ad what the session sends it), Native 1.0–1.2, VAST 2.0–4.2 (a wrapper chain, a CTV pod and an audio ad included), OpenRTB 3.0 and a no-bid. Requests that declare OMID (API framework 7) name the integration in `source.ext.omidpn` / `omidpv`. Sample media is generated on the Mac on first use and cached under `~/Library/Caches`: a 15 s 1280×720 H.264 MP4 with a timecode, a 15 s AAC tone, and PNG images.
 
@@ -181,14 +181,23 @@ Not modelled: rendering the winner inside the page (`pbjs.renderAd`, Prebid Univ
 
 ## The Network window
 
-Open it with **Window ▸ Network** (**⌥⌘N**). There is one Network window; it shows the session of the focused main window.
+Watch the ad and its requests at the same time. The toolbar's **Network** button shows the log where it was last, or hides it (**⌃⌘N**); its menu, the **Network** menu and the log's own header move it: **Dock at Bottom**, **Dock at Right**, **Separate Window**. One place at a time, for the whole app and remembered across launches; what is selected and filtered goes with it.
 
-- **List**, updated in real time: sequence, relative time (+ms), category, trigger, host and path, mode, status and duration.
+- **Docked**, the log is part of each main window and shows that window's session. Drag its divider to resize it (a double click restores the size), collapse it to its header, close it. The device fits itself to the room that is left, and the ad is never reloaded.
+- **In its own window** (also **Window ▸ Network**, **⌥⌘N**) it shows the session of the focused main window. **Keep on Top** (the pin, **⌃⌘T**) keeps that window above the others, in every Space and over a full-screen main window; it steps behind a window that shows a sheet (the Real-mode confirmation, an alert) until the sheet is gone.
+
+Docked or not, the log is the same:
+
+- **List**, updated in real time: sequence, time since Render (`+312 ms`, `+7.23 s`, `+34:42`; the exact milliseconds are in the tooltip), category, trigger, host and path, mode, status and duration; two lines a row where there is no room for columns. It follows the newest request until you scroll up; **Jump to Latest** (with the number of new requests) or scrolling back to the end resumes.
+- **Sections.** Each Render, Reset, Lose and mode change is a thin separator, so a session with several plays reads in sections. Separators are not requests: exports never contain them.
+- **Media files fold their requests.** The byte ranges of a video, or an HLS stream's playlists, keys and segments, are one row with their number, bytes and least good outcome; the triangle (or → and ←) unfolds them. A range the player dropped on its own reads **dropped**, not failed. Totals, search, the tree and the export still see every request.
+- **This render** (on in the dock, off in the window) keeps the ad's requests since the last Render, Reset or Lose, and leaves out those of the Client, Sync and Prebid tabs. One-click **chips** narrow the list to a category, with live counts.
+- **Problems stand out**: requests that failed or were answered 4xx/5xx, trackers not sent in Real mode, chains that end on a redirect, and unknown macros are marked in the list, counted in the header (`23 sent · 2 failed · 1 unknown macro`) and have a chip of their own.
 - **Tree** of relationships. A request's parent is the request that delivered the document its URL is in: each VAST tracker, media file and companion (its image, an HTML or iframe companion's own loads and navigation) hangs under the wrapper or inline hop that delivered it; the trackers, clicks, navigations and creative loads of markup delivered by `nurl` or `display.curl` hang under that request; URLs written in the bid response itself (`nurl`, `burl`, `lurl`, AdCOM events, the AdCOM banner link) are roots. Redirect hops hang under their tracker. A tracker never parents a navigation: the requests of one click share its trigger.
 - **Waterfall** timeline.
 - **Details**: the URL template next to the expanded URL with macros highlighted, replaced and unknown macros, query parameters, request and response headers, the redirect chain, and a preview of the request and response bodies — JSON, VAST XML and HTML **Formatted** (unescaped when they hold a JSON string) or **Raw**.
-- **Filters** by category, mode and text. **Follow tail** keeps the newest entry in view. **Clear** empties the session's list.
-- **Content** entries carry a CONTENT badge, so what the app loads to render the ad never looks like a tracker. A VAST tag or wrapper URL shows the URI as written next to the URL actually requested (the player expands VAST macros in it). The request headers are the ones actually sent.
+- **Filters** by category, mode, problems and text. **Follow** keeps the newest entry in view. **Clear** empties the session's list.
+- **Content** entries have a badge of their own colour and icon that says they are no tracker. A VAST tag or wrapper URL shows the URI as written next to the URL actually requested (the player expands VAST macros in it). The request headers are the ones actually sent.
 - **Export HAR 1.2.** Entries carry custom `_ccinn` fields: `sequence`, `category`, `trigger`, `source`, `mode`, `delivery`, `parent`, `template` and `macros`. A bid request's body is its `postData`.
 - **Copy URL** and **Copy as curl**. The curl command is shell-quoted and uses `--globoff`, so VAST `[MACROS]` are not read as curl globs. A bid request's body goes in `--data-raw` (never `--data-binary` or `-d`, which would read a body starting with `@` as a file to upload), with its line breaks; other control characters are written as JSON `\u00XX` escapes.
 - A session keeps at most 10,000 entries. The oldest are dropped first.
@@ -314,7 +323,7 @@ The project page, release notes and issue tracker are also in the **Help** menu,
 
 1. Pick a built-in sample, or paste an OpenRTB bid response, a bare `adm` or a VAST tag URL into the **Response** editor on the right.
 2. Choose a device, an orientation and a placement. The simulator on the left renders the selected bid.
-3. Press **⌥⌘N** to open the Network window and watch the trackers fire. Move the **Viewability** slider, or use the **Fire** buttons, to trigger more events.
+3. Press **⌃⌘N** (or the **Network** button) to show the Network log under the ad and watch the trackers fire. Move the **Viewability** slider, or use the **Fire** buttons, to trigger more events.
 4. Optionally paste the bid request into **Request**, pick another seat or bid, and set the clearing price or other macro values.
 
 Or start from a request: open the **Client** tab, enter your endpoint and the bid request, and press **⌘↩**. The response is shown on the device. Or from Prebid.js: open the **Prebid** tab, add your bidders and their params, and press **⌘↩**.
@@ -323,8 +332,10 @@ Or start from a request: open the **Client** tab, enter your endpoint and the bi
 |---|---|
 | **⌘↩** | Send the request (Client tab), run the sync (Sync tab), run the auction (Prebid tab) |
 | **⌘S** | Save the request and its response (Client tab) |
+| **⌃⌘N** | Show or hide the Network log, where it was last |
 | **⌥⌘N** | Network window |
-| **⌘K** | Clear the Network window's list |
+| **⌃⌘T** | Keep the Network window on top |
+| **⌘K** | Clear the Network log |
 | **⌘,** | Settings |
 
 More shortcuts are listed in the menus.
@@ -370,6 +381,7 @@ dist/CcinnOpenRTB.app/Contents/MacOS/CcinnOpenRTB --sample ortb26-vast42-verific
 | `--snapshot <file.png>` | Renders the main window to a PNG after `--snapshot-delay <s>` (default 4), once it has finished drawing, with the current video frame and any sheet (such as the Real-mode confirmation) drawn in. `--quit-after-snapshot` quits afterwards, cancelling a pending confirmation. |
 | `--export-har <file.har>` | Writes the window's network log (HAR 1.2 with the `_ccinn` relationships) after the snapshot. |
 | `--open-network` | Opens the Network window. |
+| `--network off\|bottom\|right\|window` | Where the Network log shows, for this run only. |
 | `--demo-network` | Fills the Network window with synthetic entries, so it can be checked without rendering an ad. |
 | `--snapshot-network <file.png>` | Renders the Network window to a PNG (with `--snapshot-delay <s>`, `--quit-after-snapshot`), without screen-recording permission. |
 | `--network-layout list\|tree\|waterfall`, `--network-select <sequence>` | The layout and the selected request for that snapshot. |

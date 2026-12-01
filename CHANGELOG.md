@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **The Network log next to the ad.** It can be docked in the main window, at the bottom or at the right, or stay in its own window. The toolbar's **Network** button (⌃⌘N) shows it where it was last, or hides it; its menu moves it, and the selection and the filter go with it. The dock is resizable and collapsible, remembered for the app, and shows its own window's session; the device re-fits and the ad is never reloaded. The Network button opened the window before: choose **Separate Window** once to keep that.
+- **Keep on Top** (⌃⌘T, and a pin in the window's toolbar): the Network window stays above the other windows, also over a full-screen main window, and steps behind a window that shows a sheet (the Real-mode confirmation, an alert).
+- **This render** (on in the dock): only the ad's requests since the last Render, Reset or Lose, without the Client, Sync and Prebid tabs'. One-click **category chips** with live counts, a **Problems** chip, and a one-line summary ("23 sent · 2 failed · 1 unknown macro").
+- `--network off|bottom|right|window`: where the log shows, for one run.
+
+### Changed
+
+- **The Network list reads live.** Media byte ranges (and HLS playlists, keys and segments) fold under their media file, with their number, bytes and least good outcome; nothing is lost: search, totals, the tree and the HAR see every request. Each Render, Reset, Lose and mode change is a separator. Time is counted from Render (`+7.23 s`, `+34:42`, the exact milliseconds in the tooltip). Failures, trackers not sent in Real mode, chains that end on a redirect and unknown macros stand out. The list follows the newest request until you scroll up; **Jump to Latest** resumes.
+- A byte range the player dropped on its own reads **dropped**, not failed.
+- One quieter badge for every category and mode, at a contrast of 4.5:1 in light and dark; CONTENT is no longer a solid, uppercase badge.
+- Searching a long log no longer slows the window down.
+- The controls under the device go on two rows where the pane is narrow, instead of being cut off.
+
 ## [1.9.1] - 2026-12-01
 
 ### Fixed
