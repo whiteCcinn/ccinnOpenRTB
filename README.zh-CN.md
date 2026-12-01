@@ -49,7 +49,7 @@
 | <img src="docs/images/timeline.png" width="430" alt="日志：触发了什么、何时触发、还有什么没有触发"><br><sub>日志：触发了什么、何时触发、还有什么没有触发</sub> | <img src="docs/images/network.png" width="430" alt="Network 日志：VAST Wrapper 链，所有监测请求只记录、不发送"><br><sub>Network 日志：VAST Wrapper 链，所有监测请求只记录、不发送</sub> |
 | <img src="docs/images/light.png" width="430" alt="浅色模式，Network 日志停靠在侧边"><br><sub>浅色模式，Network 日志停靠在侧边</sub> | <img src="docs/images/ctv.png" width="430" alt="在模拟的 Apple TV 4K 上播放包含两个广告的 VAST 4.1 Ad Pod"><br><sub>在模拟的 Apple TV 4K 上播放包含两个广告的 VAST 4.1 Ad Pod</sub> |
 
-视频：[激励视频广告，从第一帧到发放奖励、结束卡片和返回应用（MP4，24 秒）](docs/images/reward.mp4)。
+视频：[激励视频广告，从第一帧到发放奖励、结束卡片和返回应用（MP4，20 秒）](docs/images/reward.mp4)。
 
 <sub>以上均由应用自身用内置样例生成，脚本为 `scripts/docs-media.sh`。</sub>
 

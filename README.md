@@ -49,7 +49,7 @@
 | <img src="docs/images/timeline.png" width="430" alt="The log: what fired and when, and what has not yet"><br><sub>The log: what fired and when, and what has not yet</sub> | <img src="docs/images/network.png" width="430" alt="The Network log: a VAST wrapper chain, every tracker recorded, none sent"><br><sub>The Network log: a VAST wrapper chain, every tracker recorded, none sent</sub> |
 | <img src="docs/images/light.png" width="430" alt="Light mode, with the Network log at the side"><br><sub>Light mode, with the Network log at the side</sub> | <img src="docs/images/ctv.png" width="430" alt="A two-ad VAST 4.1 pod on a simulated Apple TV 4K"><br><sub>A two-ad VAST 4.1 pod on a simulated Apple TV 4K</sub> |
 
-Video: [a rewarded ad from its first frame to the reward, the end card and the app it returns to (MP4, 24 s)](docs/images/reward.mp4).
+Video: [a rewarded ad from its first frame to the reward, the end card and the app it returns to (MP4, 20 s)](docs/images/reward.mp4).
 
 <sub>All of these are made by the app itself from its built-in samples, with `scripts/docs-media.sh`.</sub>
 

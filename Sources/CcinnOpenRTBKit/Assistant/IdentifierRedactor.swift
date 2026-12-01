@@ -83,7 +83,7 @@ public struct IdentifierRedactor: Sendable {
             for (range, label) in namedRanges(in: layer.bytes) {
                 ranges.append((Int(layer.starts[range.lowerBound])..<Int(layer.ends[range.upperBound - 1]), label))
             }
-            if !patterns.isEmpty { search(layer, into: &ranges) }
+            if !patterns.isEmpty { search(layer, of: source, into: &ranges) }
             guard round < Self.decodingRounds, let next = layer.decoded() else { break }
             layer = next
         }
@@ -164,7 +164,7 @@ public struct IdentifierRedactor: Sendable {
         }
     }
 
-    private func search(_ layer: Layer, into ranges: inout [(Range<Int>, String)]) {
+    private func search(_ layer: Layer, of source: [UInt8], into ranges: inout [(Range<Int>, String)]) {
         let bytes = layer.bytes
         guard bytes.count >= Self.minimumLength else { return }
         var index = 0
@@ -181,10 +181,22 @@ public struct IdentifierRedactor: Sendable {
                     if index > 0, Self.isWordByte(bytes[index - 1]) { continue }
                     if end < bytes.count, Self.isWordByte(bytes[end]) { continue }
                 }
-                ranges.append((Int(layer.starts[index])..<Int(layer.ends[end - 1]), pattern.label))
+                let range = Int(layer.starts[index])..<Int(layer.ends[end - 1])
+                if pattern.takesDigits, Self.isOffset(range, in: source) { continue }
+                ranges.append((range, pattern.label))
                 index = end - 1
                 break
             }
+        }
+    }
+
+    /// `+3.14 s`: how the app writes when something happened. A place is not written so.
+    private static func isOffset(_ range: Range<Int>, in source: [UInt8]) -> Bool {
+        guard range.lowerBound > 0, source[range.lowerBound - 1] == UInt8(ascii: "+") else { return false }
+        return ["s", "ms"].contains { unit in
+            let end = range.upperBound + 1 + unit.utf8.count
+            return end <= source.count && source[range.upperBound] == UInt8(ascii: " ") && source[(range.upperBound + 1)..<end].elementsEqual(unit.utf8)
+                && (end == source.count || !isWordByte(source[end]))
         }
     }
 

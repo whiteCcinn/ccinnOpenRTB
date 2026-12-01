@@ -25,13 +25,13 @@ device() { media "$@" --network off --record-window 1300x900 }
 
 # The window: click to the store and back, with every request as it happens.
 window hero hero.gif --sample ortb26-app-install --network bottom --record-window 1440x900 --record-width 960 --record-seconds 12 \
-  --record-steps "wait 3; tap 201,760; wait 4; back; wait 2"
+  --record-steps "wait 3; tap 200,770; wait 4; back; wait 2"
 
 # The device.
 device skip video.gif --sample ortb26-vast30-skippable --record-width 280 --record-seconds 13 \
   --record-steps "wait 5.6; tap 340,90; wait 2; tap 200,430; wait 2.2; back; wait 1.2"
-device store store.gif --sample ortb26-app-install --device galaxy-s24 --record-width 280 --record-seconds 10 \
-  --record-steps "wait 2; tap 180,690; wait 4; back; wait 1.5"
+device store store.gif --sample ortb26-app-install --device pixel-8 --record-width 280 --record-seconds 10 \
+  --record-steps "wait 2; tap 206,835; wait 4; back; wait 1.5"
 device feed feed.gif --sample ortb26-native12-eventtrackers --record-width 280 --record-seconds 9 \
   --record-steps "wait 1.5; scroll 420; wait 1.2; scroll -420; wait 1; tap 200,431; wait 2; back"
 device rotate rotate.gif --sample ortb26-mraid-interstitial --device galaxy-s24 --record-width 400 --record-background black --record-seconds 8 \

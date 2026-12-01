@@ -169,6 +169,16 @@ struct IdentifierRedactionTests {
         }
     }
 
+    /// `+3.14 s` is when something happened, also where the device is at latitude 3.139; a coordinate is gone however it is
+    /// written.
+    @Test func anOffsetIsNoCoordinate() {
+        let redactor = IdentifierRedactor(RequestIdentifiers.read(#"{"id":"r","imp":[{"id":"1"}],"device":{"geo":{"lat":3.139003,"lon":101.686855}}}"#))
+        for text in ["+3.14 s a press", "at +3.139 s", "(+3.14 s)", "#6 | +3.14 ms | navigation", "+3.14 s"] { #expect(redactor.redact(text) == text) }
+        for text in ["3.14 s", "ll=3.14,101.69", "+3.14", "+3.14 south", "+3.14 ", "x=+3.139&y", "+3.14%20s", "+3.14\ts", "a+3.14  s", "+3.14 sé"] {
+            #expect(!redactor.redact(text).contains("3.1"), "\(text): \(redactor.redact(text))")
+        }
+    }
+
     @Test func ordinaryTextIsLeftAlone() {
         let redactor = IdentifierRedactor(RequestIdentifiers.read(IdentifierFixture.request))
         for text in ["", "a", "&", "%", "%2", "\\u00", "\"", "\"a\":", "x=", "?=", "+0.18 s   rendered — first frame", "101 is not 101.6 and 3.1 is not it", "female F 1984 2 MYS",
