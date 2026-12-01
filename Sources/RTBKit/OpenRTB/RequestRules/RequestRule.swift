@@ -110,7 +110,7 @@ public enum RequestRule: String, Sendable, Hashable, CaseIterable {
         case .floorCurrency: ("Floor in another currency", nil)
         case .dealUnknown: ("Deal not offered", 4)
         case .dealMissing: ("Private auction without a deal", nil)
-        case .dealSeat: ("Seat not in the deal", 213)
+        case .dealSeat: ("Seat not in the deal", nil)
         case .dealAdvertiser: ("Advertiser not in the deal", 213)
         case .categoryBlocked: ("Blocked category", 209)
         case .categoryNotAllowed: ("Category not allowed", 209)

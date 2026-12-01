@@ -136,6 +136,15 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
   - **Not yet** 列出广告还能产生的事件及其时机（"at 7.5 s of 15 s"、"after 1 s with 50 % in view"），以及每个事件会发出的请求。被阻碍的事件会说明原因（可见 30 %、已暂停、被 Google Play 覆盖、win notice 需要真实模式）；**Not applicable** 说明其余事件为什么在这里不会发生（没有监测链接、不可跳过、CTV 播放器不支持点击跳转）。尚未发生的事件绝不会被称为失败。
   - 模式与设备的变化显示为分隔线。可以显示全部、只显示产生了监测请求的行，或只显示问题；可按事件、URL 或来源搜索；可复制一行、一次播放或整条时间线的文本。日志保留最新的 500 行，并说明丢弃了多少行。
 - **规范校验**：检查器会按识别出的 OpenRTB、Native 和 VAST 版本检查响应：必填字段、类型错误、无效 URL、竞价请求要求安全创意时的非 HTTPS 监测链接、被 DSP 转义了两次的 `adm`（`openrtb.bid.adm.escaped`；设备无法读取，因此按收到的原样渲染）、缺少可播放的媒体文件、Wrapper 层数，以及属于其他版本的字段。每个问题都有严重级别、代码、说明和位置（JSON 指针或 VAST 元素路径）；点击即可在编辑器中显示该位置，转义的 JSON 和内嵌的 VAST 中也可以；有多个出价时，**This Bid** 只显示与所选出价有关的问题。
+- **Exchange 会保留这个出价吗？** 在响应旁边粘贴竞价请求后，每个出价都会像在 Exchange 自身的竞拍与创意规则中那样，与请求的要求逐项核对：
+  - 竞拍：`bseat` / `wseat`、`bidfloor` 与 `bidfloorcur`、deal（底价、seat、广告主，以及私有竞拍不接受的出价）、`cur`、未知的曝光位、同一曝光位的多个出价。
+  - 广告主：`bcat` / `acat` 与 `cattax`、`badv`（一个条目包含其子域名）、`bapp`、`battr`、`wlang`。
+  - 展示广告：`w` / `h` / `format`（包括比例与旧的范围写法）、`mimes`、`api`（不支持 MRAID 处出现 MRAID 创意）、`expdir`、`secure` 为 1 时的明文 HTTP。
+  - 视频与音频（VAST 解析之后）：`protocols`、`mimes`、`minduration` / `maxduration` / `maxextended` / `rqddurs`、`linearity`、`skip`、VPAID 与 Open Measurement、码率、`delivery`、播放器形状、伴随广告、Ad Pod（`maxseq`、`poddur`、`mincpmpersec`、`slotinpod`）。
+  - Native：在必需资源和长度之外，还检查图片尺寸、事件监测、`privacy`、`assetsurl` / `dcourl`。DSA：`regs.ext.dsa`（或 `regs.dsa`）与出价的 `ext.dsa`。OpenRTB 3.0 与 AdCOM 有相应字段时，规则相同。
+
+  警告表示 Exchange 会因此丢弃该出价，提示表示值得看一眼；每一条都会写明请求一侧的位置（`/imp/0/bidfloor`），请求没有说明的就不作判断。结论显示在问题列表顶部，并给出 Exchange 会使用的 loss reason；**Copy** 会连同全部原因一起复制。Exchange 还有请求中没有写明的自有规则。
+- **检查器中的扩展与 DSA**：`bid.ext`、`seatbid.ext` 与请求的 `imp.ext` 以折叠的大纲显示，双方的 DSA 信息以文字说明，并可搜索整个大纲。
 - **离线可用的示例**：内置示例覆盖所有支持的格式和版本：HTML 与 MRAID（其中一个自带 OM 验证脚本，会把会话发给它的内容直接显示在广告上）、Native 1.0–1.2、VAST 2.0–4.2（包括 Wrapper 链、CTV Ad Pod 和音频广告）、OpenRTB 3.0，以及无出价响应。声明支持 OMID（API 框架 7）的请求会在 `source.ext.omidpn` / `omidpv` 中写明集成方。示例媒体在首次使用时于本机生成，并缓存在 `~/Library/Caches` 下：一段带时间码的 15 秒 1280×720 H.264 MP4、一段 15 秒 AAC 提示音，以及若干 PNG 图片。
 
 ## Client 标签页

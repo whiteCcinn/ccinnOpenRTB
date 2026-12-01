@@ -189,6 +189,21 @@ struct RequestRuleRobustnessTests {
         await Self.exercise(Self.response, Self.request)
     }
 
+    /// A click on a finding shows its place, or the closest one on the way (a member the bid lacks).
+    @Test func everyFindingIsFoundInTheText() async throws {
+        let parsed = InputParser.parse(Self.response, request: Self.request)
+        let video = try #require(parsed.candidates.first { $0.format == .video })
+        guard case let .vast(source) = video.markup else { Issue.record("VAST"); return }
+        let vast = await VASTResolver(fetcher: FakeVASTFetcher()).resolve(source)
+        let findings = parsed.issues + RequestRules.vastIssues(vast, candidate: video, request: parsed.request)
+        #expect(findings.contains { $0.path.hasPrefix("VAST") })
+        for issue in findings where RequestRule(issue: issue) != nil {
+            let target = IssueLocator.target(of: issue, in: parsed, response: Self.response, request: Self.request, rendered: video)
+            #expect(target?.side == .response, "\(issue)")
+            #expect(target?.range.isEmpty == false, "\(issue)")
+        }
+    }
+
     @Test(arguments: 0..<40)
     func mutationsNeverTrapAndNeverRepeatAFinding(seed: Int) async throws {
         var generator = SeededGenerator(seed: UInt64(seed))

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Would an exchange keep this bid?** With the bid request pasted, every bid is checked against it as an exchange would: seats, floors and deals, categories, advertisers, apps and attributes, sizes, MIME types and APIs, the resolved VAST's version, duration, media and pod, Native sizes and trackers, DSA. Each finding names the request's path and has a stable code; a warning is what an exchange would drop the bid for. The answer is at the top of the issues, with loss reasons, and can be copied.
+- **Extensions and DSA in the Inspector**: `bid.ext`, `seatbid.ext` and `imp.ext` as outlines, the DSA information of the request and the bid in words, and a search of the outline.
 - **What kind of ad it is, explained for newcomers.** A label beside the device's name says what is on the device ("Rewarded video", "CTV instream pod of 2", "Lost bid") and shrinks to its icon where there is no room. A click explains this very ad: how you can tell, with the exact path and value in the pasted JSON or markup and what was only assumed; what happens on the phone, step by step with its own numbers; when money changes hands; and the words it uses. The explanation can be pinned, follows every render, and asks the simulator's own rules, so it says what the device does. A one-line hint points at it once, until it is dismissed.
 - **Rewarded ads as SDKs run them**: a countdown to the reward, "Reward granted" at the end of the video (or after 15 s of a display ad), and a close control from 5 s on that asks before the reward is given up, in an iOS or a Material dialog; the ad pauses meanwhile. A rewarded video could only be watched to its end.
 - **Interruptions.** **Device** under the simulator (it was **Apps**) sends the user Home, locks the device or lets a call come in; the app's icon, a click or the call's buttons lead back. The ad is out of view meanwhile: viewability and impressions wait, its video pauses (`pause`, then `resume`), OM says `backgrounded`. An HTML creative's page is hidden (`visibilitychange`, `document.hidden`) and its media stand still, also under what a click opens, where its sound went on.
@@ -31,6 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- The VPAID sample's request accepts VPAID: an exchange would not have let that bid through to the device.
 - **Companions are end cards in full screen.** A companion shrank the player to a 16:9 band and was viewed (`creativeView`) at the start, also under a portrait video. The video now fills the screen and one companion follows, the one that fits the screen as it is held, scaled to fill it, with its close control after 3 s. `renderingMode="concurrent"` still shows one beside the video.
 - **Close and reward timers stand still while something covers the ad** and start when it is shown, not when its view is created.
 - **The mode switch carries its own colour**: the selected segment is red in Real mode and grey Offline. The REAL and OFFLINE badges beside it, which did not fit the toolbar, are gone; the red ribbon over the device stays.
