@@ -15,6 +15,8 @@ struct DeviceForeground: Equatable, Identifiable {
     var load: PageLoad?
     /// The link that was clicked, when its redirects led elsewhere.
     var clickedURL: String?
+    /// What a store screen's public listing is asked for by (`nil`: no store, or its link names no app).
+    var listing: StoreListingSource?
 
     /// The in-app browser following a click-through's redirects.
     enum PageLoad: Equatable {
