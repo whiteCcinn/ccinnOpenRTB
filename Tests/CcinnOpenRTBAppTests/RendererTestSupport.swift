@@ -189,20 +189,37 @@ final class ClickWindow {
         window.makeKey()
     }
 
-    func click(x: CGFloat, y: CGFloat) {
-        let point = CGPoint(x: x, y: y)
-        send(.leftMouseDown, point)
-        send(.leftMouseUp, point)
+    /// A press handled this fast is a tap to SwiftUI. Its tap gesture drops a press released too late on the wall clock
+    /// (measured: 0.5 s is a tap, 0.8 s is not; event timestamps do not matter), so a stalled runner can lose one.
+    static let certainTap: TimeInterval = 0.3
+
+    /// - Returns: how long the press and its release took to handle.
+    @discardableResult
+    func click(x: CGFloat, y: CGFloat) -> TimeInterval {
+        timed {
+            send(.leftMouseDown, CGPoint(x: x, y: y))
+            send(.leftMouseUp, CGPoint(x: x, y: y))
+        }
     }
 
     /// Press at `start`, drag to `end` in `steps` moves, release there.
-    func drag(from start: CGPoint, to end: CGPoint, steps: Int = 8) {
-        send(.leftMouseDown, start)
-        for step in 1...steps {
-            let part = CGFloat(step) / CGFloat(steps)
-            send(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * part, y: start.y + (end.y - start.y) * part))
+    /// - Returns: how long all of it took to handle.
+    @discardableResult
+    func drag(from start: CGPoint, to end: CGPoint, steps: Int = 8) -> TimeInterval {
+        timed {
+            send(.leftMouseDown, start)
+            for step in 1...max(1, steps) {
+                let part = CGFloat(step) / CGFloat(max(1, steps))
+                send(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * part, y: start.y + (end.y - start.y) * part))
+            }
+            send(.leftMouseUp, end)
         }
-        send(.leftMouseUp, end)
+    }
+
+    private func timed(_ press: () -> Void) -> TimeInterval {
+        let start = ProcessInfo.processInfo.systemUptime
+        press()
+        return ProcessInfo.processInfo.systemUptime - start
     }
 
     func send(_ type: NSEvent.EventType, _ point: CGPoint) {

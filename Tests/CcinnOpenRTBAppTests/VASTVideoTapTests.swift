@@ -1,3 +1,4 @@
+import AppKit
 import RTBKit
 import SwiftUI
 import Testing
@@ -44,13 +45,15 @@ struct VASTVideoTapTests {
             await settle()
         }
 
-        /// The tap area is drawn: the picture's point is SwiftUI's, not the video layer's under it.
+        /// The tap area is drawn: the video layer is there, and the picture's point is SwiftUI's, not the layer's under it.
         func pictureTakesTaps() async -> Bool {
             await Wait.until(timeout: .seconds(60)) {
-                guard let content = self.window.window.contentView else { return false }
+                guard let content = self.window.window.contentView, Self.drawsVideo(content) else { return false }
                 return content.hitTest(NSPoint(x: self.window.size.width / 4, y: self.window.size.height / 2)) === content
             }
         }
+
+        private static func drawsVideo(_ view: NSView) -> Bool { view is PlayerLayerNSView || view.subviews.contains(where: drawsVideo) }
 
         func eventually(_ condition: () -> Bool) async -> Bool { await Wait.until(timeout: .seconds(60), condition) }
 
@@ -66,9 +69,22 @@ struct VASTVideoTapTests {
             try? await Task.sleep(for: .milliseconds(250))
         }
 
-        func tap(_ point: CGPoint) async {
-            window.click(x: point.x, y: point.y)
-            await settle()
+        func tap(_ point: CGPoint) async { await press { self.window.click(x: point.x, y: point.y) } }
+
+        func drag(from start: CGPoint, to end: CGPoint, steps: Int = 8) async {
+            await press { self.window.drag(from: start, to: end, steps: steps) }
+        }
+
+        /// A press the runner stalled on may be no tap (`ClickWindow.certainTap`): sent again when nothing came of it.
+        private func press(_ send: () -> TimeInterval) async {
+            for _ in 0..<5 {
+                let before = host.events.count
+                let took = send()
+                await settle()
+                guard took >= ClickWindow.certainTap else { return }
+                if await Wait.until(timeout: .seconds(2), { self.host.events.count != before }) { return }
+                print("VASTVideoTapTests: a press took \(took) s and did nothing; sent again")
+            }
         }
 
         var clicks: Int { host.events.filter { $0 == .videoClick(adIndex: 0) }.count }
@@ -82,11 +98,11 @@ struct VASTVideoTapTests {
         try await stage.play()
         try #require(await stage.pictureTakesTaps())
         await stage.tap(Self.center)
-        #expect(await stage.clicked(1), "\(stage.host.events)")
+        try #require(await stage.clicked(1), "\(stage.host.events)")
         #expect(await stage.eventually { stage.host.events.suffix(2) == [.videoClick(adIndex: 0), .video(.pause, adIndex: 0)] }, "as Learn more")
         for (index, point) in [CGPoint(x: 40, y: 200), CGPoint(x: 350, y: 560), CGPoint(x: 195, y: 90)].enumerated() {
             await stage.tap(point)
-            #expect(await stage.clicked(index + 2), "\(point)")
+            try #require(await stage.clicked(index + 2), "\(point)")
         }
     }
 
@@ -162,7 +178,7 @@ struct VASTVideoTapTests {
         defer { stage.window.close() }
         try await stage.play()
         try #require(await stage.pictureTakesTaps())
-        stage.window.drag(from: CGPoint(x: 60, y: 381), to: CGPoint(x: 240, y: 381))
+        await stage.drag(from: CGPoint(x: 60, y: 381), to: CGPoint(x: 240, y: 381))
         // Out and back: the finger moved, whatever its last point.
         stage.window.send(.leftMouseDown, Self.center)
         stage.window.send(.leftMouseDragged, CGPoint(x: 195, y: 460))
@@ -170,27 +186,29 @@ struct VASTVideoTapTests {
         stage.window.send(.leftMouseUp, Self.center)
         await stage.settle()
         #expect(stage.clicks == 0, "\(stage.host.events)")
-        stage.window.drag(from: Self.center, to: CGPoint(x: 197, y: 382), steps: 2)
+        await stage.drag(from: Self.center, to: CGPoint(x: 197, y: 382), steps: 2)
         #expect(await stage.clicked(1), "a finger trembles: two points are a tap \(stage.host.events)")
     }
 
-    /// A press on ad 1 released after ad 2 started is nobody's click.
+    /// A press on ad 1 released after ad 2 started is nobody's click. Quick (no settling in between): SwiftUI drops a long
+    /// press for its length alone.
     @Test func aPressDoesNotOutliveItsAd() async throws {
         let stage = Stage([RendererFixtures.linearAd(duration: 2), RendererFixtures.linearAd(duration: 10)])
         defer { stage.window.close() }
         try await stage.play(duration: 2)
         try #require(await stage.pictureTakesTaps())
         stage.window.send(.leftMouseDown, Self.center)
-        await stage.end(at: 2)
+        stage.engine.tick(from: 1, to: 2)
+        stage.engine.send(.ended)
         try #require(await stage.eventually { stage.engine.loaded.count == 2 })
-        await stage.settle()
+        stage.window.window.contentView?.layoutSubtreeIfNeeded()
         stage.engine.send(.ready(duration: 10))
         stage.engine.tick(from: 0, to: 1)
-        await stage.settle()
-        try #require(await stage.pictureTakesTaps())
+        stage.window.window.contentView?.layoutSubtreeIfNeeded()
         stage.window.send(.leftMouseUp, Self.center)
         await stage.settle()
         #expect(!stage.host.events.contains(.videoClick(adIndex: 0)) && !stage.host.events.contains(.videoClick(adIndex: 1)), "\(stage.host.events)")
+        try #require(await stage.pictureTakesTaps())
         await stage.tap(Self.center)
         #expect(await stage.eventually { stage.host.events.contains(.videoClick(adIndex: 1)) })
     }
