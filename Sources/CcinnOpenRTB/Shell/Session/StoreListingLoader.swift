@@ -63,7 +63,7 @@ extension StoreListingPage.State {
         return switch reason {
         case .noApp: "The link names no app."
         case .offline: "Offline: the store's listing was not loaded."
-        case .withheld: "The link names the app with values of the pasted request: its listing is loaded in Real mode only."
+        case .withheld: "The link may name the app with values of the pasted request: its listing is loaded in Real mode only."
         case .noListing(.appStore): "The App Store (US) has no listing for this app."
         case .noListing(.googlePlay): "Google Play's answer has no listing of this app."
         case let .failed(message): "The store's listing did not load. \(message)"

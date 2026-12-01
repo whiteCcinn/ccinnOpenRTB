@@ -5,8 +5,8 @@ import os
 import RTBKit
 @testable import CcinnOpenRTB
 
-/// A store's servers: answers by URL (data, held until released when asked to), records every request, and does not care
-/// about cancellation — as an answer already on its way does not.
+/// A store's servers: answers by URL (data, held until released when asked to), records every request, and answers one
+/// that was cancelled all the same — as an answer already on its way does.
 final class StoreTransport: HTTPTransport {
     struct Answer: Sendable {
         var status = 200
@@ -19,6 +19,7 @@ final class StoreTransport: HTTPTransport {
     private struct State {
         var answers: [String: Answer] = [:]
         var requests: [HTTPRequest] = []
+        var cancelled: [String] = []
         var held: [String: [CheckedContinuation<Void, Never>]] = [:]
         var released: Set<String> = []
     }
@@ -27,6 +28,7 @@ final class StoreTransport: HTTPTransport {
 
     var requests: [HTTPRequest] { state.withLockUnchecked { $0.requests } }
     var sent: [String] { requests.map(\.url.absoluteString) }
+    var cancelled: [String] { state.withLockUnchecked { $0.cancelled } }
     func count(_ url: String) -> Int { sent.filter { $0 == url }.count }
 
     func answer(_ url: String, _ answer: Answer) { state.withLockUnchecked { $0.answers[url] = answer } }
@@ -53,13 +55,17 @@ final class StoreTransport: HTTPTransport {
     }
 
     private func hold(_ url: String) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let passes = state.withLockUnchecked { state -> Bool in
-                if state.released.contains(url) { return true }
-                state.held[url, default: []].append(continuation)
-                return false
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let passes = state.withLockUnchecked { state -> Bool in
+                    if state.released.contains(url) { return true }
+                    state.held[url, default: []].append(continuation)
+                    return false
+                }
+                if passes { continuation.resume() }
             }
-            if passes { continuation.resume() }
+        } onCancel: {
+            state.withLockUnchecked { $0.cancelled.append(url) }
         }
     }
 }

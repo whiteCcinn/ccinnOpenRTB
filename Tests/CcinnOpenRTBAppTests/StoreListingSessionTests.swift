@@ -114,6 +114,7 @@ struct StoreListingSessionTests {
         default: stage.session.navigate(to: "https://landing.example/", trigger: "mraid.open", source: "creative")
         }
         #expect(stage.session.storeListings.page == nil, "at once")
+        try #require(await stage.eventually { stage.transport.cancelled == [StoreAnswers.playListing] }, "the request is stopped")
         let sent = stage.transport.sent
         stage.transport.release(StoreAnswers.playListing)
         try #require(await stage.eventually { stage.monitor.inFlightCount == 0 })
@@ -149,6 +150,20 @@ struct StoreListingSessionTests {
         try #require(await stage.eventually { stage.session.storeListings.page?.listing != nil })
         #expect(stage.session.foreground?.clickedURL == Self.jump)
         #expect(!stage.transport.sent.contains(StoreAnswers.playClick))
+    }
+
+    /// What a Real-mode chain led to may carry the request's values: once Real mode is left, nothing more is asked for.
+    @Test func leavingRealModeStopsAChainsListing() async throws {
+        let stage = Stage(click: Self.jump)
+        stage.transport.answer(Self.jump, StoreTransport.Answer(status: 302, location: StoreAnswers.playClick))
+        stage.transport.answer(StoreAnswers.playListing, StoreTransport.Answer(status: 503))
+        await stage.render(real: true)
+        stage.click()
+        try #require(await stage.eventually { stage.state?.canRetry == true })
+        stage.session.choose(.simulated)
+        stage.session.storeListings.retry()
+        try #require(await stage.settled())
+        #expect(stage.state == .unavailable(.withheld) && stage.transport.count(StoreAnswers.playListing) == 1)
     }
 
     // MARK: The pasted request's values
