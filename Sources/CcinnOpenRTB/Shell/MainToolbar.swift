@@ -78,43 +78,72 @@ struct PlacementPicker: View {
     }
 }
 
-/// Offline · Simulated · Real. Real asks first (`requestRealMode`), and is unmistakably red while on; each mode's tooltip
-/// says what it loads and sends.
+/// Offline · Simulated · Real. Real asks first (`requestRealMode`), and its segment is unmistakably red while on; each
+/// mode's tooltip says what it loads and sends.
 struct TrackingModeSwitch: View {
     let session: AdSession
 
     var body: some View {
-        HStack(spacing: 8) {
-            Picker("Network", selection: Binding(get: { session.sessionMode }, set: { session.choose($0) })) {
-                ForEach(SessionMode.allCases) { mode in
-                    Label(mode.title, systemImage: mode.systemImage).tag(mode).help(mode.help)
-                }
+        HStack(spacing: 2) {
+            ForEach(SessionMode.allCases) { mode in
+                ModeSegment(mode: mode, isOn: session.sessionMode == mode) { session.choose(mode) }
             }
-            .pickerStyle(.segmented)
-            .labelStyle(.titleAndIcon)
-            .fixedSize()
-            .help(SessionMode.allCases.map(\.help).joined(separator: "\n"))
-            .accessibilityValue(session.sessionMode.help)
-            if session.sessionMode == .offline {
-                Text("OFFLINE")
-                    .font(.caption.weight(.heavy))
-                    .tracking(1)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.gray, in: Capsule())
-                    .accessibilityLabel("Offline: nothing is loaded or sent")
+        }
+        .padding(3)
+        .background { if Self.drawsTrack { Capsule().fill(.quaternary) } }
+        .fixedSize()
+        .animation(.easeOut(duration: 0.15), value: session.sessionMode)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Network mode")
+        .accessibilityValue(session.sessionMode.help)
+    }
+
+    /// From macOS 26 the toolbar draws its own capsule around the item.
+    private static var drawsTrack: Bool {
+        if #available(macOS 26, *) { false } else { true }
+    }
+}
+
+/// One mode of the switch: the selected one is filled with the mode's colour.
+private struct ModeSegment: View {
+    let mode: SessionMode
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: mode.systemImage).font(.system(size: 11, weight: .semibold))
+                Text(mode.title).font(.system(size: 12, weight: isOn ? .semibold : .medium))
             }
-            if session.mode == .real {
-                Text("REAL")
-                    .font(.caption.weight(.heavy))
-                    .tracking(1)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.red, in: Capsule())
-                    .accessibilityLabel("Real mode is on")
-            }
+            .lineLimit(1)
+            .foregroundStyle(isOn ? mode.onColor : Color.primary)
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background { if isOn { Capsule().fill(mode.tint) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(mode.help)
+        .accessibilityLabel(mode.title)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+}
+
+extension SessionMode {
+    /// The selected segment's colour: red means trackers are sent.
+    var tint: Color {
+        switch self {
+        case .offline: .gray
+        case .simulated: Color.primary.opacity(0.14)
+        case .real: .red
+        }
+    }
+
+    var onColor: Color {
+        switch self {
+        case .offline, .real: .white
+        case .simulated: .primary
         }
     }
 }

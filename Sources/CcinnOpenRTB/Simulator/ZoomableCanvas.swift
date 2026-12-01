@@ -1,110 +1,169 @@
 import AppKit
 import SwiftUI
 
-/// A Preview-style canvas: the device is drawn at 1 pt = 1 device point inside an `NSScrollView` whose magnification
-/// zooms it (fit or fixed levels, pinch to zoom). Scaling the clip view's bounds keeps hit-testing exact for hosted
-/// AppKit views such as the creative's web view, unlike a SwiftUI scale effect.
+/// A Preview-style canvas: the device is laid out at 1 pt = 1 device point and zoomed by a SwiftUI scale effect inside an
+/// `NSScrollView` (fit or fixed levels, pinch to zoom, a two-finger double tap between Fit and 100 %).
+///
+/// Not by the scroll view's own magnification: inside a magnified (bounds-scaled) clip view, clicks land where things would
+/// be without the zoom — SwiftUI controls, AppKit views and web content alike (macOS 27; `ZoomableCanvasTests`). Under a
+/// scale effect all three are exact.
 struct ZoomableCanvas<Content: View>: NSViewRepresentable {
-    static var padding: CGFloat { 48 }
-
     let contentSize: CGSize
     @Binding var zoom: ZoomSetting
     /// The magnification actually applied (fit resolves to a number), reported after layout.
     var onMagnification: (Double) -> Void
     @ViewBuilder let content: () -> Content
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
     func makeNSView(context: Context) -> CanvasScrollView {
-        let scrollView = CanvasScrollView()
-        scrollView.hasHorizontalScroller = true
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.allowsMagnification = true
-        scrollView.minMagnification = ZoomSetting.minimum
-        scrollView.maxMagnification = ZoomSetting.maximum
-        scrollView.backgroundColor = .underPageBackgroundColor
-        scrollView.drawsBackground = true
-        let clipView = CenteringClipView()
-        clipView.drawsBackground = false
-        scrollView.contentView = clipView
-        let hosting = NSHostingView(rootView: AnyView(content()))
-        hosting.sizingOptions = []
-        scrollView.documentView = hosting
-        context.coordinator.observe(scrollView)
+        let scrollView = CanvasScrollView(root: AnyView(content()))
+        update(scrollView)
         return scrollView
     }
 
     func updateNSView(_ scrollView: CanvasScrollView, context: Context) {
-        context.coordinator.zoom = $zoom
+        update(scrollView)
+    }
+
+    private func update(_ scrollView: CanvasScrollView) {
+        let zoom = $zoom
         scrollView.onMagnification = onMagnification
-        guard let hosting = scrollView.documentView as? NSHostingView<AnyView> else { return }
-        hosting.rootView = AnyView(content().padding(Self.padding))
-        let documentSize = CGSize(width: contentSize.width + Self.padding * 2, height: contentSize.height + Self.padding * 2)
-        let sizeChanged = hosting.frame.size != documentSize
-        if sizeChanged { hosting.frame = CGRect(origin: .zero, size: documentSize) }
-        if scrollView.zoom != zoom || sizeChanged {
-            scrollView.zoom = zoom
-            scrollView.applyZoom()
-        }
-    }
-
-    static func dismantleNSView(_ scrollView: CanvasScrollView, coordinator: Coordinator) {
-        coordinator.stopObserving()
-    }
-
-    @MainActor
-    final class Coordinator {
-        var zoom: Binding<ZoomSetting>?
-        private var observers: [any NSObjectProtocol] = []
-
-        func observe(_ scrollView: CanvasScrollView) {
-            let center = NotificationCenter.default
-            observers.append(center.addObserver(forName: NSScrollView.willStartLiveMagnifyNotification, object: scrollView, queue: .main) { _ in
-                MainActor.assumeIsolated { scrollView.isLiveMagnifying = true }
-            })
-            observers.append(center.addObserver(forName: NSScrollView.didEndLiveMagnifyNotification, object: scrollView, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    scrollView.isLiveMagnifying = false
-                    let value = ZoomSetting.clamped(Double(scrollView.magnification))
-                    scrollView.zoom = .scale(value)
-                    self?.zoom?.wrappedValue = .scale(value)
-                }
-            })
-        }
-
-        func stopObserving() {
-            observers.forEach(NotificationCenter.default.removeObserver)
-            observers.removeAll()
-        }
+        // Pinched: after the gesture, not inside SwiftUI's update.
+        scrollView.onZoom = { zoom.wrappedValue = $0 }
+        scrollView.show(AnyView(content()), size: contentSize, zoom: self.zoom)
     }
 }
 
-/// The canvas scroll view: re-fits on resize while zoom is Fit.
+enum ZoomableCanvasLayout {
+    /// Around the device, in device points.
+    static let padding: CGFloat = 48
+}
+
+/// The zoom of the canvas's content.
+@MainActor
+@Observable
+final class CanvasScale {
+    var value: CGFloat = 1
+}
+
+/// The device and its margin, scaled.
+private struct ScaledCanvas: View {
+    let scale: CanvasScale
+    let size: CGSize
+    let content: AnyView
+
+    var body: some View {
+        content
+            .padding(ZoomableCanvasLayout.padding)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .scaleEffect(scale.value, anchor: .topLeading)
+            .frame(width: size.width * scale.value, height: size.height * scale.value, alignment: .topLeading)
+    }
+}
+
+final class CanvasHostingView: NSHostingView<AnyView> {
+    /// Tests: the app is never active there, and AppKit spends the first click on activating it.
+    var takesFirstClick = false
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesFirstClick || super.acceptsFirstMouse(for: event) }
+}
+
+/// The canvas scroll view: re-fits on resize while zoom is Fit; pinching keeps what is under the pointer in place.
 final class CanvasScrollView: NSScrollView {
-    var zoom: ZoomSetting = .fit
-    var isLiveMagnifying = false
+    private(set) var zoom: ZoomSetting = .fit
     var onMagnification: ((Double) -> Void)?
+    var onZoom: ((ZoomSetting) -> Void)?
+    let hosting: CanvasHostingView
+    private let scale = CanvasScale()
+    private var documentSize = CGSize.zero
+    private var isPinching = false
     private var reported: Double?
+
+    init(root: AnyView) {
+        hosting = CanvasHostingView(rootView: root)
+        super.init(frame: .zero)
+        hasHorizontalScroller = true
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        backgroundColor = .underPageBackgroundColor
+        drawsBackground = true
+        let clipView = CenteringClipView()
+        clipView.drawsBackground = false
+        contentView = clipView
+        hosting.sizingOptions = []
+        documentView = hosting
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The scale applied now.
+    var appliedScale: CGFloat { scale.value }
+
+    func show(_ content: AnyView, size: CGSize, zoom: ZoomSetting) {
+        let padding = ZoomableCanvasLayout.padding * 2
+        let newSize = CGSize(width: size.width + padding, height: size.height + padding)
+        let sizeChanged = newSize != documentSize
+        documentSize = newSize
+        hosting.rootView = AnyView(ScaledCanvas(scale: scale, size: newSize, content: content))
+        guard sizeChanged || (self.zoom != zoom && !isPinching) else { return }
+        self.zoom = zoom
+        applyZoom(force: sizeChanged)
+    }
 
     override func layout() {
         super.layout()
         if zoom == .fit { applyZoom() }
     }
 
-    func applyZoom() {
-        guard !isLiveMagnifying, let document = documentView else { return }
-        let fit = ZoomSetting.fitScale(content: document.frame.size, available: contentSize, margin: 0)
-        let target = CGFloat(zoom.magnification(fitting: fit))
-        if abs(magnification - target) > 0.0005 {
-            setMagnification(target, centeredAt: CGPoint(x: document.frame.midX, y: document.frame.midY))
+    private func applyZoom(force: Bool = false) {
+        guard !isPinching, documentSize.width > 0, documentSize.height > 0 else { return }
+        let fit = ZoomSetting.fitScale(content: documentSize, available: bounds.size, margin: 0)
+        let visible = documentVisibleRect
+        set(CGFloat(zoom.magnification(fitting: fit)), keeping: CGPoint(x: visible.midX, y: visible.midY), force: force)
+    }
+
+    /// Applies `target`, keeping the document point `anchor` (document coordinates) where it is in the viewport.
+    private func set(_ target: CGFloat, keeping anchor: CGPoint, force: Bool = false) {
+        let old = scale.value
+        if force || abs(old - target) > 0.0005 {
+            let origin = documentVisibleRect.origin
+            scale.value = target
+            hosting.setFrameSize(CGSize(width: documentSize.width * target, height: documentSize.height * target))
+            let ratio = old > 0 ? target / old : 1
+            let moved = CGPoint(x: anchor.x * ratio - (anchor.x - origin.x), y: anchor.y * ratio - (anchor.y - origin.y))
+            contentView.scroll(to: contentView.constrainBoundsRect(NSRect(origin: moved, size: contentView.bounds.size)).origin)
+            reflectScrolledClipView(contentView)
         }
-        let applied = Double(magnification)
+        report()
+    }
+
+    private func report() {
+        let applied = Double(scale.value)
         guard reported.map({ abs($0 - applied) > 0.0005 }) ?? true else { return }
         reported = applied
         let callback = onMagnification
         // Reported asynchronously: this runs inside SwiftUI's update pass.
         DispatchQueue.main.async { callback?(applied) }
+    }
+
+    // MARK: Trackpad zoom
+
+    override func magnify(with event: NSEvent) {
+        guard documentSize.width > 0, event.magnification.isFinite else { return }
+        isPinching = event.phase != .ended && event.phase != .cancelled
+        let target = CGFloat(ZoomSetting.clamped(Double(scale.value * (1 + event.magnification))))
+        zoom = .scale(Double(target))
+        set(target, keeping: hosting.convert(event.locationInWindow, from: nil))
+        if !isPinching { onZoom?(zoom) }
+    }
+
+    override func smartMagnify(with event: NSEvent) {
+        zoom = zoom == .fit ? .scale(1) : .fit
+        let fit = ZoomSetting.fitScale(content: documentSize, available: bounds.size, margin: 0)
+        set(CGFloat(zoom.magnification(fitting: fit)), keeping: hosting.convert(event.locationInWindow, from: nil))
+        onZoom?(zoom)
     }
 }
 

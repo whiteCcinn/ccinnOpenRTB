@@ -18,11 +18,15 @@ struct AppJumpView: View {
     var onFollow: (() -> Void)?
 
     var body: some View {
-        screen
-            .frame(width: size.width, height: size.height, alignment: .top)
-            .background(MockPalette.background)
-            .clipped()
-            .overlay(alignment: .bottom) { systemBack }
+        VStack(spacing: 0) {
+            screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // Under the screen, not over it: AppKit gives a click over a scroll view to the scroll view.
+            systemBack
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .background(MockPalette.background)
+        .clipped()
+        .environment(\.minimumTouchTarget, foreground.platform == .android ? TouchTarget.android : TouchTarget.apple)
     }
 
     @ViewBuilder private var screen: some View {
@@ -52,12 +56,13 @@ struct AppJumpView: View {
             Button(action: onBack) {
                 Label("Back to \(publisherApp)", systemImage: "chevron.backward")
                     .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.thinMaterial, in: Capsule())
+                    .frame(maxWidth: .infinity)
+                    .touchTarget()
             }
             .buttonStyle(.plain)
-            .padding(.bottom, insets.bottom + 12)
+            .padding(.bottom, insets.bottom)
+            .background(MockPalette.bar)
+            .overlay(alignment: .top) { MockPalette.separator.frame(height: 0.5) }
             .help("Back: return to the publisher app and the ad")
         }
     }
@@ -278,7 +283,10 @@ private struct StoreScreen: View {
             HStack {
                 if showsClose {
                     Button(action: onBack) {
-                        if platform == .apple { Text("Done").font(.system(size: 16, weight: .semibold)) } else { Image(systemName: "arrow.left") }
+                        Group {
+                            if platform == .apple { Text("Done").font(.system(size: 16, weight: .semibold)) } else { Image(systemName: "arrow.left") }
+                        }
+                        .touchTarget()
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
@@ -357,7 +365,10 @@ private struct InAppBrowserScreen: View {
             Color.clear.frame(height: insets.top)
             HStack(spacing: 12) {
                 Button(action: onBack) {
-                    if platform == .apple { Text("Done").font(.system(size: 16, weight: .semibold)) } else { Image(systemName: "xmark") }
+                    Group {
+                        if platform == .apple { Text("Done").font(.system(size: 16, weight: .semibold)) } else { Image(systemName: "xmark") }
+                    }
+                    .touchTarget()
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
