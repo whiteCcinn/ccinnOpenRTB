@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Record what the ad looked like, and share it.** The ● button in the simulator's header (⌥⌘R) records the simulated device — HTML creatives, video and the ad's sound included — as an H.264 MP4, and follows it when it turns, zooms or scrolls; **Record a Render** renders and stops when the ad is over. Touches show as a soft ring. The review loops the recording, cuts it, and saves, copies, shares or exports it as a GIF; **Copy Screenshot** (⌥⌘C) and **Save Screenshot…** give the device as a PNG. No screen-recording permission is needed or asked for (macOS 14.4 or later captures an app's own window without it; before, the screenshots work), and nothing is uploaded.
+  - `--record <file.mp4|.gif|.png>` with scripted steps makes documentation media from built-in samples. It refuses Real mode.
 - **Rewarded ads as SDKs run them**: a countdown to the reward, "Reward granted" at the end of the video (or after 15 s of a display ad), and a close control from 5 s on that asks before the reward is given up, in an iOS or a Material dialog; the ad pauses meanwhile. A rewarded video could only be watched to its end.
 - **The request's skip.** A VAST without `skipoffset` is skippable when the request's `video.skip` is 1, after `skipafter` seconds and when longer than `skipmin`.
 - **HTML creatives see the simulated device**: `screen`, `devicePixelRatio`, `navigator.platform`, `vendor` and languages, `userAgentData` on Android, `window.orientation`, `screen.orientation` and `orientationchange`, in every frame. They saw the Mac's screen and platform. MRAID's `supports('tel')` and `supports('sms')` are true on phones, whose links open the system's app.
