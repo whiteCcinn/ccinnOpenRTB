@@ -59,7 +59,6 @@ struct AgentActor {
     /// - Returns: the play it started.
     func render(_ order: RenderOrder) async throws(AgentRefusal) -> AdSession {
         var session = try check()
-        note("renders a response it sends", session)
         // The last ad goes before its device or input changes under it.
         if session.phase != .idle { session.reset() }
         if order.offline, !session.monitor.offline { session.useOfflineMode() }
@@ -67,14 +66,21 @@ struct AgentActor {
         session.requestText = order.request
         if let device = order.device { session.device = device }
         await session.parseNow()
-        session = try check()
-        // Someone typed meanwhile: what they typed is not rendered for an agent.
-        guard session.responseText == order.response, session.requestText == order.request else { throw .confirming }
+        do throws(AgentRefusal) {
+            session = try check()
+            // Someone typed meanwhile: what they typed is not rendered for an agent.
+            guard session.responseText == order.response, session.requestText == order.request else { throw AgentRefusal.confirming }
+        } catch {
+            note("put a response into this window; it was not rendered", session)
+            throw error
+        }
         if let bid = order.bid, let candidate = session.parsed.candidates.first(where: { $0.id == bid || $0.bidID == bid }) {
             session.selectedCandidateID = candidate.id
         }
         if let placement = order.placement { session.placement = placement }
         session.render()
+        // In the play it started.
+        note("renders a response it sends", session)
         return session
     }
 

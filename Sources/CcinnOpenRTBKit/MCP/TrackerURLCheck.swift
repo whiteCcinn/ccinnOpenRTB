@@ -73,7 +73,7 @@ public enum TrackerURLCheck {
             add(.problem, "unresolved_macro", "Nobody replaces \(names): \(where_) is sent with it as written."
                 + (encoded ? " Percent-encoded macros are not recognised by exchanges or players." : "")
                 + (unknownMacros.contains { $0.hasPrefix("[") } ? " `[…]` is a VAST macro: only a VAST player replaces it, not an exchange or a Native SDK." : "")
-                + (unknownMacros.contains { $0.hasPrefix("${") } ? " `${…}` is replaced by the exchange in `adm` and notices only, not in a document fetched later." : ""))
+                + dollarText(unknownMacros.filter { $0.hasPrefix("${") }))
         }
         if let placeholder = otherPlaceholder(in: trimmed) {
             add(.warning, "foreign_placeholder", "\(placeholder) looks like another system's placeholder that was not filled.")
@@ -89,6 +89,14 @@ public enum TrackerURLCheck {
             add(.warning, "long", "\(trimmed.utf8.count) bytes: some servers, proxies and loggers cut URLs at 2 KB.")
         }
         return findings
+    }
+
+    /// Why `${…}` stayed: OpenRTB's own in a place nobody substitutes, or no macro of OpenRTB's.
+    private static func dollarText(_ macros: [String]) -> String {
+        guard !macros.isEmpty else { return "" }
+        let isStandard = macros.contains { macro in ["${AUCTION_", "${OPENRTB_", "${CUSTOM_"].contains { macro.uppercased().hasPrefix($0) } }
+        return isStandard ? " The exchange replaces `${…}` in `adm` and in its notices, not in a document that is fetched later, and only the macros it knows."
+            : " It is no macro of OpenRTB's (2.6 §4.4), and the bid defines none of that name."
     }
 
     private static func hostFindings(_ url: String) -> [TrackerFinding] {

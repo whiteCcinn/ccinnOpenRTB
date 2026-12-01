@@ -48,6 +48,10 @@ struct TrackerAuditTests {
         #expect(codes(path + String(repeating: "a", count: 9_000)).contains("too_long"))
         #expect(codes(path + String(repeating: "%", count: 900_000)) == ["too_long"], "nothing else is looked for in it")
         #expect(codes("https://t.example/i?p=${AUCTION_PRICE}", unknown: ["${AUCTION_PRICE}"]).contains("unresolved_macro"))
+        func text(_ macro: String) -> String {
+            TrackerURLCheck.findings(template: "", url: "https://t.example/i?p=\(macro)", unknownMacros: [macro], isSecure: nil, isNavigation: false).first { $0.code == "unresolved_macro" }?.text ?? ""
+        }
+        #expect(text("${NOPE}").contains("no macro of OpenRTB") && text("${AUCTION_PRICE}").contains("fetched later") && text("[IFA]").contains("VAST macro"))
         #expect(codes("https://t.example/i?p=&q=-1&r=5", template: "https://t.example/i?p=${AUCTION_SEAT_ID}&q=[IFA]&r=[X]").contains("macro_without_value"))
     }
 
