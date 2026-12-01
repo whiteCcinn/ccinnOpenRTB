@@ -1,93 +1,132 @@
 import RTBKit
 import SwiftUI
 
-/// The session's lifecycle log (what fired, what was refused and why) and the renderer console.
+/// The Log tab: the session's timeline (what each play did, why, what it sent and what it has not sent yet) and the
+/// renderer console.
 struct LogPane: View {
     enum Source: String, CaseIterable, Identifiable {
-        case lifecycle = "Lifecycle"
-        case console = "Renderer console"
+        case timeline = "Timeline"
+        case console = "Console"
         var id: String { rawValue }
     }
 
     let session: AdSession
-    @State private var source: Source = .lifecycle
+    @State private var source: Source = .timeline
+    @State private var model: TimelineViewModel
 
-    private func clear() {
-        switch source {
-        case .lifecycle: session.clearLifecycleLog()
-        case .console: session.clearConsole()
-        }
+    init(session: AdSession, model: TimelineViewModel = TimelineViewModel()) {
+        self.session = session
+        _model = State(initialValue: model)
     }
 
     var body: some View {
         VStack(spacing: 0) {
+            LogBar(session: session, source: $source, model: model)
+            Divider()
+            switch source {
+            case .timeline: TimelineList(session: session, model: model)
+            case .console: ConsoleList(lines: session.console)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+// MARK: - Bar
+
+/// What is shown, filtered and copied. Two lines, so it fits a narrow panel.
+private struct LogBar: View {
+    let session: AdSession
+    @Binding var source: LogPane.Source
+    @Bindable var model: TimelineViewModel
+
+    var body: some View {
+        VStack(spacing: 6) {
             HStack(spacing: 8) {
                 Picker("Log", selection: $source) {
-                    ForEach(Source.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(LogPane.Source.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                Spacer()
+                Spacer(minLength: 4)
+                if source == .timeline { copyButton }
                 Button("Clear", action: clear)
                     .controlSize(.small)
+                    .help(source == .timeline ? "Empty the timeline" : "Empty the console")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            Divider()
-            switch source {
-            case .lifecycle: LifecycleLogList(entries: session.lifecycleLog)
-            case .console: ConsoleList(lines: session.console)
+            if source == .timeline { filterLine }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
+
+    private var copyButton: some View {
+        Button {
+            Pasteboard.copy(TimelineText.timeline(session.timelineSections(model.filter), droppedRows: session.timeline.droppedRows, current: session.current))
+        } label: {
+            Label("Copy", systemImage: "doc.on.doc").labelStyle(.iconOnly)
+        }
+        .controlSize(.small)
+        .disabled(session.timeline.plays.isEmpty && session.timeline.entries.isEmpty)
+        .help(model.filter.isActive ? "Copy the rows shown as text" : "Copy the whole timeline as text")
+    }
+
+    private var filterLine: some View {
+        HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                kindPicker.pickerStyle(.segmented).frame(width: 190)
+                kindPicker.pickerStyle(.menu).fixedSize()
             }
+            SearchField(text: $model.filter.search)
+        }
+    }
+
+    private var kindPicker: some View {
+        Picker("Show", selection: $model.filter.kind) {
+            ForEach(TimelineFilter.Kind.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .labelsHidden()
+        .controlSize(.small)
+        .help("All rows, the ones that produced trackers, or the ones with a problem")
+    }
+
+    private func clear() {
+        switch source {
+        case .timeline: session.clearLifecycleLog()
+        case .console: session.clearConsole()
         }
     }
 }
 
-private struct LifecycleLogList: View {
-    let entries: [LifecycleLogEntry]
+private struct SearchField: View {
+    @Binding var text: String
 
     var body: some View {
-        if entries.isEmpty {
-            ContentUnavailableView("No Events Yet", systemImage: "list.bullet.rectangle",
-                                   description: Text("Render a bid: every lifecycle event and what it fired appears here."))
-        } else {
-            ScrollViewReader { proxy in
-                List(entries) { entry in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(entry.time, format: .dateTime.hour().minute().second().secondFraction(.fractional(3)))
-                            .font(Theme.monospacedSmall)
-                            .foregroundStyle(.tertiary)
-                        Text(entry.origin)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 70, alignment: .leading)
-                        Text(entry.label).lineLimit(1)
-                        Spacer(minLength: 4)
-                        outcome(entry.outcome)
-                    }
-                    .id(entry.id)
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).imageScale(.small)
+            TextField("Event, URL, source", text: $text)
+                .textFieldStyle(.plain)
+                .font(.callout)
+                .accessibilityLabel("Search the timeline")
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
-                .listStyle(.plain)
-                .onChange(of: entries.last?.id) { _, last in
-                    if let last { proxy.scrollTo(last, anchor: .bottom) }
-                }
+                .buttonStyle(.plain)
+                .help("Clear the search")
+                .accessibilityLabel("Clear the search")
             }
         }
-    }
-
-    @ViewBuilder private func outcome(_ outcome: LifecycleLogEntry.Outcome) -> some View {
-        switch outcome {
-        case let .fired(requests):
-            Text(requests == 0 ? "—" : "\(requests) request\(requests == 1 ? "" : "s")").font(.caption).foregroundStyle(.green)
-        case .alreadyFired:
-            Text("already fired").font(.caption).foregroundStyle(.orange)
-        case .contradictsOutcome:
-            Text("contradicts win/loss").font(.caption).foregroundStyle(.red)
-        case let .ignored(reason):
-            Text(reason).font(.caption).foregroundStyle(.secondary)
-        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .frame(minWidth: 96, maxWidth: .infinity)
+        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: Theme.Metrics.smallCornerRadius))
     }
 }
+
+// MARK: - Console
 
 private struct ConsoleList: View {
     let lines: [ConsoleLine]
@@ -96,6 +135,7 @@ private struct ConsoleList: View {
         if lines.isEmpty {
             ContentUnavailableView("Console Is Empty", systemImage: "terminal",
                                    description: Text("MRAID bridge calls, player and Native renderer messages appear here."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List(lines) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

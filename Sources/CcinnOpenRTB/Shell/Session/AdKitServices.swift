@@ -28,6 +28,13 @@ struct AdKitServices: Sendable {
     var expandMarkup: @Sendable (_ markup: String, _ context: MacroContext) -> ExpandedURL
     /// `SampleLibrary.all`.
     var samples: @Sendable () -> [Sample]
+    /// `ExpectedEvents.catalogue` of an ad, with `TrackingPlan.requests` as its plan.
+    var expectedEvents: @Sendable (_ ad: ExpectedEvents.Ad, _ context: MacroContext, _ options: TrackingPlanOptions)
+        -> ExpectedEvents.Catalogue = { ad, context, options in
+            ExpectedEvents.catalogue(ad) { event in
+                TrackingPlan.requests(for: event, candidate: ad.candidate, native: ad.native, vast: ad.vast, context: context, options: options.kitOptions)
+            }
+        }
 }
 
 extension AdKitServices {

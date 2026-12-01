@@ -148,11 +148,7 @@ private struct VideoPlayerLayout: View {
     /// when one fits; full screen only one made for it.
     private func belowCompanion(in size: CGSize) -> CompanionChoice? {
         guard model.configuration.showsCompanions, model.phase != .finished, model.currentAdStarted, let item = model.currentItem,
-              size.width > 0 else { return nil }
-        let playerHeight = size.width / (16.0 / 9.0)
-        let remaining = size.height - playerHeight - CompanionArrangement.spacing
-        guard remaining > 0 else { return nil }
-        let fitting = CGSize(width: size.width, height: remaining)
+              let fitting = CompanionArrangement.roomBelowPlayer(in: size) else { return nil }
         return request.isFullscreen ? CompanionPicker.pickBeside(item.companions, fitting: fitting)
             : CompanionPicker.pick(item.companions, fitting: fitting)
     }

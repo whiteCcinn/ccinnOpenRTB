@@ -366,6 +366,12 @@ final class LifecycleDriver {
                         }
                     }
                     await action("video click") { model.clickThrough() }
+                    // What the click opened covers the player, as the view tells it, until Back.
+                    await action("covered") { model.setCovered(session.renderRequest?.covered ?? false) }
+                    await action("back") {
+                        session.returnToApp()
+                        model.setCovered(session.renderRequest?.covered ?? false)
+                    }
                 }
                 playhead += 0.25
             }

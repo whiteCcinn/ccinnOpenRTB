@@ -141,6 +141,13 @@ struct CompanionArrangement: Equatable {
         return CompanionArrangement(playerFrame: CGRect(x: 0, y: 0, width: width, height: playerHeight), companionFrame: companionFrame)
     }
 
+    /// The room under a full-width 16:9 player.
+    static func roomBelowPlayer(in container: CGSize) -> CGSize? {
+        let width = clean(container.width)
+        let remaining = clean(container.height) - width * 9 / 16 - spacing
+        return width > 0 && remaining > 0 ? CGSize(width: width, height: remaining) : nil
+    }
+
     /// `size` scaled to the largest that fits `container`, whole points; zero without a size.
     static func scaled(_ size: CGSize, toFit container: CGSize) -> CGSize {
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return .zero }

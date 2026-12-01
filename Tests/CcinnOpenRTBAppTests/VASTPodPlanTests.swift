@@ -187,6 +187,27 @@ struct CompanionTests {
         #expect(CompanionPicker.pickBeside([concurrent], fitting: CGSize(width: 393, height: 400)) == nil, "it does not fit")
     }
 
+    /// The timeline's certain companions are the ones the player shows.
+    @Test func theCertainCompanionsAreThePlayers() {
+        func ad(_ companions: [VASTCompanion]) -> ResolvedVASTAd { RendererFixtures.linearAd(companions: companions) }
+        let portrait = image("portrait", 320, 480).companion, landscape = image("landscape", 480, 320).companion
+        let concurrent = image("concurrent", 300, 250, .concurrent).companion
+        var candidate = RendererFixtures.request(.vast(.xml("")), format: .video).candidate
+        func certain(_ ads: [ResolvedVASTAd], on screen: CGSize, fullScreen: Bool = true) -> [Int: Set<Int>] {
+            let expected = ExpectedEvents.Ad(candidate: candidate, native: nil, vast: ResolvedVAST(ads: ads), surface: .init(), exchangeSendsWinNotice: false)
+            return AdSession.overlays(of: expected, on: screen, isFullScreen: fullScreen).mapValues(\.companions)
+        }
+        let phone = CGSize(width: 393, height: 759), turned = CGSize(width: 759, height: 393)
+        #expect(certain([ad([portrait, landscape])], on: phone) == [0: [0]])
+        #expect(certain([ad([portrait, landscape])], on: turned) == [0: [1]])
+        #expect(certain([ad([portrait, concurrent])], on: phone) == [0: [0, 1]])
+        #expect(certain([ad([portrait, concurrent])], on: phone, fullScreen: false) == [0: [0]])
+        #expect(certain([ad([portrait]), ad([])], on: phone) == [0: [0], 1: []], "the last ad that has one")
+        #expect(certain([ad([portrait]), ad([landscape])], on: phone) == [0: [], 1: [0]])
+        candidate.format = .audio
+        #expect(certain([ad([portrait]), ad([landscape])], on: phone) == [0: [0], 1: [0]], "an audio ad's artwork")
+    }
+
     /// A picture fills the screen; a document keeps the size it was made for unless it does not fit.
     @Test func endCardsFillTheScreen() {
         let screen = CGSize(width: 390, height: 780)
