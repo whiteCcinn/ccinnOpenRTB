@@ -2,6 +2,7 @@ import CcinnOpenRTBKit
 import Foundation
 import RTBKit
 import Testing
+import WebKit
 @testable import CcinnOpenRTB
 
 /// A page that redirects itself, run for real (WebKit), and what it can reach: nothing.
@@ -92,10 +93,38 @@ struct PageRedirectRunnerTests {
         #expect(run.redirects.count == PageRedirectRunner.maxAttempts)
     }
 
-    /// A busy loop blocks its own process, not the app: the limit still ends it.
-    @Test func aBusyPageEndsAtTheLimit() async throws {
-        let run = Run("<script>while (true) {}</script>", limit: .milliseconds(800))
-        #expect(await run.eventually { run.ended == 1 })
+    /// A busy loop blocks its own process, not the app: the limit ends it, and the process with it (WebKit leaves it running
+    /// at full speed). So does stopping a page that behaves.
+    @Test(arguments: ["<script>setTimeout(function () { while (true) {} }, 20)</script>", "<p>a page</p>"])
+    func thePagesProcessEndsWithIt(html: String) async throws {
+        let busy = html.contains("while")
+        let run = Run(html, limit: busy ? .seconds(2) : .seconds(60))
+        var process: pid_t?
+        try #require(await run.eventually {
+            process = run.runner.webView.flatMap(WebContentProcess.identifier)
+            return process != nil
+        })
+        let other = WKWebView(frame: .zero, configuration: {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            return configuration
+        }())
+        other.loadHTMLString("<p>x</p>", baseURL: nil)
+        try #require(await run.eventually { WebContentProcess.identifier(of: other) != nil })
+        let identifier = try #require(process)
+        #expect(WebContentProcess.isWebContent(identifier))
+        if busy {
+            #expect(await run.eventually { run.ended == 1 })
+        } else {
+            run.runner.stop()
+        }
+        #expect(await run.eventually { !WebContentProcess.isWebContent(identifier) }, "the process goes on")
+        #expect(WebContentProcess.identifier(of: other) != nil, "another web view's does not end with it")
+    }
+
+    /// Nothing but a WebKit content process is ever signalled.
+    @Test func onlyWebKitContentProcessesAreRecognised() {
+        for identifier: pid_t in [-1, 0, 1, getpid(), getppid(), .max] { #expect(!WebContentProcess.isWebContent(identifier), "\(identifier)") }
     }
 
     @Test func nothingIsReportedAfterStop() async throws {

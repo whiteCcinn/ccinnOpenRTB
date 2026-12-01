@@ -21,7 +21,8 @@ protocol PageRedirectRunning: AnyObject {
 
 /// Runs the page in a hidden, non-persistent web view that can reach nothing: content rules block every load but the main
 /// document (which is the HTML already received, never requested again: a click server would count a second click), WebRTC
-/// and WebTransport are removed, and every navigation is caught and cancelled. Without those rules it does not run.
+/// and WebTransport are removed, and every navigation is caught and cancelled. Without those rules it does not run. Its
+/// process ends with it.
 @MainActor
 final class PageRedirectRunner: NSObject, PageRedirectRunning {
     /// How long a page may take to redirect itself.
@@ -30,7 +31,8 @@ final class PageRedirectRunner: NSObject, PageRedirectRunning {
     static let maxAttempts = 8
 
     private let limit: Duration
-    private var webView: WKWebView?
+    /// The page's view, while it runs.
+    private(set) var webView: WKWebView?
     private var work: Task<Void, Never>?
     private var pageURL: URL?
     private var startedDocument = false
@@ -131,8 +133,12 @@ final class PageRedirectRunner: NSObject, PageRedirectRunning {
     private func tearDown() {
         work?.cancel()
         work = nil
-        webView?.navigationDelegate = nil
-        webView?.stopLoading()
+        if let webView {
+            webView.navigationDelegate = nil
+            webView.stopLoading()
+            // A page in an endless loop would go on without its view.
+            WebContentProcess.end(of: webView)
+        }
         webView = nil
         pageURL = nil
         startedDocument = false

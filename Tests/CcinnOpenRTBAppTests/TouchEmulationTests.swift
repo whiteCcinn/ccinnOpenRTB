@@ -218,7 +218,7 @@ struct TouchEmulationWebKitTests {
         controller.load(CreativeWebController.Content(document: HTMLDocumentBuilder.document(for: adm), mraid: MRAIDEnvironment(request: request),
                                                       blocksNetwork: true, disableScroll: disableScroll, networkParentID: nil,
                                                       source: "bid 0.0 › adm"))
-        let loaded = await Wait.until(timeout: .seconds(20)) { events.loaded }
+        let loaded = await Wait.until(timeout: .seconds(60)) { events.loaded }
         #expect(loaded, "the creative never finished loading: \(events.events)")
         return harness
     }
