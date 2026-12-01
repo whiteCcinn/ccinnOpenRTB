@@ -22,8 +22,18 @@ struct InputPanel: View {
     let client: ClientModel
     let sync: SyncModel
     let prebid: PrebidModel
-    @SceneStorage("inputPanel.tab") private var tab: Tab = .response
-    @State private var workspace = InputWorkspace()
+    @SceneStorage("inputPanel.tab") private var storedTab: Tab = .response
+    /// The tab shown (the stored one is written to: outside a scene it keeps nothing).
+    @State private var tab: Tab = .response
+    @State private var workspace: InputWorkspace
+
+    init(session: AdSession, client: ClientModel, sync: SyncModel, prebid: PrebidModel, workspace: InputWorkspace = InputWorkspace()) {
+        self.session = session
+        self.client = client
+        self.sync = sync
+        self.prebid = prebid
+        _workspace = State(initialValue: workspace)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,6 +68,8 @@ struct InputPanel: View {
             StatusLine(session: session)
         }
         .focusedSceneValue(\.inputWorkspace, workspace)
+        .onAppear { tab = storedTab }
+        .onChange(of: tab) { _, tab in storedTab = tab }
         .onChange(of: workspace.reveal) { _, reveal in
             if let reveal { tab = reveal.side == .request ? .request : .response }
         }

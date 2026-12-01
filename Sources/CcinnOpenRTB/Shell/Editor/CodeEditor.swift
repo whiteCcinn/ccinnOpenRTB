@@ -101,6 +101,10 @@ struct CodeEditor: NSViewRepresentable {
 
         init(text: Binding<String>) {
             self.text = text
+            super.init()
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(undoManagerDidChangeText), name: name, object: nil)
+            }
         }
 
         /// Selects the range, scrolls to it and gives the editor the keyboard, after the update that asked for it (a view
@@ -114,6 +118,16 @@ struct CodeEditor: NSViewRepresentable {
         }
 
         func textDidChange(_ notification: Notification) {
+            pushText()
+        }
+
+        /// Undo and Redo change the text without `textDidChange` (seen on macOS 27): the binding must not keep the old one.
+        @objc func undoManagerDidChangeText(_ notification: Notification) {
+            guard let textView, notification.object as? UndoManager === textView.undoManager, textView.string != text.wrappedValue else { return }
+            pushText()
+        }
+
+        private func pushText() {
             guard let textView, !isApplyingBinding else { return }
             isEditing = true
             text.wrappedValue = textView.string
