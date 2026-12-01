@@ -43,6 +43,9 @@ private struct MainWindowContent: View {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// What still runs when the app quits.
+    var commands = CLIRunningCommands.shared
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
     }
@@ -53,6 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         UpdateController.shared.scheduleAutomaticCheck()
     }
+
+    /// At once: a command that is asked to end would outlive the app, which is not there to end it after a while.
+    func applicationWillTerminate(_ notification: Notification) { commands.endAll() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
