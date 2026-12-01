@@ -69,6 +69,8 @@ public struct NetworkSummary: Sendable, Hashable {
     public var endedOnRedirect = 0
     /// Requests with a macro left in them.
     public var unknownMacros = 0
+    /// Requests with any finding.
+    public var problems = 0
 
     public init() {}
 
@@ -76,6 +78,7 @@ public struct NetworkSummary: Sendable, Hashable {
         total += 1
         deliveries[entry.delivery, default: 0] += 1
         if entry.state == .pending { pending += 1 }
+        if !findings.isEmpty { problems += 1 }
         if findings.contains(.failed) { failed += 1 }
         if findings.contains(.notSent) { notSent += 1 }
         if findings.contains(.endedOnRedirect) { endedOnRedirect += 1 }

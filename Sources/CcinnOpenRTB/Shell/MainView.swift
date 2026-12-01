@@ -14,6 +14,8 @@ struct MainView: View {
     @State private var sync: SyncModel
     /// The window's Prebid tab: official Prebid.js on a publisher page, its requests through this session's monitor.
     @State private var prebid: PrebidModel
+    /// What the window's Network log shows, docked here or in the Network window.
+    @State private var networkLog: NetworkLogModel
     @Environment(\.openWindow) private var openWindow
     /// Offline is remembered per window (Real never is: every session starts Simulated unless it was Offline).
     @SceneStorage("ccinn.session.offline") private var remembersOffline = false
@@ -21,6 +23,7 @@ struct MainView: View {
     init() {
         let session = AdSession()
         _session = State(initialValue: session)
+        _networkLog = State(initialValue: NetworkLogModel(monitor: session.monitor))
         _client = State(initialValue: ClientModel(target: session))
         let sync = SyncModel(target: session)
         let prebid = PrebidModel(target: session)
@@ -30,12 +33,14 @@ struct MainView: View {
     }
 
     var body: some View {
+        let widths = MainPaneWidths.minimum()
         HSplitView {
             SimulatorPane(session: session)
-                .frame(minWidth: 520, idealWidth: 880, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: widths.simulator, idealWidth: 880, maxWidth: .infinity, maxHeight: .infinity)
             InputPanel(session: session, client: client, sync: sync, prebid: prebid)
-                .frame(minWidth: 420, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: widths.panel, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
+        .networkDock(networkLog)
         // The Prebid page, once the tab was used, stays in the window whichever tab shows (a page out of the window has its
         // timers throttled), at the device's viewport size (what its layout measures), invisible.
         .background {
@@ -55,7 +60,7 @@ struct MainView: View {
         }
         .modifier(FollowConfirmationAlert(session: session))
         .navigationTitle("CcinnOpenRTB")
-        .providesNetworkMonitor(session.monitor)
+        .providesNetworkLog(networkLog)
         .focusedSceneValue(\.adSession, session)
         .onAppear { if remembersOffline { session.choose(.offline) } }
         .onChange(of: session.sessionMode) { _, mode in remembersOffline = mode == .offline }

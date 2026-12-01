@@ -128,8 +128,10 @@ struct NetworkRowsTests {
     @Test func timeCountsFromThePlay() {
         let entries = [entry(1, at: 5), entry(2, at: 12), entry(3, at: 40)]
         let marks = [mark(1, after: 1, at: 10), mark(2, .mode, after: 2, at: 20), mark(3, .reset, after: 2, at: 39)]
-        let times = snapshot(entries, marks).rows.compactMap(\.request).map(\.sincePlay)
-        #expect(times == [nil, 2, 1], "a mode change starts no play; before the first play there is nothing to count from")
+        let times = snapshot(entries, marks).rows.compactMap(\.request).map(\.elapsed)
+        #expect(times.map(\.sincePlay) == [nil, 2, 1], "a mode change starts no play; before the first play there is nothing to count from")
+        #expect(times.map(\.sinceFirst) == [0, 7, 35])
+        #expect(times.map(\.play) == [nil, .render, .reset])
     }
 
     @Test func marksKeepASectionPerPlayAndStayBounded() {

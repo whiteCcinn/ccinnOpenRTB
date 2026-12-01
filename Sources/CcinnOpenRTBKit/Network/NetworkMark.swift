@@ -27,6 +27,44 @@ public struct NetworkMark: Sendable, Hashable, Identifiable {
     }
 }
 
+/// When a request started, counted from its play and from the session's first request.
+public struct NetworkElapsed: Sendable, Hashable {
+    /// Seconds since the mark of its play; `nil` before the first one.
+    public var sincePlay: TimeInterval?
+    public var play: NetworkMark.Kind?
+    /// Seconds since the first request in the log.
+    public var sinceFirst: TimeInterval
+}
+
+/// The plays of a log, to count time from.
+public struct NetworkTimeline: Sendable {
+    private let plays: [NetworkMark]
+    private let first: Date?
+
+    /// `marks` oldest first; `first`: when the log's first request started.
+    public init(marks: [NetworkMark], first: Date?) {
+        plays = marks.filter(\.kind.startsPlay)
+        self.first = first
+    }
+
+    /// The last play that started before the request was recorded.
+    public func play(of entry: NetworkEntry) -> NetworkMark? {
+        var low = 0
+        var high = plays.count
+        while low < high {
+            let middle = (low + high) / 2
+            if plays[middle].sequence < entry.sequence { low = middle + 1 } else { high = middle }
+        }
+        return low > 0 ? plays[low - 1] : nil
+    }
+
+    public func elapsed(of entry: NetworkEntry) -> NetworkElapsed {
+        let play = play(of: entry)
+        return NetworkElapsed(sincePlay: play.map { entry.startedAt.timeIntervalSince($0.date) }, play: play?.kind,
+                              sinceFirst: first.map { entry.startedAt.timeIntervalSince($0) } ?? 0)
+    }
+}
+
 /// The monitor's marks, oldest first and bounded.
 struct NetworkMarkLog: Sendable {
     static let capacity = 1_000

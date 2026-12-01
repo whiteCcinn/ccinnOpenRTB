@@ -8,9 +8,11 @@ import SwiftUI
 struct NetworkDetailView: View {
     let entry: NetworkEntry
     let entries: [NetworkEntry]
-    let origin: Date?
+    let elapsed: NetworkElapsed
     let monitor: NetworkMonitor
     let select: (UUID) -> Void
+    /// Closes the details (their own button).
+    let close: () -> Void
 
     var body: some View {
         ScrollView {
@@ -50,7 +52,9 @@ struct NetworkDetailView: View {
                 DeliveryBadge(delivery: entry.delivery)
                 if entry.isScript { Badge(text: "Script", color: .secondary, systemImage: "curlybraces") }
                 Spacer()
-                Text(Theme.statusText(for: entry)).font(.headline.monospacedDigit()).foregroundStyle(Theme.color(for: entry.state))
+                Text(Theme.statusText(for: entry)).font(.headline.monospacedDigit())
+                    .foregroundStyle(entry.isPlayerCancelled ? Color.secondary : Theme.color(for: entry.state))
+                NetworkIconButton(title: "Close Details", systemImage: "xmark", action: close)
             }
             Text(entry.trigger).font(.title3.weight(.semibold)).textSelection(.enabled)
             Text(entry.source).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
@@ -63,9 +67,10 @@ struct NetworkDetailView: View {
             }
             .controlSize(.small)
             if let message = NetworkCells.failureMessage(entry) {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
+                Label(entry.isPlayerCancelled ? "The player no longer needed it" : message,
+                      systemImage: entry.isPlayerCancelled ? "info.circle" : "exclamationmark.triangle.fill")
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(entry.isPlayerCancelled ? Color.secondary : Theme.problem)
                     .textSelection(.enabled)
             }
         }
@@ -73,10 +78,9 @@ struct NetworkDetailView: View {
 
     private var summary: some View {
         var rows: [(String, String)] = [("Sequence", "#\(entry.sequence)")]
-        if let origin {
-            rows.append(("Started", "\(Format.offset(entry.startedAt.timeIntervalSince(origin))) ms · "
-                + entry.startedAt.formatted(.dateTime.hour().minute().second().secondFraction(.fractional(3)))))
-        }
+        rows.append(("Started", NetworkPresentation.elapsed(elapsed) + " · "
+            + entry.startedAt.formatted(.dateTime.hour().minute().second().secondFraction(.fractional(3)))))
+        rows.append(("", NetworkPresentation.exactElapsed(elapsed)))
         rows.append(("Duration", entry.state == .pending ? "pending" : Format.duration(seconds: entry.duration)))
         rows.append(("Mode", "\(entry.delivery.label) · session \(entry.sessionMode == .real ? "Real" : "Simulated")"))
         rows.append(("Method", entry.method))

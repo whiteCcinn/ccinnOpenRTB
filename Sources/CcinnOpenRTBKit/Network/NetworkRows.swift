@@ -35,8 +35,7 @@ public struct NetworkRow: Sendable, Hashable, Identifiable {
 public struct NetworkRequestRow: Sendable, Hashable {
     public var entry: NetworkEntry
     public var findings: NetworkFindings
-    /// Seconds since the play's mark (its Render, Reset or Lose); `nil` before the first one.
-    public var sincePlay: TimeInterval?
+    public var elapsed: NetworkElapsed
     /// The requests a media file folds; `nil` for any other request.
     public var media: NetworkMediaGroup?
     public var isExpanded: Bool
@@ -164,7 +163,7 @@ private struct NetworkLogBuilder {
     private let marks: [NetworkMark]
     private let query: NetworkLogQuery
     private let chains: NetworkChains
-    private let play: NetworkMark?
+    private let timeline: NetworkTimeline
     private let searching: Bool
     /// Whether each request is in scope and matches.
     private var matches: [Bool]
@@ -178,13 +177,13 @@ private struct NetworkLogBuilder {
         self.marks = marks
         self.query = query
         chains = NetworkChains(entries)
-        play = marks.last { $0.kind.startsPlay }
+        timeline = NetworkTimeline(marks: marks, first: entries.first?.startedAt)
         searching = query.filter.text.contains { !$0.isWhitespace }
         matches = Array(repeating: false, count: entries.count)
     }
 
     mutating func build() -> NetworkLogSnapshot {
-        snapshot.play = play
+        snapshot.play = marks.last { $0.kind.startsPlay }
         match()
         buildRows()
         return snapshot
@@ -193,7 +192,7 @@ private struct NetworkLogBuilder {
     private func isInScope(_ index: Int) -> Bool {
         guard query.thisRenderOnly else { return true }
         guard entries[index].feature == .ad else { return false }
-        return play.map { chains.rootSequence[index] > $0.sequence } ?? true
+        return snapshot.play.map { chains.rootSequence[index] > $0.sequence } ?? true
     }
 
     private mutating func match() {
@@ -227,17 +226,10 @@ private struct NetworkLogBuilder {
 
     private mutating func buildRows() {
         var pendingMarks = marks[...]
-        if query.thisRenderOnly, let play, let index = marks.firstIndex(where: { $0.id == play.id }) { pendingMarks = marks[index...] }
-        var playMarks = marks.filter(\.kind.startsPlay)[...]
-        var currentPlay: NetworkMark?
-        for (index, entry) in entries.enumerated() {
-            while let next = playMarks.first, next.sequence < entry.sequence {
-                currentPlay = next
-                playMarks.removeFirst()
-            }
-            guard isListed(index) else { continue }
+        if query.thisRenderOnly, let index = marks.lastIndex(where: \.kind.startsPlay) { pendingMarks = marks[index...] }
+        for (index, entry) in entries.enumerated() where isListed(index) {
             emitMarks(before: entry.sequence, from: &pendingMarks)
-            emit(index, play: currentPlay)
+            emit(index)
         }
         // A Render or a mode change nothing followed yet is still news.
         if !snapshot.rows.isEmpty { emitMarks(before: .max, from: &pendingMarks) }
@@ -249,21 +241,20 @@ private struct NetworkLogBuilder {
         return media == index && (matches[index] || parts[index] != nil)
     }
 
-    private mutating func emit(_ index: Int, play: NetworkMark?) {
+    private mutating func emit(_ index: Int) {
         let folded = parts[index] ?? []
         let isContext = !matches[index]
         let group = chains.media[index] == index ? groups[index].flatMap { $0.count > 0 ? $0 : nil } : nil
         let isExpanded = !folded.isEmpty && (query.expansion[entries[index].id] ?? (isContext || searching))
-        snapshot.rows.append(.request(row(index, play: play, media: group, isExpanded: isExpanded, isContext: isContext)))
+        snapshot.rows.append(.request(row(index, media: group, isExpanded: isExpanded, isContext: isContext)))
         guard isExpanded else { return }
-        for part in folded { snapshot.rows.append(.request(row(part, play: play, isPart: true))) }
+        for part in folded { snapshot.rows.append(.request(row(part, isPart: true))) }
     }
 
-    private func row(_ index: Int, play: NetworkMark?, media: NetworkMediaGroup? = nil, isExpanded: Bool = false, isPart: Bool = false,
+    private func row(_ index: Int, media: NetworkMediaGroup? = nil, isExpanded: Bool = false, isPart: Bool = false,
                      isContext: Bool = false) -> NetworkRequestRow {
-        let entry = entries[index]
-        return NetworkRequestRow(entry: entry, findings: chains.findings[index], sincePlay: play.map { entry.startedAt.timeIntervalSince($0.date) },
-                                 media: media, isExpanded: isExpanded, isPart: isPart, isContext: isContext)
+        NetworkRequestRow(entry: entries[index], findings: chains.findings[index], elapsed: timeline.elapsed(of: entries[index]), media: media,
+                          isExpanded: isExpanded, isPart: isPart, isContext: isContext)
     }
 
     /// The marks before request `sequence` since the row above: those no request separates, and the play and the mode they

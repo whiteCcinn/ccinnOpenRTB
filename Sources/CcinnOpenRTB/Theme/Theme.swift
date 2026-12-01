@@ -107,15 +107,21 @@ enum Theme {
     static func color(for state: NetworkEntryState) -> Color {
         switch state {
         case .simulated: .secondary
-        case .blocked: .orange
+        case .blocked: warning
         case .pending: .blue
-        case let .completed(status): status >= 400 ? .red : status >= 300 ? .orange : .green
-        case .failed: .red
+        case let .completed(status): status >= 400 ? problem : status >= 300 ? warning : success
+        case .failed: problem
         }
     }
 
+    static let success = Color(nsColor: .macroReplaced)
+
     static func statusText(for entry: NetworkEntry) -> String {
-        switch entry.state {
+        entry.isPlayerCancelled ? "dropped" : statusText(for: entry.state)
+    }
+
+    static func statusText(for state: NetworkEntryState) -> String {
+        switch state {
         case .simulated: "—"
         case .blocked: "blocked"
         case .pending: "pending"
@@ -123,6 +129,11 @@ enum Theme {
         case .failed: "failed"
         }
     }
+
+    /// Failed, refused, not sent.
+    static let problem = Color(nsColor: .adaptive(light: .hex(0xB91C1C), dark: .hex(0xF87171)))
+    /// An unknown macro, a redirect not followed.
+    static let warning = Color(nsColor: .macroUnknown)
 }
 
 extension NSColor {
@@ -163,32 +174,53 @@ enum Format {
         return duration(milliseconds: seconds * 1000)
     }
 
-    /// "+1,234 ms" relative to the session's first entry.
+    /// "+1,234": milliseconds, exactly.
     static func offset(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite else { return "—" }
         let milliseconds = Int(min(max(seconds * 1000, -Double(Int32.max)), Double(Int32.max)).rounded())
-        return "+" + milliseconds.formatted(.number)
+        return (milliseconds < 0 ? "−" : "+") + milliseconds.magnitude.formatted(.number)
+    }
+
+    /// Time since something, to read at a glance: "+312 ms", "+7.23 s", "+34:42", "+1:02:05".
+    static func elapsed(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite else { return "—" }
+        let sign = seconds <= -0.0005 ? "−" : "+"
+        let value = min(abs(seconds), Double(Int32.max))
+        // The unit is chosen for the rounded value: 59.996 s is a minute, not "60.00 s".
+        if (value * 1000).rounded() < 1000 { return "\(sign)\(Int((value * 1000).rounded())) ms" }
+        if (value * 100).rounded() < 6000 { return sign + String(format: "%.2f s", value) }
+        let total = Int(value.rounded())
+        let (hours, minutes, rest) = (total / 3600, total % 3600 / 60, total % 60)
+        return sign + (hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest))
     }
 }
 
-/// Small rounded label used for categories, modes and states.
+/// Small rounded label used for categories, modes and states: a tinted capsule, or the tinted text alone where a capsule
+/// next to it already carries the row.
 struct Badge: View {
+    enum Style {
+        case capsule, plain
+    }
+
     let text: String
     var color: Color = .secondary
     var systemImage: String?
+    var style: Style = .capsule
+
+    /// How strongly the capsule is tinted (`BadgeContrastTests` holds the text's contrast on it).
+    static let fillOpacity = 0.1
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 3.5) {
             if let systemImage { Image(systemName: systemImage).imageScale(.small) }
             Text(text)
         }
-        .font(.caption2.weight(.semibold))
+        .font(.caption2.weight(.medium))
         .lineLimit(1)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, style == .capsule ? 6 : 0)
         .padding(.vertical, 2)
         .foregroundStyle(color)
-        .background(color.opacity(0.12), in: Capsule())
-        .overlay(Capsule().strokeBorder(color.opacity(0.25), lineWidth: 0.5))
+        .background { if style == .capsule { Capsule().fill(color.opacity(Self.fillOpacity)) } }
         .fixedSize()
     }
 }
@@ -203,9 +235,10 @@ struct CategoryBadge: View {
 
 struct DeliveryBadge: View {
     let delivery: NetworkDelivery
+    var style: Badge.Style = .plain
 
     var body: some View {
-        Badge(text: delivery.label, color: Theme.color(for: delivery), systemImage: Theme.icon(for: delivery))
+        Badge(text: delivery.label, color: Theme.color(for: delivery), systemImage: Theme.icon(for: delivery), style: style)
     }
 }
 
