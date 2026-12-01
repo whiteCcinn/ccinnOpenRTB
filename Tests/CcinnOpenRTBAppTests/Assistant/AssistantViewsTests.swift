@@ -96,6 +96,17 @@ struct AssistantViewsTests {
         #expect(!coordinator.textView(textView, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
     }
 
+    /// A cell of a table is as tall as its wrapped text, where nothing limits its width either.
+    @Test func aWideCellWraps() {
+        func size(_ text: String) -> CGSize {
+            NSHostingView(rootView: AtMostWide(width: 100) { Text(text).font(.system(size: 12)) }.fixedSize()).fittingSize
+        }
+        let short = size("seat"), long = size("a vendor key of some length, and what it stands for")
+        #expect(short.width < 60 && long.width <= 101 && long.width > 60, "\(short) \(long)")
+        #expect(long.height >= short.height * 2.5, "\(short) \(long)")
+        #expect(NSHostingView(rootView: AtMostWide(width: 100) { EmptyView() }).fittingSize.width == 0)
+    }
+
     @Test func thePanelsWidthStaysWithinItsBounds() {
         #expect(AssistantDock.clamped(.nan) == AssistantDock.minimumWidth)
         #expect(AssistantDock.clamped(-5) == AssistantDock.minimumWidth)

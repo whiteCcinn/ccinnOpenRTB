@@ -89,7 +89,8 @@ private struct AssistantCodeBlock: View {
 
 /// A table as wide as it needs, scrolled sideways in a narrow panel.
 private struct AssistantTable: View {
-    private static let cellWidth: CGFloat = 240
+    /// Two columns fit the panel as it opens.
+    private static let cellWidth: CGFloat = 190
 
     let header: [String]
     let rows: [[String]]
@@ -115,10 +116,26 @@ private struct AssistantTable: View {
     }
 
     private func cell(_ text: String) -> some View {
-        Text(AssistantMarkdown.inline(text))
-            .font(.caption)
-            .textSelection(.enabled)
-            .frame(maxWidth: Self.cellWidth, alignment: .leading)
-            .fixedSize(horizontal: text.count <= 34, vertical: true)
+        AtMostWide(width: Self.cellWidth) {
+            Text(AssistantMarkdown.inline(text))
+                .font(.caption)
+                .textSelection(.enabled)
+        }
+    }
+}
+
+/// Its content on one line where that is at most `width` wide, else wrapped in `width`: as tall as it then is, also in a
+/// scroll view, which asks for no particular size.
+struct AtMostWide: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let wanted = min(content.sizeThatFits(.unspecified).width, width)
+        return content.sizeThatFits(ProposedViewSize(width: wanted, height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
