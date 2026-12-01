@@ -225,7 +225,7 @@ private struct NetworkDockHeader: View {
                         actions
                         placement
                     }
-                    NetworkSummaryLine(summary: summary)
+                    NetworkSummaryLine(summary: summary, lineLimit: 2)
                     NetworkSearchField(model: model)
                 }
                 .padding(.vertical, 7)
@@ -243,6 +243,12 @@ private struct NetworkDockHeader: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
+            if edge == .bottom, model.layout != .list {
+                // The list notices when the user scrolls away from its end; the tree and the waterfall are told.
+                NetworkIconButton(title: "Keep the newest request in view", systemImage: "arrow.down.to.line", isOn: model.followsLatest) {
+                    model.followsLatest.toggle()
+                }
+            }
             Menu {
                 NetworkFilterMenuItems(model: model)
             } label: {
@@ -311,11 +317,13 @@ private struct NetworkDockRail: View {
 /// "23 sent · 2 failed · 1 unknown macro".
 struct NetworkSummaryLine: View {
     let summary: NetworkSummary
+    var lineLimit = 1
 
     var body: some View {
         text
             .font(.caption.monospacedDigit())
-            .lineLimit(1)
+            .lineLimit(lineLimit)
+            .fixedSize(horizontal: false, vertical: lineLimit > 1)
             .truncationMode(.tail)
             .help(NetworkPresentation.summaryHelp(summary))
             .accessibilityLabel(NetworkPresentation.summary(summary).map(\.text).joined(separator: ", "))
@@ -325,7 +333,9 @@ struct NetworkSummaryLine: View {
         NetworkPresentation.summary(summary).enumerated().reduce(Text(verbatim: "")) { line, part in
             let separator = Text(verbatim: part.offset == 0 ? "" : " · ").foregroundStyle(.secondary)
             let weight: Font.Weight = part.element.tone == .quiet ? .regular : .semibold
-            return line + separator + Text(part.element.text).foregroundStyle(part.element.tone.color).fontWeight(weight)
+            // A line never breaks between a count and what it counts.
+            let text = part.element.text.replacingOccurrences(of: " ", with: "\u{00A0}")
+            return line + separator + Text(verbatim: text).foregroundStyle(part.element.tone.color).fontWeight(weight)
         }
     }
 }

@@ -200,6 +200,7 @@ private struct NetworkLogBuilder {
         others.categories = []
         others.failuresOnly = false
         let matchesOthers = others.predicate()
+        snapshot.visible.reserveCapacity(entries.count)
         for (index, entry) in entries.enumerated() where isInScope(index) {
             let findings = chains.findings[index]
             snapshot.summary.add(entry, findings: findings)
@@ -225,6 +226,7 @@ private struct NetworkLogBuilder {
     // MARK: Rows
 
     private mutating func buildRows() {
+        snapshot.rows.reserveCapacity(snapshot.visible.count + marks.count)
         var pendingMarks = marks[...]
         if query.thisRenderOnly, let index = marks.lastIndex(where: \.kind.startsPlay) { pendingMarks = marks[index...] }
         for (index, entry) in entries.enumerated() where isListed(index) {

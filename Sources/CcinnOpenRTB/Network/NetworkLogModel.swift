@@ -139,6 +139,16 @@ final class NetworkLogModel {
         selection = id
     }
 
+    /// Selects a request from elsewhere (the Log), taking away whatever hides it in `host`: the scope first, then the filter.
+    func show(_ id: UUID, in host: Host) {
+        monitor.flush()
+        guard monitor.entry(id: id) != nil else { return }
+        func isShown() -> Bool { shown(in: host).snapshot.visible.contains { $0.id == id } }
+        if !isShown(), showsThisRenderOnly(in: host) { setThisRenderOnly(false, in: host) }
+        if !isShown() { filter = NetworkFilter() }
+        reveal(id)
+    }
+
     func jumpToLatest() {
         followsLatest = true
     }

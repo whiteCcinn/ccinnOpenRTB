@@ -18,22 +18,23 @@ enum Theme {
 
     // MARK: Request categories
 
+    /// Read as text on the badge's own tint, on every row of the Network list (`BadgeContrastTests`).
     static func color(for category: TrackerCategory) -> Color {
         let color: NSColor = switch category {
-        case .win: .adaptive(light: .hex(0x15803D), dark: .hex(0x4ADE80))
-        case .billing: .adaptive(light: .hex(0x0F766E), dark: .hex(0x2DD4BF))
-        case .loss: .adaptive(light: .hex(0x6B7280), dark: .hex(0x9CA3AF))
-        case .impression: .adaptive(light: .hex(0x2563EB), dark: .hex(0x60A5FA))
-        case .viewability: .adaptive(light: .hex(0x0891B2), dark: .hex(0x22D3EE))
-        case .event: .adaptive(light: .hex(0x4F46E5), dark: .hex(0xA5B4FC))
-        case .click: .adaptive(light: .hex(0xC2410C), dark: .hex(0xFB923C))
-        case .navigation: .adaptive(light: .hex(0xBE185D), dark: .hex(0xF472B6))
-        case .error: .adaptive(light: .hex(0xDC2626), dark: .hex(0xF87171))
-        case .verification: .adaptive(light: .hex(0x7E22CE), dark: .hex(0xC084FC))
-        case .content: .adaptive(light: .hex(0x92400E), dark: .hex(0xFBBF24))
-        case .creative: .adaptive(light: .hex(0x047857), dark: .hex(0x6EE7B7))
+        case .win: .adaptive(light: .hex(0x166534), dark: .hex(0x4ADE80))
+        case .billing: .adaptive(light: .hex(0x115E59), dark: .hex(0x2DD4BF))
+        case .loss: .adaptive(light: .hex(0x4B5563), dark: .hex(0xB6BDC9))
+        case .impression: .adaptive(light: .hex(0x1D4ED8), dark: .hex(0x93C5FD))
+        case .viewability: .adaptive(light: .hex(0x155E75), dark: .hex(0x22D3EE))
+        case .event: .adaptive(light: .hex(0x4338CA), dark: .hex(0xA5B4FC))
+        case .click: .adaptive(light: .hex(0xA83A0A), dark: .hex(0xFDA560))
+        case .navigation: .adaptive(light: .hex(0x9D174D), dark: .hex(0xF9A8D4))
+        case .error: .adaptive(light: .hex(0xB91C1C), dark: .hex(0xFCA5A5))
+        case .verification: .adaptive(light: .hex(0x7E22CE), dark: .hex(0xD8B4FE))
+        case .content: .adaptive(light: .hex(0x78350F), dark: .hex(0xFBBF24))
+        case .creative: .adaptive(light: .hex(0x065F46), dark: .hex(0x6EE7B7))
         case .bidRequest: .adaptive(light: .hex(0x334155), dark: .hex(0xCBD5E1))
-        case .userSync: .adaptive(light: .hex(0xA16207), dark: .hex(0xFDE047))
+        case .userSync: .adaptive(light: .hex(0x7C5A06), dark: .hex(0xFDE047))
         }
         return Color(nsColor: color)
     }
@@ -83,9 +84,9 @@ enum Theme {
         case .simulated: Color(nsColor: .adaptive(light: .hex(0x6D28D9), dark: .hex(0xC4B5FD)))
         case .network: Color(nsColor: .adaptive(light: .hex(0xB91C1C), dark: .hex(0xFCA5A5)))
         case .blocked: Color(nsColor: .adaptive(light: .hex(0x9A3412), dark: .hex(0xFDBA74)))
-        case .local: Color(nsColor: .adaptive(light: .hex(0x0369A1), dark: .hex(0x7DD3FC)))
-        case .renderer: Color(nsColor: .adaptive(light: .hex(0x0F766E), dark: .hex(0x5EEAD4)))
-        case .browser: Color(nsColor: .adaptive(light: .hex(0xBE185D), dark: .hex(0xF9A8D4)))
+        case .local: Color(nsColor: .adaptive(light: .hex(0x075985), dark: .hex(0x7DD3FC)))
+        case .renderer: Color(nsColor: .adaptive(light: .hex(0x115E59), dark: .hex(0x5EEAD4)))
+        case .browser: Color(nsColor: .adaptive(light: .hex(0x9D174D), dark: .hex(0xF9A8D4)))
         case .offline: Color(nsColor: .adaptive(light: .hex(0x475569), dark: .hex(0xCBD5E1)))
         }
     }
@@ -108,13 +109,14 @@ enum Theme {
         switch state {
         case .simulated: .secondary
         case .blocked: warning
-        case .pending: .blue
+        case .pending: pending
         case let .completed(status): status >= 400 ? problem : status >= 300 ? warning : success
         case .failed: problem
         }
     }
 
-    static let success = Color(nsColor: .macroReplaced)
+    static let success = Color(nsColor: .adaptive(light: .hex(0x166534), dark: .hex(0x86EFAC)))
+    static let pending = Color(nsColor: .adaptive(light: .hex(0x1D4ED8), dark: .hex(0x93C5FD)))
 
     static func statusText(for entry: NetworkEntry) -> String {
         entry.isPlayerCancelled ? "dropped" : statusText(for: entry.state)
@@ -131,9 +133,9 @@ enum Theme {
     }
 
     /// Failed, refused, not sent.
-    static let problem = Color(nsColor: .adaptive(light: .hex(0xB91C1C), dark: .hex(0xF87171)))
+    static let problem = Color(nsColor: .adaptive(light: .hex(0xB91C1C), dark: .hex(0xFCA5A5)))
     /// An unknown macro, a redirect not followed.
-    static let warning = Color(nsColor: .macroUnknown)
+    static let warning = Color(nsColor: .adaptive(light: .hex(0x8A4B08), dark: .hex(0xFBBF24)))
 }
 
 extension NSColor {

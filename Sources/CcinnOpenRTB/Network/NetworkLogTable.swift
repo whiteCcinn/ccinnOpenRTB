@@ -66,6 +66,9 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
     private var followsLatest = true
     private var selection: UUID?
     private var isSelecting = false
+    /// Made with a request selected (the details beside it changed the style): that request comes into view once there is
+    /// room to.
+    private var revealsSelectionOnLayout = false
     private var observers: [any NSObjectProtocol] = []
 
     init(model: NetworkLogModel, style: NetworkListStyle) {
@@ -99,13 +102,15 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
             tableColumn.minWidth = column.widths.minimum
             tableColumn.maxWidth = column.widths.maximum
             tableColumn.width = column.widths.ideal
-            tableColumn.resizingMask = column == .url || column == .compact ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            tableColumn.resizingMask = column.isFlexible ? [] : .userResizingMask
+            tableColumn.headerCell.alignment = column.isTrailing ? .right : .left
             table.addTableColumn(tableColumn)
         }
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.columnAutoresizingStyle = .noColumnAutoresizing
         if style == .compact {
             table.headerView = nil
         } else {
+            table.headerView = NetworkLogHeaderView()
             table.autosaveName = Self.columnAutosaveName
             table.autosaveTableColumns = true
         }
@@ -118,7 +123,7 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
     private func configureScrollView() {
         scrollView.documentView = table
         scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = false
+        scrollView.hasHorizontalScroller = style == .columns
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
         scrollView.backgroundColor = .textBackgroundColor
@@ -128,9 +133,24 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         on(NSScrollView.didLiveScrollNotification, scrollView) { [weak self] in self?.userScrolled() }
         on(NSScrollView.didEndLiveScrollNotification, scrollView) { [weak self] in self?.userScrolled() }
         on(NSView.frameDidChangeNotification, scrollView.contentView) { [weak self] in
-            guard let self, self.followsLatest else { return }
-            self.scrollToEnd(animated: false)
+            guard let self else { return }
+            self.fitFlexibleColumn()
+            if self.revealsSelectionOnLayout, self.scrollView.contentView.bounds.height > self.style.rowHeight {
+                self.revealsSelectionOnLayout = false
+                self.revealSelection()
+            } else if self.followsLatest {
+                self.scrollToEnd(animated: false)
+            }
         }
+        on(NSTableView.columnDidResizeNotification, table) { [weak self] in self?.fitFlexibleColumn() }
+    }
+
+    /// The flexible column takes what the others leave, so the last one is always in view.
+    private func fitFlexibleColumn() {
+        guard let flexible = table.tableColumns.first(where: { NetworkListColumn(rawValue: $0.identifier.rawValue)?.isFlexible == true }) else { return }
+        let others = table.tableColumns.reduce(0) { $1 === flexible ? $0 : $0 + $1.width + table.intercellSpacing.width }
+        let width = max(flexible.minWidth, scrollView.contentView.bounds.width - others - table.intercellSpacing.width)
+        if abs(flexible.width - width) > 0.5 { flexible.width = width }
     }
 
     private func on(_ name: Notification.Name, _ object: AnyObject, _ handle: @escaping @MainActor () -> Void) {
@@ -149,6 +169,7 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
 
     func show(_ new: [NetworkRow], version: Int, selection: UUID?, followsLatest: Bool) {
         let resumes = followsLatest && !self.followsLatest
+        if self.version == nil, selection != nil { revealsSelectionOnLayout = true }
         self.followsLatest = followsLatest
         var appended = false
         if version != self.version {
@@ -158,7 +179,7 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         let selectionChanged = selection != self.selection
         self.selection = selection
         select(selection, revealing: selectionChanged)
-        if followsLatest, resumes || appended { scrollToEnd(animated: !new.isEmpty) }
+        if followsLatest, resumes || appended, !revealsSelectionOnLayout { scrollToEnd(animated: !new.isEmpty) }
     }
 
     /// - Returns: whether the end of the list moved.
@@ -209,7 +230,12 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         isSelecting = true
         table.selectRowIndexes(index.map { IndexSet(integer: $0) } ?? [], byExtendingSelection: false)
         isSelecting = false
-        guard revealing, let index, !table.rows(in: table.visibleRect).contains(index) else { return }
+        if revealing { revealSelection() }
+    }
+
+    private func revealSelection() {
+        let index = table.selectedRow
+        guard index >= 0, !table.rows(in: table.visibleRect).contains(index) else { return }
         table.scrollRowToVisible(index)
         // Not inside SwiftUI's update.
         DispatchQueue.main.async { [weak self] in self?.userScrolled() }
@@ -273,8 +299,11 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].request : nil
     }
 
+    /// Selects a request here and in the model, at once.
     private func choose(_ id: UUID?) {
+        selection = id
         if model.selection != id { model.selection = id }
+        select(id, revealing: true)
     }
 
     func copySelectedURL() {
@@ -333,7 +362,7 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         guard !isSelecting else { return }
         let id = selectedRow?.entry.id
         selection = id
-        choose(id)
+        if model.selection != id { model.selection = id }
     }
 
     // MARK: Cells
@@ -399,7 +428,7 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
         default:
             let status = NetworkCells.statusText(row)
             cell.show(status.text, color: status.color, help: NetworkPresentation.findings(row) ?? entry.note,
-                      weight: row.findings.isEmpty ? .regular : .semibold)
+                      weight: row.findings.isAboutOutcome ? .semibold : .regular)
         }
     }
 
@@ -434,6 +463,17 @@ final class NetworkLogTableController: NSObject, NSTableViewDataSource, NSTableV
 
     @objc private func toggleItem(_ item: NSMenuItem) {
         if let id = item.representedObject as? UUID { toggle(id) }
+    }
+}
+
+/// Opaque: rows scrolled under a translucent header are noise above a live list.
+final class NetworkLogHeaderView: NSTableHeaderView {
+    override var isOpaque: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.windowBackgroundColor.setFill()
+        bounds.fill()
+        super.draw(dirtyRect)
     }
 }
 

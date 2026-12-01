@@ -17,6 +17,9 @@ public struct NetworkFindings: OptionSet, Sendable, Hashable {
     public static let unknownMacros = NetworkFindings(rawValue: 1 << 2)
     /// The chain ended on a 3xx (only the log knows: it takes the requests after this one).
     public static let endedOnRedirect = NetworkFindings(rawValue: 1 << 3)
+
+    /// About what became of the request, not about its URL.
+    public var isAboutOutcome: Bool { !isDisjoint(with: [.failed, .notSent, .endedOnRedirect]) }
 }
 
 extension NetworkEntry {

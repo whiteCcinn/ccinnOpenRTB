@@ -42,6 +42,16 @@ enum NetworkListColumn: String, CaseIterable {
         self == .time ? "Time since Render (since the first request, before any); the exact milliseconds are in each row's tooltip" : nil
     }
 
+    var isTrailing: Bool {
+        switch self {
+        case .sequence, .time, .status, .duration: true
+        case .category, .trigger, .url, .mode, .compact: false
+        }
+    }
+
+    /// Takes the width the others leave.
+    var isFlexible: Bool { self == .url || self == .compact }
+
     var widths: (minimum: CGFloat, ideal: CGFloat, maximum: CGFloat) {
         switch self {
         case .sequence: (48, 58, 90)
@@ -81,6 +91,7 @@ struct NetworkCellView: View {
             case let .marks(marks): NetworkMarksView(marks: marks)
             }
         }
+        .font(.system(size: 12))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
@@ -308,6 +319,9 @@ final class NetworkLeadCell: NSTableCellView {
 
 /// A row: what is wrong shows as a tint and a bar at its leading edge; the selection keeps the cells' own colours.
 final class NetworkLogRowView: NSTableRowView {
+    static let selectionOpacity: CGFloat = 0.14
+    static let toneOpacity: CGFloat = 0.07
+
     enum Tone: Equatable {
         case none, warning, problem, mark
 
@@ -343,13 +357,13 @@ final class NetworkLogRowView: NSTableRowView {
             bounds.fill(using: .sourceOver)
         }
         if let color = toneColor {
-            color.withAlphaComponent(0.07).setFill()
+            color.withAlphaComponent(Self.toneOpacity).setFill()
             bounds.fill(using: .sourceOver)
         }
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.appAccent.withAlphaComponent(0.2).setFill()
+        NSColor.appAccent.withAlphaComponent(Self.selectionOpacity).setFill()
         bounds.fill(using: .sourceOver)
     }
 

@@ -32,7 +32,19 @@ final class NetworkRegistry {
         if activeLog === log { activeLog = recent.first?.log }
     }
 
-    /// Registered logs, most recent first (tests).
+    /// Shows one request in the Network log, docked or in its window, wherever the log is (opening it when hidden).
+    /// - Returns: whether the Network window has to be opened (or brought forward). See
+    ///   `OpenWindowAction.showInNetworkLog`.
+    func reveal(_ id: UUID, of monitor: NetworkMonitor, settings: NetworkPanelSettings = .shared) -> Bool {
+        guard monitor.entry(id: id) != nil, let log = registered.first(where: { $0.monitor === monitor }) else { return false }
+        activate(log)
+        if settings.surface == .off { settings.toggle() }
+        if settings.surface.dockEdge != nil, settings.isCollapsed { settings.isCollapsed = false }
+        log.show(id, in: settings.surface == .window ? .window : .dock)
+        return settings.surface == .window
+    }
+
+    /// Registered logs, most recent first.
     var registered: [NetworkLogModel] { recent.compactMap(\.log) }
 
     private struct WeakLog {

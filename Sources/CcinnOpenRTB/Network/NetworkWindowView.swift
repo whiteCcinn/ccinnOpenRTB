@@ -23,7 +23,7 @@ struct NetworkWindowView: View {
             }
         }
         .frame(minWidth: 480, minHeight: 300)
-        .background(WindowPinView(isPinned: settings.keepsWindowOnTop, onClose: { settings.windowDidClose() }))
+        .background(WindowPinView(isPinned: settings.keepsWindowOnTop, onWindow: { settings.window = $0 }, onClose: { settings.windowDidClose() }))
         .onAppear { settings.windowDidOpen() }
         .onChange(of: settings.surface) { _, surface in
             // The log moved to the main windows.

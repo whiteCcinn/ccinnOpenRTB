@@ -17,6 +17,12 @@ final class WindowPin {
     private(set) var isDeferred = false
 
     var onClose: (() -> Void)?
+    /// The app's windows (tests give their own).
+    private let windows: () -> [NSWindow]
+
+    init(windows: @escaping () -> [NSWindow] = { NSApp?.windows ?? [] }) {
+        self.windows = windows
+    }
 
     /// Pinned windows join every Space (`canJoinAllSpaces`), full-screen ones included (`fullScreenAuxiliary`). They
     /// cannot be full screen themselves meanwhile.
@@ -81,7 +87,7 @@ final class WindowPin {
     }
 
     private func otherWindowWithASheet(except closing: NSWindow? = nil) -> NSWindow? {
-        NSApp?.windows.first { $0 !== window && $0 !== closing && $0.attachedSheet != nil && !$0.isSheet }
+        windows().first { $0 !== window && $0 !== closing && $0.attachedSheet != nil && !$0.isSheet }
     }
 
     // MARK: Notifications
@@ -119,9 +125,10 @@ final class WindowPin {
     }
 }
 
-/// Pins the window it is in while `isPinned`, and reports its closing.
+/// Pins the window it is in while `isPinned`, and reports the window and its closing.
 struct WindowPinView: NSViewRepresentable {
     let isPinned: Bool
+    var onWindow: (NSWindow) -> Void = { _ in }
     let onClose: () -> Void
 
     func makeNSView(context: Context) -> PinnedWindowView {
@@ -139,6 +146,7 @@ struct WindowPinView: NSViewRepresentable {
     }
 
     private func update(_ view: PinnedWindowView) {
+        view.onWindow = onWindow
         view.pin.onClose = onClose
         view.pin.setPinned(isPinned)
     }
@@ -146,11 +154,14 @@ struct WindowPinView: NSViewRepresentable {
 
 final class PinnedWindowView: NSView {
     let pin = WindowPin()
+    var onWindow: (NSWindow) -> Void = { _ in }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let window { pin.attach(to: window) }
+        guard let window else { return }
+        pin.attach(to: window)
+        onWindow(window)
     }
 }

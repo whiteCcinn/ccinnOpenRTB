@@ -227,6 +227,20 @@ struct NetworkRowsTests {
         #expect(snapshot([entry(1, .click, state: .completed(status: 302), delivery: .network)]).summary.endedOnRedirect == 1)
     }
 
+    @Test func searchFindsWordsInAnyCase() {
+        func finds(_ text: String, in url: String) -> Bool { !NetworkFilter(text: text).apply([entry(1, url: url)]).isEmpty }
+        #expect(finds("ADSERVER vast", in: "https://AdServer.example/VAST/1.xml"))
+        #expect(finds("/vast/1.xm", in: "https://AdServer.example/VAST/1.xml"))
+        #expect(!finds("vast2", in: "https://AdServer.example/VAST/1.xml"))
+        #expect(finds("aab", in: "x?aaab"), "a match that starts inside a failed one")
+        #expect(!finds("longer-than-the-url-and-every-other-field-of-the-entry", in: "x"))
+        #expect(finds("größe", in: "https://example.de/GRÖSSE?größe=1") && finds("É", in: "caf\u{E9}"), "not ASCII")
+        #expect(finds("@[`{", in: "a@[`{b") && !finds("@[`{", in: "a`{@[b"), "only letters have two cases")
+        #expect(finds("  ", in: "x"))
+        let bridged = NSString(string: "https://Träger.example/\u{1F600}/PATH") as String
+        #expect(finds("path", in: bridged) && finds("example/", in: bridged))
+    }
+
     @Test func parentsThatComeLaterOrAreMissingAreIgnored() {
         var first = entry(1, .content, media: true)
         let second = entry(2, .content, parent: first.id, media: true)

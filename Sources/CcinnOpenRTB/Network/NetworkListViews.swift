@@ -46,7 +46,7 @@ enum NetworkCells {
 
     static func status(_ row: NetworkRequestRow) -> some View {
         let status = statusText(row)
-        return Text(status.text).monospacedDigit().fontWeight(row.findings.isEmpty ? .regular : .semibold).foregroundStyle(Color(nsColor: status.color))
+        return Text(status.text).monospacedDigit().fontWeight(row.findings.isAboutOutcome ? .semibold : .regular).foregroundStyle(Color(nsColor: status.color))
     }
 
     static func status(_ entry: NetworkEntry) -> some View {

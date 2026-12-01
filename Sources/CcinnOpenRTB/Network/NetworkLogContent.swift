@@ -33,7 +33,7 @@ struct NetworkLogContent: View {
         } else {
             HSplitView {
                 list(shown).frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
-                details.frame(minWidth: 300, idealWidth: 380, maxWidth: 560, maxHeight: .infinity)
+                details.frame(minWidth: 300, idealWidth: 380, maxWidth: 440, maxHeight: .infinity)
             }
         }
     }
@@ -65,7 +65,8 @@ private struct NetworkListArea: View {
             GeometryReader { geometry in
                 let style = NetworkListStyle.fitting(geometry.size.width)
                 VStack(spacing: 0) {
-                    layout(style)
+                    // Not laid out yet: no list is made only to be replaced.
+                    if geometry.size.width > 0 { layout(style) }
                     if style == .compact || model.layout == .list, !model.followsLatest {
                         // Under the list, not over it: a control over a scroll view gets no clicks.
                         JumpToLatestBar(count: model.newCount(in: shown.snapshot)) { model.jumpToLatest() }

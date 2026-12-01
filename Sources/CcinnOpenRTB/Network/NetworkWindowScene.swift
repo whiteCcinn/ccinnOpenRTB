@@ -21,4 +21,10 @@ extension OpenWindowAction {
     func openNetworkWindow() {
         callAsFunction(id: NetworkWindowScene.windowID)
     }
+
+    /// Shows one request of a main window's session in the Network log: selected, unfolded, and nothing hiding it.
+    @MainActor
+    func showInNetworkLog(_ id: UUID, of monitor: NetworkMonitor) {
+        if NetworkRegistry.shared.reveal(id, of: monitor) { openNetworkWindow() }
+    }
 }

@@ -8,7 +8,7 @@ struct NetworkCommands: Commands {
         CommandMenu("Network") {
             NetworkToggleItem(settings: settings)
             Divider()
-            NetworkSurfaceItems(settings: settings)
+            NetworkSurfaceItems(settings: settings, hasShortcuts: true)
         }
     }
 }
@@ -26,6 +26,8 @@ private struct NetworkToggleItem: View {
 /// Where the log goes, and whether its window stays on top: the menu bar's, the toolbar button's and the dock's items.
 struct NetworkSurfaceItems: View {
     let settings: NetworkPanelSettings
+    /// The menu bar's items only: a shortcut belongs to one item.
+    var hasShortcuts = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -38,7 +40,7 @@ struct NetworkSurfaceItems: View {
         .labelsHidden()
         Divider()
         Toggle("Keep Window on Top", isOn: keepsOnTop)
-            .keyboardShortcut("t", modifiers: [.command, .control])
+            .keyboardShortcut(hasShortcuts ? KeyboardShortcut("t", modifiers: [.command, .control]) : nil)
     }
 
     private var selection: Binding<NetworkSurface> {
@@ -57,8 +59,13 @@ extension OpenWindowAction {
         if surface == .window { openNetworkWindow() }
     }
 
+    /// Shows the log where it was last, or hides it. A Network window behind another one comes forward instead.
     @MainActor
     func toggleNetworkLog(_ settings: NetworkPanelSettings) {
+        if settings.surface == .window, settings.isWindowCovered {
+            openNetworkWindow()
+            return
+        }
         settings.toggle()
         if settings.surface == .window { openNetworkWindow() }
     }

@@ -1,5 +1,4 @@
-import CoreGraphics
-import Foundation
+import AppKit
 import Observation
 
 /// Where the Network log is shown. One place at a time: what is selected and filtered goes with it.
@@ -70,6 +69,8 @@ final class NetworkPanelSettings {
     private(set) var keepsWindowOnTop: Bool
     private var extents: [NetworkDockEdge: CGFloat]
 
+    /// The Network window while it is open.
+    @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var reopened = false
 
@@ -115,6 +116,18 @@ final class NetworkPanelSettings {
     /// The user closed the Network window (a dock that took its place closes it too, and stays).
     func windowDidClose() {
         if surface == .window { choose(.off) }
+    }
+
+    /// Another window is over the Network window, or it is in the Dock: asking for it brings it forward.
+    var isWindowCovered: Bool {
+        guard let window else { return false }
+        guard window.isVisible, !window.isMiniaturized else { return true }
+        return Self.isCovered(window, by: NSApp?.orderedWindows ?? [])
+    }
+
+    /// `ordered` front to back.
+    static func isCovered(_ window: NSWindow, by ordered: [NSWindow]) -> Bool {
+        ordered.prefix { $0 !== window }.contains { $0.isVisible && $0.frame.intersects(window.frame) }
     }
 
     /// Whether to open the Network window because the last launch left it open. Once per launch, for the first main window.
