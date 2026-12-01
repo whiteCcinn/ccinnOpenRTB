@@ -99,6 +99,8 @@ final class AssistantHarness {
         try await acceptance.render(#require(SampleLibrary.sample(id: id)))
         session.report(.rendered)
         await acceptance.monitor.waitUntilIdle()
+        // What the ad can produce is found out off the main actor: until then the session still changes.
+        #expect(await Wait.until(timeout: .seconds(60)) { self.session.timeline.currentPlay?.catalogue != nil })
     }
 
     /// Asks and waits for the end.

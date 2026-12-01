@@ -20,6 +20,8 @@ final class AssistantLibrary {
     private(set) var bytes = 0
     private(set) var isLoaded = false
     private(set) var lastError: String?
+    /// How often everything was deleted: a window forgets its conversation then.
+    private(set) var deletions = 0
 
     /// Conversations open in a window: the clean-up leaves them.
     @ObservationIgnored private var open: [UUID: Int] = [:]
@@ -119,6 +121,7 @@ final class AssistantLibrary {
     func deleteAll() async {
         conversations = []
         newest = [:]
+        deletions &+= 1
         await enqueue { library in
             do {
                 try await library.store.deleteAll()

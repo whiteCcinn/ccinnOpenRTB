@@ -34,6 +34,7 @@ struct AssistantDock: ViewModifier {
         }
         .focusedSceneValue(\.assistant, model)
         .onChange(of: model.session.sessionMode) { model.modeChanged() }
+        .onChange(of: model.library.deletions) { model.everythingWasDeleted() }
         .onChange(of: model.isDetached) { _, isDetached in
             if isDetached { window.show(model) } else { window.close() }
         }

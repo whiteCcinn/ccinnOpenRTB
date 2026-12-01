@@ -158,6 +158,17 @@ struct IdentifierRedactionTests {
         for word in ["cb=77", "uid=[UID]", "gaid=${GAID}", "\"name\":\"x\"", "ok%3D1"] { #expect(text.contains(word), "\(word)") }
     }
 
+    /// Whatever the ad holds, reading it neither crashes nor leaves a value behind.
+    @Test func anyTextIsRead() {
+        let redactor = IdentifierRedactor(RequestIdentifiers.read(IdentifierFixture.request))
+        let pieces = ["%", "%2", "%25", "%3D", "&", "&amp;", "+", "\\", "\\u00", "\\u0026", "\"", "=", ":", "?", ";", "{", "}", "ifa", "ip=", "\"lat\":", "é", "🦊", " ", "\n", "0", "-", IdentifierFixture.ifa]
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<3_000 {
+            let text = (0..<Int.random(in: 0...12, using: &generator)).map { _ in pieces.randomElement(using: &generator) ?? "" }.joined()
+            #expect(!redactor.redact(text).contains(IdentifierFixture.ifa), "\(text)")
+        }
+    }
+
     @Test func ordinaryTextIsLeftAlone() {
         let redactor = IdentifierRedactor(RequestIdentifiers.read(IdentifierFixture.request))
         for text in ["", "a", "&", "%", "%2", "\\u00", "\"", "\"a\":", "x=", "?=", "+0.18 s   rendered — first frame", "101 is not 101.6 and 3.1 is not it", "female F 1984 2 MYS",

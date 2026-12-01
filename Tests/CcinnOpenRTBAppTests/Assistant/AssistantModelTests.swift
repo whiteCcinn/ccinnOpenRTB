@@ -270,6 +270,35 @@ struct AssistantModelTests {
         #expect(stored.turns.first?.question == "Second?")
     }
 
+    @Test func deletingEverythingEmptiesTheWindowToo() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render(banner)
+        await harness.ask("First?")
+        await harness.library.deleteAll()
+        #expect(harness.library.deletions == 1)
+        harness.model.everythingWasDeleted()
+        #expect(harness.model.turns.isEmpty)
+        await harness.ask("Second?")
+        #expect(!harness.runner.requests[1].prompt.contains("First?"))
+        #expect(await harness.library.store.load().conversations.map(\.title) == ["Second?"])
+    }
+
+    /// Stopped while the session was still being read: nothing was asked, and nothing is kept.
+    @Test func aQuestionStoppedBeforeItWasAskedIsADraftAgain() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render(banner)
+        harness.model.draft = "Anything?"
+        harness.model.send()
+        harness.model.stop()
+        await harness.idle()
+        #expect(harness.model.draft == "Anything?")
+        #expect(harness.model.conversation == nil)
+        #expect(harness.runner.requests.isEmpty)
+        #expect(await harness.library.store.load().conversations.isEmpty)
+    }
+
     @Test func aDeletedConversationStaysDeletedWhenItsAnswerComes() async throws {
         let harness = try AssistantHarness()
         defer { harness.end() }

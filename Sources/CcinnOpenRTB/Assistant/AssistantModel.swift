@@ -136,6 +136,12 @@ final class AssistantModel {
         leave()
     }
 
+    /// Every conversation was deleted (Settings): this window's too.
+    func everythingWasDeleted() {
+        stop()
+        leave()
+    }
+
     private func leave() {
         if let conversation { library.closed(conversation.id) }
         conversation = nil
@@ -245,6 +251,12 @@ final class AssistantModel {
     private func run(_ question: String, turnID: UUID) async {
         let provider = provider
         let prepared = await prepare(question)
+        // Stopped, or another conversation opened, before anything was asked: it is a draft again.
+        guard !Task.isCancelled else {
+            running = nil
+            if draft.isEmpty { draft = question }
+            return
+        }
         var turn = AssistantConversation.Turn(id: turnID, askedAt: now(), question: question, provider: provider.rawValue, includedIdentifiers: prepared.includesIdentifiers,
                                               subject: conversation?.subject.flatMap { $0.playKey == prepared.subject.playKey ? nil : prepared.subject })
         var asked = conversation ?? AssistantConversation(title: AssistantConversation.title(for: question), createdAt: now(), projectFolder: draftFolder)
