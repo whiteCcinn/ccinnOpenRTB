@@ -5,6 +5,7 @@ import SwiftUI
 /// The Simulator menu: render, reset, rotate, zoom and the tracking mode of the focused main window.
 struct AppCommands: Commands {
     @FocusedValue(\.adSession) private var session
+    @FocusedValue(\.adRecorder) private var recorder
 
     var body: some Commands {
         // Split into sections: one large builder expression is slow to type-check (CI builds with Swift 6.2).
@@ -14,6 +15,8 @@ struct AppCommands: Commands {
             SimulatorViewSection(session: session, zoom: zoom)
             Divider()
             SimulatorModeSection(session: session)
+            Divider()
+            RecordingCommandSection(recorder: recorder)
         }
     }
 

@@ -66,6 +66,7 @@ private struct SimulatorHeader: View {
             postureControls
             orientationControl
             zoomMenu
+            RecordControls(session: session)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

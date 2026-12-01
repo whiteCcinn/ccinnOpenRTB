@@ -127,6 +127,8 @@ final class AdRecorder {
             return
         }
         problem = nil
+        // Its preview would play into the recording.
+        reviewed = nil
         phase = .starting
         stopsWhileStarting = false
         elapsed = 0

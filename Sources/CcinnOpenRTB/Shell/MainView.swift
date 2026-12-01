@@ -76,6 +76,7 @@ enum LaunchCoordinator {
     static func run(session: AdSession, openNetworkWindow: () -> Void, options: LaunchOptions = LaunchOptions()) async {
         guard !didRun, !options.isEmpty else { return }
         didRun = true
+        if await RecordLaunch.runIfRequested(session: session, launch: options) { return }
         await options.apply(to: session, samples: session.services.samples())
         if options.opensNetworkWindow { openNetworkWindow() }
         guard options.snapshotPath != nil || options.harPath != nil else { return }

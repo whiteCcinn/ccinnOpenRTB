@@ -7,6 +7,7 @@ import RTBKit
 ///     --sample <id>  --device <id>  --placement <name>  --mode offline|simulated|real
 ///     --landscape  --folded  --spanned  --visibility <0…1>  --zoom fit|<scale>  --no-render
 ///     --snapshot <file.png> [--snapshot-delay <s>] [--quit-after-snapshot]  --open-network  --export-har <file.har>
+///     --record <file.mp4|.gif|.png> …  (`RecordLaunch`)
 ///
 /// `--export-har` writes the window's network log (HAR 1.2, relationships in `_ccinn`) after the snapshot, or after the
 /// snapshot delay when there is none.
@@ -57,7 +58,7 @@ struct LaunchOptions: Equatable {
         opensNetworkWindow = flag("--open-network")
         harPath = value("--export-har")
         let known = ["--sample", "--device", "--placement", "--mode", "--landscape", "--folded", "--spanned", "--visibility", "--zoom",
-                     "--no-render", "--snapshot", "--open-network", "--export-har"]
+                     "--no-render", "--snapshot", "--open-network", "--export-har", "--record"]
         isEmpty = !known.contains(where: arguments.contains)
     }
 
