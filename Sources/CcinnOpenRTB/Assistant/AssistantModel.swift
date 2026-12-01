@@ -260,7 +260,7 @@ final class AssistantModel {
         var turn = AssistantConversation.Turn(id: turnID, askedAt: now(), question: question, provider: provider.rawValue, includedIdentifiers: prepared.includesIdentifiers,
                                               subject: conversation?.subject.flatMap { $0.playKey == prepared.subject.playKey ? nil : prepared.subject })
         var asked = conversation ?? AssistantConversation(title: AssistantConversation.title(for: question), createdAt: now(), projectFolder: draftFolder)
-        if conversation == nil { library.opened(asked.id) }
+        if conversation == nil { begin(asked) }
         asked.subject = prepared.subject
         asked.evidence = prepared.storedEvidence
         asked.append(turn)
@@ -336,18 +336,24 @@ final class AssistantModel {
         pending = ""
         running = nil
         liveText = ""
-        // Another conversation may be open by now; a deleted one stays deleted.
+        // Another conversation, or a new chat, may be open by now; a deleted one stays deleted.
         guard var asked = conversation?.id == id ? conversation : library.conversation(id) else { return }
         if let index = asked.turns.firstIndex(where: { $0.id == turn.id }) { asked.turns[index] = turn } else { asked.append(turn) }
         asked.updatedAt = now()
         keep(asked)
     }
 
-    /// Shows and writes `changed`.
+    /// Opens a conversation that is new.
+    private func begin(_ new: AssistantConversation) {
+        conversation = new
+        library.opened(new.id)
+    }
+
+    /// Writes `changed`, and shows it if it is the open one: the user may have left it by now.
     private func keep(_ changed: AssistantConversation) {
         var changed = changed
         changed.updatedAt = now()
-        if conversation == nil || conversation?.id == changed.id { conversation = changed }
+        if conversation?.id == changed.id { conversation = changed }
         library.save(changed)
     }
 
@@ -381,7 +387,7 @@ final class AssistantModel {
                                               answeredAt: answer.answeredAt, provider: CLIText.plain(answer.agentName, limit: 60), isFromAgent: true,
                                               references: Array(answer.references.prefix(200)))
         var target = conversation ?? AssistantConversation(title: AssistantConversation.title(for: answer.question), createdAt: now(), subject: subject)
-        if conversation == nil { library.opened(target.id) }
+        if conversation == nil { begin(target) }
         target.append(turn)
         keep(target)
     }

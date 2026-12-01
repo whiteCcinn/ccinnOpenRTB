@@ -316,6 +316,38 @@ struct AssistantModelTests {
         #expect(harness.library.conversations.isEmpty)
     }
 
+    /// What was answered until then is kept; the window stays at its new chat, and no longer holds the old one open.
+    @Test func aNewChatDuringAQuestionStaysNew() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render(banner)
+        let clock = ManualDate(Date())
+        let library = AssistantLibrary(store: harness.library.store, settings: harness.settings, now: { clock.date })
+        let model = AssistantModel(session: harness.session, engine: harness.engine, library: library)
+        defer { model.close() }
+        harness.runner.hold()
+        harness.runner.answer([.text("half of it")])
+        model.draft = "First?"
+        model.send()
+        #expect(await Wait.until(timeout: .seconds(60)) { model.liveText == "half of it" })
+        let first = try #require(model.conversation?.id)
+        // Another window has it open, too.
+        library.opened(first)
+        model.newChat()
+        #expect(await Wait.until(timeout: .seconds(60)) { model.running == nil })
+        #expect(model.conversation == nil)
+        #expect(library.conversation(first)?.turns.last?.answer == "half of it")
+        #expect(library.conversation(first)?.turns.last?.failure?.hasPrefix("Stopped") == true)
+        model.newChat()
+        await library.settle()
+        clock.date = clock.date.addingTimeInterval(400 * 86_400)
+        await library.clean()
+        #expect(library.conversations.map(\.id) == [first], "the other window's")
+        library.closed(first)
+        await library.clean()
+        #expect(library.conversations.isEmpty)
+    }
+
     @Test func theCleanUpRunsOnceADayAndLeavesOpenConversations() async throws {
         let harness = try AssistantHarness()
         defer { harness.end() }
