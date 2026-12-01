@@ -30,6 +30,9 @@ public struct CLICapabilities: Sendable, Equatable {
 /// Every command runs without tools, without the user's and the project's settings, memories, hooks, plugins, skills and
 /// MCP servers, and saves nothing. A command too old for that is not run at all (`missing`).
 public enum AssistantArguments {
+    /// Flags without which a question with a project folder is not asked.
+    static let requiredForFolder = ["--restricted", "--add-dir"]
+
     /// Flags without which a question is not asked.
     static func required(_ provider: AssistantProvider) -> [String] {
         switch provider {
@@ -65,8 +68,9 @@ public enum AssistantArguments {
     ]
 
     /// What the installed command cannot do that a safe question needs.
-    public static func missing(_ provider: AssistantProvider, in capabilities: CLICapabilities) -> [String] {
-        var missing = required(provider).filter { !capabilities.flags.contains($0) }
+    public static func missing(_ provider: AssistantProvider, in capabilities: CLICapabilities, projectFolder: String? = nil) -> [String] {
+        let flags = required(provider) + (projectFolder == nil ? [] : requiredForFolder)
+        var missing = flags.filter { !capabilities.flags.contains($0) }
         if provider == .codex { missing += requiredCodexFeatures.filter { !capabilities.features.contains($0) }.map { "the feature " + $0 } }
         return missing
     }
@@ -74,18 +78,21 @@ public enum AssistantArguments {
     /// - Parameters:
     ///   - systemPrompt: Claude gets it as an argument: it is the same for every question and holds nothing of the session.
     ///   - instructionsFile: Codex gets it as a file.
+    ///   - projectFolder: Claude may read it, and it alone (`AssistantProjectFolder`); `nil`: no tools at all.
     public static func arguments(_ provider: AssistantProvider, capabilities: CLICapabilities, model: String?, systemPrompt: String,
-                                 instructionsFile: String, workingDirectory: String) -> [String] {
+                                 instructionsFile: String, workingDirectory: String, projectFolder: String? = nil) -> [String] {
         switch provider {
-        case .claude: claude(capabilities, model: model, systemPrompt: systemPrompt)
+        case .claude: claude(capabilities, model: model, systemPrompt: systemPrompt, projectFolder: projectFolder)
         case .codex: codex(capabilities, model: model, instructionsFile: instructionsFile, workingDirectory: workingDirectory)
         }
     }
 
-    private static func claude(_ capabilities: CLICapabilities, model: String?, systemPrompt: String) -> [String] {
+    private static func claude(_ capabilities: CLICapabilities, model: String?, systemPrompt: String, projectFolder: String?) -> [String] {
         var arguments = ["--print", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
-                         "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
-                         "--safe-mode"]
+                         "--tools", projectFolder == nil ? "" : AssistantProjectFolder.tools.joined(separator: ","),
+                         "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--safe-mode"]
+        // The file tools see the folder and nothing else.
+        if let projectFolder { arguments += ["--restricted", "--add-dir", projectFolder] }
         if capabilities.flags.contains("--no-chrome") { arguments.append("--no-chrome") }
         // Anything that would ask for permission is refused.
         if capabilities.flags.contains("--permission-mode") { arguments += ["--permission-mode", "dontAsk"] }

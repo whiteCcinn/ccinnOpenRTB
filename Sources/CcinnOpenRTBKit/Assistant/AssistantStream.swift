@@ -66,6 +66,8 @@ public struct AssistantStreamParser: Sendable {
     public static let maxAnswerBytes = 400_000
 
     private let provider: AssistantProvider
+    /// Tools the question may use (`AssistantProjectFolder`).
+    private let allowedTools: Set<String>
     private var answerBytes = 0
     private var isFull = false
     /// Claude: the messages whose text came in pieces (the whole message follows).
@@ -79,8 +81,9 @@ public struct AssistantStreamParser: Sendable {
     /// The command said it was done.
     public private(set) var isDone = false
 
-    public init(_ provider: AssistantProvider) {
+    public init(_ provider: AssistantProvider, allowedTools: Set<String> = []) {
         self.provider = provider
+        self.allowedTools = allowedTools
     }
 
     public mutating func consume(_ line: Data) -> [AssistantEvent] {
@@ -111,7 +114,7 @@ public struct AssistantStreamParser: Sendable {
         switch object.text("subtype") {
         case "init":
             // The command says what it has before it asks its service: with any tool, it was not run as the app meant.
-            if let tool = object.array("tools").first { return tried(tool.stringValue ?? "a tool") }
+            if let tool = object.array("tools").first(where: { !allowedTools.contains($0.stringValue ?? "") }) { return tried(tool.stringValue ?? "a tool") }
             if let server = object.array("mcp_servers").first { return tried("the MCP server " + (server.member("name")?.stringValue ?? "")) }
             return object.text("model").map { [.model($0)] } ?? []
         case "api_retry":
@@ -128,11 +131,11 @@ public struct AssistantStreamParser: Sendable {
             return separator()
         case "content_block_start":
             guard let block = event.object("content_block"), let type = block.text("type") else { return [] }
-            if Self.isTool(type) { return tried(block.text("name") ?? type) }
+            if Self.isTool(type) { return used(block.text("name") ?? type) }
             return type.contains("thinking") ? [.status("Thinking…")] : []
         case "content_block_delta":
             guard let delta = event.object("delta") else { return [] }
-            if delta.text("type") == "input_json_delta" { return tried("a tool") }
+            if delta.text("type") == "input_json_delta", allowedTools.isEmpty { return tried("a tool") }
             guard delta.text("type") == "text_delta", let text = delta.text("text") else { return [] }
             streamed.insert(currentMessage)
             return answer(text)
@@ -144,7 +147,10 @@ public struct AssistantStreamParser: Sendable {
         var events: [AssistantEvent] = []
         for case let .object(block) in message.array("content") {
             guard let type = block.text("type") else { continue }
-            if Self.isTool(type) { return tried(block.text("name") ?? type) }
+            if Self.isTool(type) {
+                let events = used(block.text("name") ?? type)
+                if isDone { return events }
+            }
             // A version that does not stream says it only here.
             if type == "text", let text = block.text("text"), !streamed.contains(message.text("id") ?? "") { events += separator() + answer(text) }
         }
@@ -225,6 +231,11 @@ public struct AssistantStreamParser: Sendable {
     private mutating func tried(_ tool: String) -> [AssistantEvent] {
         isDone = true
         return [.failed(.triedTool(CLIText.plain(tool, limit: 60)))]
+    }
+
+    /// One it may use is only said to be used.
+    private mutating func used(_ tool: String) -> [AssistantEvent] {
+        allowedTools.contains(tool) ? [.status("Reading the project folder…")] : tried(tool)
     }
 
     /// Between two messages of one answer.

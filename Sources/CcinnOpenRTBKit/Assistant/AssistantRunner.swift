@@ -12,17 +12,20 @@ public struct AssistantRunRequest: Sendable {
     public var systemPrompt: String
     /// What the command reads on its standard input: everything that is said of the session, and the question.
     public var prompt: String
+    /// The one folder it may read (`AssistantProjectFolder`); `nil`: none, and no tools.
+    public var projectFolder: String?
     /// Asked right before any program is started: `false` (Offline) starts none.
     public var permit: @Sendable () async -> Bool
 
     public init(provider: AssistantProvider, executable: String, model: String? = nil, timeLimit: Duration = .seconds(180), systemPrompt: String,
-                prompt: String, permit: @escaping @Sendable () async -> Bool) {
+                prompt: String, projectFolder: String? = nil, permit: @escaping @Sendable () async -> Bool) {
         self.provider = provider
         self.executable = executable
         self.model = model
         self.timeLimit = timeLimit
         self.systemPrompt = systemPrompt
         self.prompt = prompt
+        self.projectFolder = projectFolder
         self.permit = permit
     }
 }
@@ -71,6 +74,12 @@ public struct CLIAssistantRunner: AssistantRunning {
         func fail(_ failure: AssistantFailure) { continuation.yield(.failed(failure)) }
         guard await request.permit() else { return fail(.offline) }
         guard CLIDetector.isExecutableFile(request.executable) else { return fail(.notRunnable("there is no such command at \(request.executable)")) }
+        if let folder = request.projectFolder {
+            guard AssistantProjectFolder.isOffered(by: request.provider) else {
+                return fail(.other("\(request.provider.title) is not given a project folder: it could only read it with its shell. Remove the folder, or ask Claude."))
+            }
+            if let problem = AssistantProjectFolder.problem(folder) { return fail(.other("The project folder is not given to the assistant. " + problem)) }
+        }
         let environment = CLIEnvironment.variables(for: request.provider, executable: request.executable, shell: await shell(), app: appEnvironment)
         let workspace: CLIWorkspace
         do { workspace = try CLIWorkspace.make(in: workspaceRoot) } catch {
@@ -83,14 +92,15 @@ public struct CLIAssistantRunner: AssistantRunning {
         case let .success(found): supported = found
         case let .failure(failure): return fail(Task.isCancelled ? .stopped : failure)
         }
-        let missing = AssistantArguments.missing(request.provider, in: supported)
+        let missing = AssistantArguments.missing(request.provider, in: supported, projectFolder: request.projectFolder)
         guard missing.isEmpty else { return fail(.tooOld(version: nil, missing: missing)) }
         let instructions: URL
         do { instructions = try workspace.write(request.systemPrompt, named: "instructions.md") } catch {
             return fail(.other("The app could not write the command's instructions: \(error.localizedDescription)"))
         }
         let arguments = AssistantArguments.arguments(request.provider, capabilities: supported, model: request.model, systemPrompt: request.systemPrompt,
-                                                     instructionsFile: instructions.path, workingDirectory: workspace.workingDirectory.path)
+                                                     instructionsFile: instructions.path, workingDirectory: workspace.workingDirectory.path,
+                                                     projectFolder: request.projectFolder)
         let command = CLICommand(executable: request.executable, arguments: arguments, environment: environment,
                                  directory: workspace.workingDirectory.path, input: Data(request.prompt.utf8))
         // Last thing before the process starts.
@@ -101,7 +111,7 @@ public struct CLIAssistantRunner: AssistantRunning {
     private func stream(_ command: CLICommand, request: AssistantRunRequest, to continuation: AsyncStream<AssistantEvent>.Continuation) async {
         var limits = limits
         limits.time = request.timeLimit
-        let reader = AnswerReader(request.provider, continuation: continuation)
+        let reader = AnswerReader(request, continuation: continuation)
         let process = CLIProcess(command, limits: limits) { reader.receive($0) }
         reader.onEnd = { failed in
             // A tool attempt ends it at once; after the last word it may take a moment to go.
@@ -122,8 +132,8 @@ private final class AnswerReader: @unchecked Sendable {
     private var ending: (@Sendable (_ failed: Bool) -> Void)?
     private let continuation: AsyncStream<AssistantEvent>.Continuation
 
-    init(_ provider: AssistantProvider, continuation: AsyncStream<AssistantEvent>.Continuation) {
-        parser = AssistantStreamParser(provider)
+    init(_ request: AssistantRunRequest, continuation: AsyncStream<AssistantEvent>.Continuation) {
+        parser = AssistantStreamParser(request.provider, allowedTools: request.projectFolder == nil ? [] : Set(AssistantProjectFolder.tools))
         self.continuation = continuation
     }
 
