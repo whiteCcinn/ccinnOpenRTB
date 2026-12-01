@@ -301,7 +301,7 @@ struct AdRecorderTests {
         bench.harness.session.fireManually(.closed)
         #expect(await bench.isIdle())
         let recording = try #require(bench.recorder.recordings.first)
-        #expect(recording.duration >= closed + RenderWatch.momentAfterClose - 0.3, "the publisher app shows for a moment: \(recording.duration), \(closed)")
+        #expect(recording.duration > closed + RenderWatch.momentAfterClose / 2, "the publisher app shows for a moment: \(recording.duration), \(closed)")
         #expect(recording.note == nil)
     }
 

@@ -13,8 +13,12 @@ final class RecordingPipeline: FrameSink, @unchecked Sendable {
         var sequence = 0
         var geometry = GeometryTrack()
         var touches = TouchTrack()
-        var ended: String?
+        /// Sound on its way to the writer.
+        var waitingSounds = 0
     }
+
+    /// Some 2 s of sound; more is dropped, as late pictures are.
+    private static let soundLimit = 100
 
     /// What the recorder shows and decides by.
     struct Progress: Equatable, Sendable {
@@ -63,11 +67,19 @@ final class RecordingPipeline: FrameSink, @unchecked Sendable {
 
     func captured(_ sound: CapturedSound) {
         guard options.sound else { return }
-        queue.async { [weak self] in self?.writer?.append(sound.buffer) }
+        let fits = inbox.withLockUnchecked { inbox in
+            guard inbox.waitingSounds < Self.soundLimit else { return false }
+            inbox.waitingSounds += 1
+            return true
+        }
+        guard fits else { return }
+        queue.async { [self] in
+            inbox.withLockUnchecked { $0.waitingSounds -= 1 }
+            writer?.append(sound.buffer)
+        }
     }
 
     func sourceEnded(_ reason: String) {
-        inbox.withLockUnchecked { $0.ended = reason }
         shared.withLock { if $0.failure == nil { $0.failure = reason } }
     }
 
