@@ -10,6 +10,9 @@ struct SyncPane: View {
     var body: some View {
         VStack(spacing: 0) {
             SyncStartBar(sync: sync)
+            SendNoticeLine(notice: .sync(startURL: sync.startURL, mode: sync.sessionMode))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
             SyncSettingsBar(sync: sync)
             SyncConsentSection(sync: sync)
             if let note = sync.jarNote {
@@ -184,14 +187,14 @@ private struct SyncResultView: View {
                 } else if sync.isRunning {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ContentUnavailableView("No Run Yet", systemImage: "link",
-                                           description: Text("Enter the SSP’s sync endpoint (or a partner’s pixel) and Run: every redirect is followed with this window’s cookie jar, as the browser would."))
+                    PaneEmptyState(symbol: "link", title: "No run yet", text: SyncPresentation.noRunText, facts: SyncPresentation.noRunFacts)
                 }
             case .jar:
                 SyncJarView(cookies: sync.session.jar.cookies)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Pinned to the top: the bar stays where it is, whatever is below it.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -300,8 +303,7 @@ private struct SyncJarView: View {
 
     var body: some View {
         if cookies.isEmpty {
-            ContentUnavailableView("Empty Jar", systemImage: "tray",
-                                   description: Text("Cookies the sync chain stores appear here. They live in this window only, never in the Mac’s browser."))
+            PaneEmptyState(symbol: "tray", title: "The cookie jar is empty", text: SyncPresentation.emptyJarText)
         } else {
             let byDomain = Dictionary(grouping: cookies, by: \.domain)
             List {

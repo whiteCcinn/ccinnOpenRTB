@@ -105,10 +105,18 @@ struct PolishSnapshotTests {
         let prebid = PrebidModel(target: harness.session, library: PrebidLibrary(cacheDirectory: cache.url, monitor: { monitor }, userAgent: { "UA" }))
         prebid.setup.version = "11.51.0"
         try await everySize("prebid") { PrebidPane(prebid: prebid, openSyncTab: {}) }
+        prebid.insertExample()
+        try await everySize("prebid-example") { PrebidPane(prebid: prebid, openSyncTab: {}) }
         let directory = TemporaryDirectory()
         defer { directory.cleanUp() }
         let client = ClientModel(target: harness.session, library: SavedRequestLibrary(store: SavedRequestStore(directory: directory.url)))
+        client.request.url = "https://bid.ssp.example/openrtb2/auction"
+        sync.startURL = "https://ssp.example/usersync?gdpr=${GDPR}&gdpr_consent=${GDPR_CONSENT_755}"
         try await everySize("client") { ClientPane(client: client, session: harness.session) }
+        harness.session.useOfflineMode()
+        try await everySize("client-offline") { ClientPane(client: client, session: harness.session) }
+        try await everySize("sync-offline") { SyncPane(sync: sync) }
+        harness.session.useSimulatedMode()
         try await everySize("tabs", height: 300) {
             InputPanel(session: harness.session, client: client, sync: sync, prebid: prebid)
         }
@@ -116,7 +124,8 @@ struct PolishSnapshotTests {
 
     @Test func settings() async throws {
         for dark in [false, true] {
-            try await ViewPicture.write(NetworkSettingsView(), size: CGSize(width: 560, height: 900), dark: dark, name: "settings-network")
+            try await ViewPicture.write(NetworkSettingsView(), size: CGSize(width: 560, height: 520), dark: dark, name: "settings-network")
+            try await ViewPicture.write(ModeSettingsView(), size: CGSize(width: 560, height: 720), dark: dark, name: "settings-modes")
         }
     }
 }

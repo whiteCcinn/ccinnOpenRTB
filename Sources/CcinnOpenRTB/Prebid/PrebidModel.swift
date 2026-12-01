@@ -66,9 +66,10 @@ final class PrebidModel {
     static let maxSyncs = 500
     static let maxWarnings = 1_000
 
-    /// Prebid's public AppNexus test placement: an ad unit that bids, to start from.
-    static let starterAdUnit = PrebidAdUnit(code: "div-banner-1", mediaType: .banner, sizes: [AdSize(width: 300, height: 250), AdSize(width: 320, height: 50)],
-                                            bids: [PrebidBidderParams(bidder: "appnexus", params: #"{"placementId": 13144370}"#)])
+    /// Prebid's public AppNexus test placement: an ad unit that bids. Inserted when asked for, never there by itself.
+    static let exampleAdUnit = PrebidAdUnit(code: "div-banner-1", mediaType: .banner, sizes: [AdSize(width: 300, height: 250), AdSize(width: 320, height: 50)],
+                                            bids: [PrebidBidderParams(bidder: exampleBidder, params: #"{"placementId": 13144370}"#)])
+    static let exampleBidder = "appnexus"
 
     init(target: any ClientSimulatorTarget, library: PrebidLibrary? = nil, now: @escaping @MainActor () -> Date = { Date() }) {
         self.target = target
@@ -82,9 +83,7 @@ final class PrebidModel {
         }
         self.library = library ?? PrebidLibrary(monitor: { monitor }, userAgent: userAgent)
         bridge = PrebidNetworkBridge(monitor: monitor, userAgent: userAgent)
-        var initial = PrebidSetup(version: "")
-        initial.adUnits = [Self.starterAdUnit]
-        setup = initial
+        setup = PrebidSetup(version: "")
         bridge.onRequest = { [weak self] outcome in self?.record(outcome) }
     }
 
@@ -158,6 +157,39 @@ final class PrebidModel {
             catalog = [:]
             if phase == .preparing { phase = .failed("The bidders of Prebid.js \(version) could not be read: " + ClientModel.message(for: error)) }
         }
+    }
+
+    // MARK: Ad units
+
+    /// An empty ad unit to fill in.
+    func addAdUnit() {
+        setup.adUnits.append(PrebidAdUnit(code: unusedCode(), mediaType: .banner, sizes: [AdSize(width: 300, height: 250)], bids: []))
+    }
+
+    func insertExample() {
+        var example = Self.exampleAdUnit
+        example.id = UUID()
+        if setup.adUnits.contains(where: { $0.code == example.code }) { example.code = unusedCode() }
+        setup.adUnits.append(example)
+    }
+
+    /// `div-1`, `div-2`, …: Prebid tells ad units apart by their code.
+    private func unusedCode() -> String {
+        let codes = Set(setup.adUnits.map(\.code))
+        return (1...codes.count + 1).lazy.map { "div-\($0)" }.first { !codes.contains($0) } ?? "div-1"
+    }
+
+    /// The bidders of every ad unit, in order.
+    var bidders: [String] { setup.adUnits.flatMap(\.bids).map(\.bidder) }
+
+    /// The window's mode: Offline holds the bid requests back, the others send them.
+    var sessionMode: SessionMode { SessionMode(target.monitor) }
+
+    var canRun: Bool { !catalog.isEmpty && phase != .preparing && !setup.adUnits.isEmpty }
+
+    /// What the setup lacks; nothing while it is empty (the tab then says how to start).
+    var setupProblems: [String] {
+        catalog.isEmpty || setup.adUnits.isEmpty ? [] : setup.problems(catalog: catalog).map(\.message)
     }
 
     // MARK: Auction

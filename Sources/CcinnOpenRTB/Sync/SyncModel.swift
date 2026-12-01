@@ -129,6 +129,9 @@ final class SyncModel {
 
     var device: DeviceProfile { target.device }
 
+    /// The window's mode: Offline holds a run back, the others send it.
+    var sessionMode: SessionMode { SessionMode(target.monitor) }
+
     // MARK: Run
 
     /// Runs the chain. Returns the task (tests await it); `nil` when it cannot start (the reason is in `problem`).
