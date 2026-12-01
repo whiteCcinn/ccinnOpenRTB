@@ -165,7 +165,12 @@ final class AssistantModel {
     func prepareToAsk() async {
         guard !isOffline else { return }
         await library.loadIfNeeded()
-        await engine.find(provider)
+        await engine.find(provider, permit: permit)
+    }
+
+    /// Asked before every program the search for the command starts.
+    private var permit: @MainActor () -> Bool {
+        { [weak session] in session.map { $0.sessionMode != .offline } ?? false }
     }
 
     // MARK: The project folder
@@ -283,7 +288,7 @@ final class AssistantModel {
     /// Never searched for in Offline.
     private func found(_ provider: AssistantProvider) async -> AssistantEngine.Finding {
         guard !isOffline else { return .unknown }
-        let finding = await engine.find(provider)
+        let finding = await engine.find(provider, permit: permit)
         if case let .found(command) = finding, !command.isUsable { return .missing }
         return isOffline ? .unknown : finding
     }

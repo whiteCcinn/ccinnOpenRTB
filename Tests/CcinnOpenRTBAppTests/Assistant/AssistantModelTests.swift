@@ -109,6 +109,61 @@ struct AssistantModelTests {
         #expect(await harness.runner.requests[0].permit())
     }
 
+    /// The login shell runs while the window goes Offline: the interactive shell and `--version` are not started any more.
+    @Test func goingOfflineEndsTheSearchForTheCommand() async throws {
+        let harness = try AssistantHarness(version: nil)
+        defer { harness.end() }
+        harness.programs.hold()
+        let search = Task { await harness.model.prepareToAsk() }
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.programs.executables.count == 1 })
+        harness.session.useOfflineMode()
+        harness.model.modeChanged()
+        harness.programs.hold(false)
+        await search.value
+        #expect(harness.programs.executables.count == 1)
+        #expect(harness.engine.finding(.claude) == .unknown, "nothing was found out")
+        harness.session.useSimulatedMode()
+        await harness.model.prepareToAsk()
+        #expect(harness.programs.executables.count > 2, "asked anew")
+        #expect(harness.engine.finding(.claude) != .unknown)
+    }
+
+    /// Another window that is not Offline waits for the same search: it goes on.
+    @Test func aSearchGoesOnForAnotherWindow() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        harness.programs.hold()
+        let mine = Task { await harness.model.prepareToAsk() }
+        let another = Task { await harness.engine.find(.claude) }
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.programs.executables.count == 1 })
+        harness.session.useOfflineMode()
+        harness.programs.hold(false)
+        await mine.value
+        guard case let .found(command) = await another.value else {
+            Issue.record("not found")
+            return
+        }
+        #expect(command.isUsable)
+    }
+
+    @Test func stopEndsTheWaitForTheCommand() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render(banner)
+        harness.programs.hold()
+        harness.model.draft = "Anything?"
+        harness.model.send()
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.programs.executables.count == 1 })
+        harness.model.stop()
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.model.running == nil })
+        #expect(harness.model.turns.last?.failure?.hasPrefix("Stopped") == true)
+        #expect(harness.runner.requests.isEmpty)
+        harness.programs.hold(false)
+        harness.model.askAgain()
+        await harness.idle()
+        #expect(harness.model.turns.map(\.answer) == ["Fine."])
+    }
+
     @Test func stopKeepsWhatCame() async throws {
         let harness = try AssistantHarness()
         defer { harness.end() }
