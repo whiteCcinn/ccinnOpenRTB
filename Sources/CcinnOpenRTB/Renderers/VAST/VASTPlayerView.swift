@@ -23,6 +23,7 @@ extension VASTPlayerConfiguration {
         if case .nativeVideo = role {
             reportsRendered = false
             showsCompanions = false
+            clicksOnPicture = false
         }
     }
 }
@@ -37,6 +38,8 @@ struct VASTPlayerView: View {
     var playerSize: CGSize?
     /// Media selection (kit-vast's `VASTMediaSelector`; injectable for the snapshot harness).
     var chooseMedia: VASTMediaChooser = VASTMediaSelector.choose
+    /// What plays the media (injectable for tests).
+    var makeEngine: @MainActor () -> any PlaybackEngine = { AVPlaybackEngine() }
 
     @State private var model: VASTPlayerModel?
 
@@ -62,7 +65,7 @@ struct VASTPlayerView: View {
     private func activeModel() -> VASTPlayerModel {
         if let model, !model.isTornDown { return model }
         let configuration = VASTPlayerConfiguration(request: request, role: role, playerSize: playerSize ?? request.adSize)
-        let created = VASTPlayerModel(vast: vast, configuration: configuration, host: host, engine: AVPlaybackEngine(),
+        let created = VASTPlayerModel(vast: vast, configuration: configuration, host: host, engine: makeEngine(),
                                       chooseMedia: chooseMedia)
         model = created
         return created
@@ -108,6 +111,10 @@ private struct VideoPlayerLayout: View {
                 if model.endCard == nil {
                     PlayerLayerView(player: model.avPlayer.player)
                         .frame(width: arrangement.playerFrame.width, height: arrangement.playerFrame.height)
+                    if model.isPictureClickable {
+                        PictureTapArea(action: model.clickThrough)
+                            .frame(width: arrangement.playerFrame.width, height: arrangement.playerFrame.height)
+                    }
                 }
                 PlayerOverlay(model: model, compact: arrangement.playerFrame.height < 160)
                     .frame(width: arrangement.playerFrame.width, height: arrangement.playerFrame.height)
@@ -197,6 +204,19 @@ private struct IconImageView: View {
     }
 }
 
+/// The picture as the ad's click area, under the player's controls ("Learn more" is its accessible equivalent). A tap
+/// gesture, not a `Button`: a drag is a swipe, and a `Button` counts one that ends inside it.
+private struct PictureTapArea: View {
+    let action: () -> Void
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Ad label, countdown, skip, play/pause, mute, Learn more and the progress bar over the video.
 private struct PlayerOverlay: View {
     let model: VASTPlayerModel
@@ -216,31 +236,45 @@ private struct PlayerOverlay: View {
                 }
                 .padding(.horizontal, compact ? 4 : 8)
                 Spacer(minLength: 0)
-                if model.phase == .playing || model.phase == .loading {
+                let isRunning = model.phase == .playing || model.phase == .loading
+                if isRunning || model.showsLearnMore {
                     HStack(spacing: compact ? 6 : 10) {
-                        RoundButton(symbol: model.isPlaying ? "pause.fill" : "play.fill", label: model.isPlaying ? "Pause" : "Play",
-                                    size: compact ? 22 : 28, action: model.togglePlayback)
-                        RoundButton(symbol: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                                    label: model.isMuted ? "Unmute" : "Mute", size: compact ? 22 : 28, action: model.toggleMute)
+                        if isRunning {
+                            RoundButton(symbol: model.isPlaying ? "pause.fill" : "play.fill", label: model.isPlaying ? "Pause" : "Play",
+                                        size: compact ? 22 : 28, action: model.togglePlayback)
+                            RoundButton(symbol: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                        label: model.isMuted ? "Unmute" : "Mute", size: compact ? 22 : 28, action: model.toggleMute)
+                        }
                         Spacer()
                         if model.showsLearnMore {
-                            Button(action: model.clickThrough) {
-                                Text("Learn more")
-                                    .font(.system(size: compact ? 10 : 12, weight: .semibold))
-                                    .foregroundStyle(.black)
-                                    .padding(.horizontal, compact ? 8 : 12)
-                                    .padding(.vertical, compact ? 3 : 5)
-                                    .background(Capsule().fill(.white))
-                                    .touchTarget()
-                            }
-                            .buttonStyle(.plain)
+                            LearnMoreButton(compact: compact, action: model.clickThrough)
                         }
                     }
                     .padding(.horizontal, compact ? 4 : 8)
+                }
+                if isRunning {
                     ProgressBar(fraction: model.progress, height: compact ? 2 : 3)
                 }
             }
         }
+    }
+}
+
+private struct LearnMoreButton: View {
+    let compact: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Learn more")
+                .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                .foregroundStyle(.black)
+                .padding(.horizontal, compact ? 8 : 12)
+                .padding(.vertical, compact ? 3 : 5)
+                .background(Capsule().fill(.white))
+                .touchTarget()
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -372,9 +406,10 @@ private struct FinishedOverlay: View {
                 .padding(.vertical, 5 * scale)
                 .background(Capsule().fill(.black.opacity(0.6)))
                 .simulatorStatusPlacement()
+                // A label over the last frame, which stays the ad's click area.
+                .allowsHitTesting(false)
         }
     }
-
 }
 
 /// The last ad's companion as the end card.

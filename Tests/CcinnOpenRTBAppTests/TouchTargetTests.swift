@@ -29,43 +29,6 @@ struct TouchTargetHitAreaTests {
         var taps = 0
     }
 
-    /// A window with `view` filling its content; clicks are given in content coordinates (origin top-left).
-    private final class ClickWindow {
-        let window: NSWindow
-        let size: CGSize
-
-        @MainActor
-        init(_ view: some View, size: CGSize) {
-            self.size = size
-            let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
-            hosting.frame = NSRect(origin: .zero, size: size)
-            window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -10_000, y: -10_000), size: size), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = hosting
-            window.orderFrontRegardless()
-            window.makeKey()
-        }
-
-        @MainActor
-        func click(x: CGFloat, y: CGFloat) {
-            let point = NSPoint(x: x, y: size.height - y)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                                                  pressure: type == .leftMouseDown ? 1 : 0) {
-                    window.sendEvent(event)
-                }
-            }
-        }
-
-        @MainActor
-        func close() {
-            window.orderOut(nil)
-            window.contentView = nil
-        }
-    }
-
     /// The close control sits in the top-right corner with its glyph centred `glyphCenterInset` from both edges. A click
     /// `side / 2 - 2` from the glyph's centre (in each direction) closes; `side / 2 + 3` does not.
     @Test(arguments: [(RendererFixtures.phone, CGFloat(44)), (RendererFixtures.android, CGFloat(50))])

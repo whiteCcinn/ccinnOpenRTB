@@ -24,6 +24,9 @@ struct VASTPlayerConfiguration: Sendable {
     /// impression is the Native ad's own.
     var reportsRendered = true
     var showsCompanions = true
+    /// The picture is the VAST's click area, and stays clickable after the end; `false` for a Native ad's video asset,
+    /// where a tap is the Native ad's click.
+    var clicksOnPicture = true
     var readyTimeout: Duration = .seconds(15)
 
     var isCTV: Bool { device.family == .ctv || placement == .ctvInstream }
@@ -86,6 +89,8 @@ final class VASTPlayerModel {
     @ObservationIgnored private var timeoutTask: Task<Void, Never>?
     @ObservationIgnored private var outcome: CheckedContinuation<AdOutcome, Never>?
     @ObservationIgnored private var adActive = false
+    /// The ad that played to its end or was skipped last, whose last frame the player keeps; `nil` once a later ad failed.
+    @ObservationIgnored private var lastShownItem: VASTPodItem?
     @ObservationIgnored private var isReady = false
     @ObservationIgnored private var stopped = false
     @ObservationIgnored private var renderedReported = false
@@ -122,7 +127,20 @@ final class VASTPlayerModel {
     var adCount: Int { items.count }
     var isTornDown: Bool { stopped }
     var adNumber: Int { (currentItem?.adIndex ?? 0) + 1 }
-    var showsLearnMore: Bool { configuration.allowsClickThrough && currentItem?.clickThrough != nil && phase == .playing }
+    var showsLearnMore: Bool { clickableItem?.clickThrough != nil }
+    /// A tap on the picture is a click on the ad.
+    var isPictureClickable: Bool { configuration.clicksOnPicture && clickableItem != nil }
+
+    /// The ad a click belongs to now: the current ad from its first frame (its impression) on; after the pod, the ad whose
+    /// last frame is still on screen, unless an end card replaced it. `nil`: there is no ad to click.
+    private var clickableItem: VASTPodItem? {
+        guard !stopped, configuration.allowsClickThrough else { return nil }
+        switch phase {
+        case .playing: return adActive && currentAdStarted ? currentItem : nil
+        case .finished: return configuration.clicksOnPicture && endCard == nil ? lastShownItem : nil
+        case .idle, .loading, .closed: return nil
+        }
+    }
 
     /// The industry icons on screen now: the current ad's, from its first frame, each in its offset/duration window. None
     /// on CTV.
@@ -211,16 +229,17 @@ final class VASTPlayerModel {
         resolve(.skipped)
     }
 
-    /// "Learn more" / a click on the video: `.videoClick`, whose tracking plan fires the merged `ClickTracking` and then
-    /// records the `ClickThrough` navigation (decisions.md), so the player does not navigate itself.
+    /// "Learn more" / a tap on the picture (VAST 2.0 XSD: both URLs are for "when user clicks on the video"): `.videoClick`,
+    /// whose tracking plan fires the merged `ClickTracking` and then records the `ClickThrough` navigation (decisions.md),
+    /// so the player does not navigate itself. Without a `ClickThrough` nothing opens over the ad, so it plays on.
     func clickThrough() {
-        guard configuration.allowsClickThrough, let item = currentItem, adActive || phase == .finished else { return }
+        guard let item = clickableItem else { return }
         host?.report(.videoClick(adIndex: item.adIndex))
-        if let url = item.clickThrough {
-            log(.info, "Ad \(item.adIndex + 1) clicked: ClickThrough \(url)")
-        } else {
-            log(.warning, "Ad \(item.adIndex + 1) clicked without a ClickThrough URL: ClickTracking only")
+        guard let url = item.clickThrough else {
+            log(.warning, "Ad \(item.adIndex &+ 1) clicked without a ClickThrough URL: ClickTracking only")
+            return
         }
+        log(.info, "Ad \(item.adIndex &+ 1) clicked: ClickThrough \(url)")
         if isPlaying {
             userPaused = true
             pausePlayback()
@@ -319,6 +338,7 @@ final class VASTPlayerModel {
             guard !stopped else { return }
             let result = await play(item)
             if stopped || result == .closed || result == .cancelled { return }
+            lastShownItem = result == .failed ? nil : item
         }
         finishPod()
     }

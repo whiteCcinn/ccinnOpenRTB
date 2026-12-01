@@ -3,6 +3,7 @@ import AVFoundation
 import CcinnOpenRTBKit
 import Foundation
 import RTBKit
+import SwiftUI
 @testable import CcinnOpenRTB
 
 /// A transport that fails every request: renderer tests must never reach the network.
@@ -157,6 +158,64 @@ enum Wait {
             try? await Task.sleep(for: .milliseconds(10))
         }
         return true
+    }
+}
+
+/// A window with `view` filling its content; clicks are given in content coordinates (origin top-left).
+@MainActor
+final class ClickWindow {
+    /// The test's app is never active, and AppKit gives the click that activates an app only to views that ask for it:
+    /// SwiftUI's buttons do, its gestures do not. Without this, no tap gesture ever sees a test's click.
+    private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+        var deliversToGestures = true
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { deliversToGestures || super.acceptsFirstMouse(for: event) }
+    }
+
+    let window: NSWindow
+    let size: CGSize
+
+    /// - Parameter deliversToGestures: `false`: only buttons see the clicks.
+    init(_ view: some View, size: CGSize, deliversToGestures: Bool = true) {
+        self.size = size
+        let hosting = FirstMouseHostingView(rootView: view.frame(width: size.width, height: size.height))
+        hosting.deliversToGestures = deliversToGestures
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -10_000, y: -10_000), size: size), styleMask: [.titled],
+                          backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        window.makeKey()
+    }
+
+    func click(x: CGFloat, y: CGFloat) {
+        let point = CGPoint(x: x, y: y)
+        send(.leftMouseDown, point)
+        send(.leftMouseUp, point)
+    }
+
+    /// Press at `start`, drag to `end` in `steps` moves, release there.
+    func drag(from start: CGPoint, to end: CGPoint, steps: Int = 8) {
+        send(.leftMouseDown, start)
+        for step in 1...steps {
+            let part = CGFloat(step) / CGFloat(steps)
+            send(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * part, y: start.y + (end.y - start.y) * part))
+        }
+        send(.leftMouseUp, end)
+    }
+
+    func send(_ type: NSEvent.EventType, _ point: CGPoint) {
+        if let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: point.x, y: size.height - point.y), modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+            window.sendEvent(event)
+        }
+    }
+
+    func close() {
+        window.orderOut(nil)
+        window.contentView = nil
     }
 }
 

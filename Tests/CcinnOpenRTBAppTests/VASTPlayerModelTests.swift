@@ -268,13 +268,184 @@ struct VASTPlayerModelTests {
         #expect(host.navigations.isEmpty, "the .videoClick tracking plan records the ClickThrough navigation")
     }
 
+    /// No click before the ad's first frame: its impression has not fired, and what is on screen is not the ad yet.
+    @Test func noClickBeforeTheFirstFrame() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10)])
+        model.clickThrough()
+        model.start()
+        await waitForLoad(engine)
+        model.clickThrough()
+        #expect(!model.showsLearnMore && !model.isPictureClickable, "loading")
+        engine.send(.ready(duration: 10))
+        model.clickThrough()
+        #expect(!model.showsLearnMore && !model.isPictureClickable, "ready, no frame yet")
+        #expect(!host.events.contains(.videoClick(adIndex: 0)))
+        engine.tick(from: 0, to: 0.5)
+        #expect(model.showsLearnMore && model.isPictureClickable)
+        model.clickThrough()
+        #expect(host.events.contains(.videoClick(adIndex: 0)))
+    }
+
+    /// Between two pod ads the next ad has not started: a click belongs to neither.
+    @Test func noClickWhileTheNextPodAdLoads() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 2), RendererFixtures.linearAd(duration: 2)])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 2)
+        engine.send(.ended)
+        model.clickThrough()
+        await waitForLoad(engine, count: 2)
+        model.clickThrough()
+        #expect(!model.showsLearnMore && !model.isPictureClickable)
+        #expect(!host.events.contains { if case .videoClick = $0 { true } else { false } }, "\(host.events)")
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 1)
+        model.clickThrough()
+        #expect(host.events.contains(.videoClick(adIndex: 1)))
+    }
+
+    /// The last frame stays on screen after the end (no end card): the ad stays clickable.
+    @Test func theFinishedAdStaysClickable() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 2)])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 2)
+        engine.send(.ended)
+        #expect(await Wait.until { model.phase == .finished })
+        #expect(model.showsLearnMore && model.isPictureClickable)
+        model.clickThrough()
+        model.clickThrough()
+        #expect(host.events.filter { $0 == .videoClick(adIndex: 0) }.count == 2, "a click may repeat")
+        #expect(host.videoEvents(adIndex: 0).last == .complete, "nothing is paused after the end")
+    }
+
+    @Test func aSkippedAdStaysClickable() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10, skipOffset: .seconds(1))])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 10))
+        engine.tick(from: 0, to: 2)
+        model.skip()
+        #expect(await Wait.until { model.phase == .finished })
+        #expect(model.isPictureClickable)
+        model.clickThrough()
+        #expect(host.events.last == .videoClick(adIndex: 0))
+    }
+
+    /// An end card replaces the player: the click is the companion's.
+    @Test func underAnEndCardTheVideoIsNotClickable() async {
+        let companion = VASTCompanion(id: "c", width: 300, height: 250,
+                                      resources: [.staticResource(url: "https://c.example/c.png", creativeType: "image/png")],
+                                      clickThrough: "https://adv.example/companion")
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 2, companions: [companion])])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 2)
+        engine.send(.ended)
+        #expect(await Wait.until { model.endCard != nil })
+        #expect(!model.showsLearnMore && !model.isPictureClickable)
+        model.clickThrough()
+        #expect(!host.events.contains(.videoClick(adIndex: 0)))
+    }
+
+    /// The last ad failed: no ad's frame is on screen, so no ad is clicked — neither the failed one nor the one before it.
+    @Test func afterAFailedLastAdNothingIsClickable() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 2), RendererFixtures.linearAd(duration: 2)])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 2)
+        engine.send(.ended)
+        await waitForLoad(engine, count: 2)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 1)
+        engine.send(.failed("decode error"))
+        #expect(await Wait.until { model.phase == .finished })
+        #expect(!model.showsLearnMore && !model.isPictureClickable)
+        model.clickThrough()
+        #expect(!host.events.contains { if case .videoClick = $0 { true } else { false } }, "\(host.events)")
+    }
+
+    @Test func whenNothingPlayedNothingIsClickable() async {
+        let (model, host, _) = make([RendererFixtures.linearAd(duration: 2)], choose: { _, _, _, _ in .unsupported(.noSupportedMedia) })
+        model.start()
+        #expect(await Wait.until { model.phase == .finished })
+        #expect(!model.showsLearnMore && !model.isPictureClickable)
+        model.clickThrough()
+        #expect(!host.events.contains(.videoClick(adIndex: 0)))
+    }
+
+    @Test func aClosedOrTornDownPlayerIsNotClickable() async {
+        for close in [true, false] {
+            let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10)])
+            model.start()
+            await waitForLoad(engine)
+            engine.send(.ready(duration: 10))
+            engine.tick(from: 0, to: 1)
+            if close { model.close() } else { model.teardown() }
+            #expect(!model.isPictureClickable)
+            model.clickThrough()
+            #expect(!host.events.contains(.videoClick(adIndex: 0)))
+        }
+        // Torn down after its end: the model's last frame is on no screen.
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 2)])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 2)
+        engine.send(.ended)
+        #expect(await Wait.until { model.isPictureClickable })
+        model.teardown()
+        #expect(!model.isPictureClickable)
+        model.clickThrough()
+        #expect(!host.events.contains(.videoClick(adIndex: 0)))
+    }
+
+    /// Nothing opens for an ad without a ClickThrough (ClickTracking only, decisions.md): nothing covers the ad, so it
+    /// plays on, and the log says why nothing opened.
+    @Test func aClickWithoutAClickThroughDoesNotPause() async {
+        let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10, clickThrough: nil)])
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 10))
+        engine.tick(from: 0, to: 1)
+        #expect(!model.showsLearnMore && model.isPictureClickable)
+        model.clickThrough()
+        #expect(host.events.last == .videoClick(adIndex: 0))
+        #expect(engine.isPlaying)
+        #expect(host.logs.contains { $0.level == .warning && $0.message.contains("without a ClickThrough") })
+    }
+
+    /// A Native ad's video: the picture is the Native ad's click area, and its player's own button is as before.
+    @Test func aNativeVideosPictureIsNotItsVASTsClick() async {
+        let host = keepAlive.hold(RecordingHost())
+        let engine = FakeEngine()
+        let request = RendererFixtures.request(.vast(.xml("<VAST/>")), format: .native, placement: .inFeed)
+        let model = VASTPlayerModel(vast: ResolvedVAST(ads: [RendererFixtures.linearAd(duration: 2)]),
+                                    configuration: VASTPlayerConfiguration(request: request, role: .nativeVideo(assetID: 4),
+                                                                           playerSize: CGSize(width: 320, height: 180)),
+                                    host: host, engine: engine, chooseMedia: Self.playEverything)
+        model.start()
+        await waitForLoad(engine)
+        engine.send(.ready(duration: 2))
+        engine.tick(from: 0, to: 1)
+        #expect(model.showsLearnMore && !model.isPictureClickable)
+        engine.tick(from: 1, to: 2)
+        engine.send(.ended)
+        #expect(await Wait.until { model.phase == .finished })
+        #expect(!model.showsLearnMore && !model.isPictureClickable)
+    }
+
     @Test func ctvHasNoClickThrough() async {
         let (model, host, engine) = make([RendererFixtures.linearAd(duration: 10)], device: RendererFixtures.tv, placement: .ctvInstream)
         model.start()
         await waitForLoad(engine)
         engine.send(.ready(duration: 10))
         engine.tick(from: 0, to: 1)
-        #expect(!model.showsLearnMore)
+        #expect(!model.showsLearnMore && !model.isPictureClickable)
         model.clickThrough()
         #expect(!host.events.contains(.videoClick(adIndex: 0)))
         #expect(host.navigations.isEmpty)
