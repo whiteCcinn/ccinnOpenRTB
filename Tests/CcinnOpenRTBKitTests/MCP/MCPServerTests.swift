@@ -169,7 +169,7 @@ struct MCPServerTests {
         let test = ServerUnderTest()
         test.request(1, "prompts/list")
         let prompts = try #require(test.output.answer(to: 1)?["result"]?["prompts"]?.arrayValue)
-        #expect(Set(prompts.compactMap { $0["name"]?.stringValue }) == ["check_this_delivery", "why_did_it_not_render", "review_my_adx_code"])
+        #expect(Set(prompts.compactMap { $0["name"]?.stringValue }) == ["check_this_delivery", "why_did_it_not_render", "review_my_adx_code", "answer_my_questions"])
         test.request(2, "prompts/get", ["name": "review_my_adx_code", "arguments": ["path": "internal/adx", "session": "S2"]])
         let text = try #require(test.output.answer(to: 2)?["result"]?["messages"]?[0]?["content"]?["text"]?.stringValue)
         #expect(text.contains("internal/adx") && text.contains("S2"))

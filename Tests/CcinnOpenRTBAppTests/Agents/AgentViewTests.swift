@@ -47,7 +47,7 @@ struct AgentViewTests {
         let stage = AgentStage()
         let session = await stage.userSession()
         let (bridge, files) = try bridge(stage)
-        defer { bridge.stop(); try? FileManager.default.removeItem(at: files.directory) }
+        defer { bridge.stop(); try? FileManager.default.removeItem(at: files.directory); UserDefaults.standard.removePersistentDomain(forName: "agents.views") }
         let client = BridgeClient(files: files)
         client.clientConnected(MCPClientInfo(name: "claude-code", version: "2.1.0"))
         _ = await client.call("list_sessions", arguments: [:])
@@ -77,7 +77,7 @@ struct AgentViewTests {
         let stage = AgentStage()
         _ = await stage.userSession()
         let (bridge, files) = try bridge(stage)
-        defer { bridge.stop(); try? FileManager.default.removeItem(at: files.directory) }
+        defer { bridge.stop(); try? FileManager.default.removeItem(at: files.directory); UserDefaults.standard.removePersistentDomain(forName: "agents.views") }
         let client = BridgeClient(files: files)
         client.clientConnected(MCPClientInfo(name: "claude-code", version: "2.1.0"))
         _ = await client.call("check_trackers", arguments: [:])

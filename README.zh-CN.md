@@ -306,7 +306,7 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 
 助手调用 `get_report`（时间线，带时间偏移和 Network 条目号）、`check_trackers`（声明的每个监测链接：将会发送的 URL、哪里有问题、是否触发、为什么没有触发）和 `get_markup`（你发送的 `adm`，以及设备实际收到的内容），再读你的代码，把两边合在一起回答：*"T4（计费像素）里的 `${AUCTION_PRICE}` 没有被替换：`wrap.go:118` 在宏替换之后才注入它。`wrap.go:131` 的遮罩盖在创意上面，所以 +2.10 s 的点击没有打开任何页面。"* 修复之后，它用新代码构造响应，调用 `validate`，或在它自己的窗口里 `render`。
 
-也可以在应用里提问：工具栏的 **Agents** 按钮就当前窗口的内容向你的编程助手提问，先显示会分享的全部内容，再在这里显示回答和它依据的 `文件:行号`（只有你点击时才在你的编辑器里打开）。已连接的助手会收到通知；任何助手都能用 `list_questions` 找到问题。没有连接时，**Copy Question with Evidence** 给出可以粘贴的纯文本。
+也可以在应用里提问：工具栏的 **Agents** 按钮就当前窗口的内容向你的编程助手提问，先显示会分享的全部内容，再在这里显示回答和它依据的 `文件:行号`（只有你点击时才在你的编辑器里打开）。已连接的助手会收到通知，但多数助手只在你要求时才会去看：对它说“回答我在 CcinnOpenRTB 里的问题”，或使用同名提示词（在 Claude Code 中是 `/mcp__ccinnopenrtb__answer_my_questions`）。没有连接时，**Copy Question with Evidence** 给出可以粘贴的纯文本。
 
 | 工具 | 作用 |
 |---|---|
@@ -318,7 +318,7 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 | `interact` | 点按、返回、旋转、可见比例、关闭、等待 |
 | `list_questions`、`claim_question`、`answer_question`、`ask_user` | 问题板 |
 
-提示词（prompts）：*check this delivery*、*why did it not render*、*review my ADX code against this render*。
+提示词（prompts）：*check this delivery*、*why did it not render*、*review my ADX code against this render*、*answer my questions from the app*。
 
 **任何助手都做不到的事**：进入、确认或保持真实模式；发送通知或任何监测请求；跟随点击的重定向；离开离线模式；读取文件；替换你正在看的内容（只能用为助手打开的窗口，或你用 Agents 按钮允许的窗口）。因此助手永远无法知道监测服务器是否应答：只有真实模式能得到状态码，而真实模式只有你能进入。助手读到的一切内容中，粘贴的请求里的标识符都被替换为 `[redacted:名称]`，除非你选择在退出应用之前包含它们。助手做的每件事都是该窗口日志中的一行；设置页列出已连接的助手，并可 **Disconnect**。
 

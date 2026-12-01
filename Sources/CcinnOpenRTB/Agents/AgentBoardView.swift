@@ -138,12 +138,11 @@ private struct AgentComposer: View {
                 Button(isCopied ? "Copied" : "Copy Question with Evidence") { copy() }
                     .disabled(isEmpty)
             }
-            if bridge.clients.isEmpty {
-                Text("No agent is connected: the question waits here for a day, or copy it and paste it into your agent.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(bridge.clients.isEmpty ? "No agent is connected: the question waits here for a day, or copy it and paste it into your agent."
+                : "Connected agents are told of it. Most look only when you say so: “Answer my questions in CcinnOpenRTB.”")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .task(id: "\(session.generation) \(bridge.includesIdentifiers)") { evidence = await bridge.evidence(of: session) ?? "" }
     }

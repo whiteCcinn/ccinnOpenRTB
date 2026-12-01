@@ -306,7 +306,7 @@ You build an ADX in one terminal, where Claude Code (or Codex) has your code. Th
 
 The agent calls `get_report` (the timeline, with offsets and Network entries), `check_trackers` (every declared tracker, the URL as it would be sent, what is wrong with it, whether it fired and why not) and `get_markup` (`adm` as you sent it, and as the device received it), reads your code, and answers with both: *"T4, the billing pixel, keeps `${AUCTION_PRICE}`: `wrap.go:118` injects it after the macros are substituted. The overlay of `wrap.go:131` is above the creative, so the tap at +2.10 s opened nothing."* After the fix it builds a response and calls `validate`, or `render` in a window of its own.
 
-Or ask from inside the app: the **Agents** button in the toolbar asks your coding agent about what is in the window, shows exactly what is shared first, and shows the answer there with the `file:line` it rests on (opened in your editor only when you click it). A connected agent is told of the question; any agent finds it with `list_questions`. Without a connection, **Copy Question with Evidence** gives plain text to paste.
+Or ask from inside the app: the **Agents** button in the toolbar asks your coding agent about what is in the window, shows exactly what is shared first, and shows the answer there with the `file:line` it rests on (opened in your editor only when you click it). A connected agent is told of the question, but most act only when you say so: *“answer my questions in CcinnOpenRTB”*, or the prompt of that name (in Claude Code `/mcp__ccinnopenrtb__answer_my_questions`). Without a connection, **Copy Question with Evidence** gives plain text to paste.
 
 | Tools | What they do |
 |---|---|
@@ -318,7 +318,7 @@ Or ask from inside the app: the **Agents** button in the toolbar asks your codin
 | `interact` | Tap, back, rotate, how much is in view, close, wait |
 | `list_questions`, `claim_question`, `answer_question`, `ask_user` | The question board |
 
-Prompts: *check this delivery*, *why did it not render*, *review my ADX code against this render*.
+Prompts: *check this delivery*, *why did it not render*, *review my ADX code against this render*, *answer my questions from the app*.
 
 **What no agent can do**: enter, confirm or keep Real mode; send a notice or any tracker; follow a click's redirects; leave Offline; read a file; replace what you are looking at (only windows opened for agents, or ones you allow with the Agents button). Whether a tracker's server answers is therefore never known to an agent: only Real mode, which you alone can enter, gets a status. The pasted request's identifiers are replaced by `[redacted:name]` in everything an agent reads, unless you include them until you quit. Everything an agent does is a row of the window's Log, and the page in Settings lists who is connected, with **Disconnect**.
 

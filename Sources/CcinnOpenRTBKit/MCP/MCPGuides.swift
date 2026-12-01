@@ -58,6 +58,14 @@ enum MCPGuides {
             in a secure context, scripts whose console errors appear in the report, and clicks that a wrapper swallows. Cite file:line and the evidence for each.
             """
         },
+        Prompt(name: "answer_my_questions", title: "Answer my questions from the app",
+               description: "Answer what I asked from inside the simulator, with the code of this repository.", arguments: []) { _ in
+            """
+            Answer the questions I asked from inside \(AppInfo.productName). list_questions shows them; for each, claim_question returns it with the evidence of the render \
+            it is about. Look in this repository for the code it concerns, use the other ccinnopenrtb tools for more evidence, and answer with answer_question: what you \
+            found, the file and line of everything it rests on in `references`, how sure you are, and what you could not verify. Change no code.
+            """
+        },
     ]
 
     private static func sessionPhrase(_ arguments: [String: String]) -> String {
