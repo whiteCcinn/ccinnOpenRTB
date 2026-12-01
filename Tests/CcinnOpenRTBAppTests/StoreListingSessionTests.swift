@@ -21,6 +21,7 @@ struct StoreListingSessionTests {
         init(click: String, device: DeviceProfile = RendererFixtures.android, ifa: String = "6032fc13-b01d-4ff2-b874-4e42bd851b82", ifaType: String = "aaid",
              opensOnMac: Bool = false) {
             monitor = NetworkMonitor(transport: transport, publishInterval: .zero)
+            monitor.requestTimeout = 300  // nothing here ends by a timeout
             session = AdSession(services: .live, monitor: monitor, clock: ManualSessionClock(), browser: RecordingBrowser(),
                                 opensClickThroughs: { opensOnMac }, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() },
                                 makePageRunner: { FakePages().make() })

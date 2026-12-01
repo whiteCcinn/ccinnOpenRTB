@@ -96,7 +96,10 @@ final class StoreListingLoader {
     /// The store screen on the device.
     private(set) var page: StoreListingPage?
 
+    typealias Parse = @Sendable (Data, StoreApp) async -> StoreListing?
+
     @ObservationIgnored private let monitor: NetworkMonitor
+    @ObservationIgnored private let parse: Parse
     @ObservationIgnored private var shown: (source: StoreListingSource, device: DeviceProfile)?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var remembered: [StoreApp: Remembered] = [:]
@@ -109,8 +112,10 @@ final class StoreListingLoader {
         var images: [String: StoreImage] = [:]
     }
 
-    init(monitor: NetworkMonitor) {
+    /// - Parameter parse: reads a listing off the main actor (tests hold it).
+    init(monitor: NetworkMonitor, parse: @escaping Parse = { StoreListing.parse($0, of: $1) }) {
         self.monitor = monitor
+        self.parse = parse
     }
 
     /// The device's screen changed (`nil`: it is back in the publisher app).
@@ -160,7 +165,7 @@ final class StoreListingLoader {
         do {
             let (data, entryID) = try await monitor.fetchContent(app.listingURL, category: .content, trigger: Self.trigger, source: Self.label(app),
                                                                  parentID: source.clickEntryID, userAgent: device.userAgent)
-            let listing = await Task.detached(priority: .userInitiated) { StoreListing.parse(data, of: app) }.value
+            let listing = await Task.detached(priority: .userInitiated) { [parse] in await parse(data, app) }.value
             guard isCurrent(id) else { return }
             guard let listing else {
                 page?.state = .unavailable(.noListing(app.store))

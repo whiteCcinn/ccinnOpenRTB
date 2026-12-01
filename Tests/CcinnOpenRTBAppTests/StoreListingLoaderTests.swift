@@ -17,9 +17,10 @@ struct StoreListingLoaderTests {
         let android = RendererFixtures.android
         let click: UUID
 
-        init() {
+        init(parse: @escaping StoreListingLoader.Parse = { StoreListing.parse($0, of: $1) }) {
             monitor = NetworkMonitor(transport: transport, publishInterval: .zero)
-            loader = StoreListingLoader(monitor: monitor)
+            monitor.requestTimeout = 300  // nothing here ends by a timeout
+            loader = StoreListingLoader(monitor: monitor, parse: parse)
             click = monitor.recordNavigation(url: StoreAnswers.playClick, trigger: "click", source: "bid b", parentID: nil)
         }
 
@@ -233,6 +234,25 @@ struct StoreListingLoaderTests {
         #expect(stage.listing?.name == "Other" && stage.loader.page?.images.isEmpty == true)
     }
 
+    /// Closed, or another opened, while the answer is being read.
+    @Test func aListingReadForAScreenThatIsGoneChangesNothing() async throws {
+        let gate = ResolutionGate()
+        let stage = Stage { data, app in
+            if app.id == StoreAnswers.package { await gate.wait() }
+            return StoreListing.parse(data, of: app)
+        }
+        StoreAnswers.serve(stage.transport)
+        let otherURL = "https://play.google.com/store/apps/details?id=com.example.other&hl=en"
+        stage.transport.answer(otherURL, StoreAnswers.playPage(name: "Other", shots: 0, icon: ""))
+        stage.open()
+        try #require(await stage.eventually { gate.isWaiting })
+        stage.open(stage.foreground("com.example.other"))
+        try #require(await stage.eventually { stage.listing?.name == "Other" })
+        gate.open()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(stage.listing?.name == "Other" && stage.transport.sent == [StoreAnswers.playListing, otherURL], "\(stage.transport.sent)")
+    }
+
     /// Closed while its pictures load: the listing is kept, and its missing pictures are asked for the next time.
     @Test func picturesInFlightAreCancelledAndAskedForAgain() async throws {
         let stage = Stage()
@@ -264,12 +284,17 @@ struct StoreListingLoaderTests {
     /// The screen's own later changes (the clicked link, the browser's state) do not start it again.
     @Test func theSameScreenIsNotLoadedTwice() async throws {
         let stage = Stage()
-        StoreAnswers.serve(stage.transport)
+        StoreAnswers.serve(stage.transport, held: true)
         var foreground = stage.open()
+        try #require(await stage.eventually { stage.transport.count(StoreAnswers.playListing) == 1 })
         foreground.clickedURL = "https://jump.example/"
         stage.open(foreground)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(stage.state == .loading && stage.transport.cancelled.isEmpty)
+        StoreAnswers.serve(stage.transport)
+        stage.transport.release(StoreAnswers.playListing)
         try #require(await stage.settled())
-        #expect(stage.transport.count(StoreAnswers.playListing) == 1)
+        #expect(stage.listing != nil && stage.transport.count(StoreAnswers.playListing) == 1)
     }
 
     @Test func clearingTheLogMeanwhileIsAFailure() async throws {
@@ -325,18 +350,25 @@ struct StoreListingLoaderTests {
             return
         }
         #expect(large.cgImage.width == StoreImage.maxPixels && large.cgImage.height == StoreImage.maxPixels / 2)
-        // A few bytes that promise a picture too large to decode.
-        #expect(StoreImage(data: Self.png(width: 60_000, height: 60_000)) == nil)
-        let pdf = NSView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
-        #expect(StoreImage(data: pdf.dataWithPDF(inside: pdf.bounds)) == nil, "a document is no picture")
+    }
+
+    @Test func aPictureIsARasterImageOfABoundedSize() throws {
+        let png = StoreAnswers.picture().body
+        #expect(StoreImage(data: png) != nil && StoreImage(data: png + Data(count: 100)) != nil)
+        #expect(StoreImage(data: png + Data(count: StoreImage.maxBytes)) == nil, "too many bytes")
+        // A few kilobytes that unpack to 42 million pixels.
+        #expect(StoreImage(data: try Self.blank(width: 7000, height: 6000)) == nil, "too many pixels")
+        #expect(StoreImage(data: try Self.blank(width: 700, height: 600)) != nil)
+        let tiff = try #require(NSBitmapImageRep(data: png)?.tiffRepresentation)
+        #expect(StoreImage(data: tiff) == nil, "not what the stores serve")
         #expect(StoreImage(data: Data("<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>".utf8)) == nil)
         #expect(StoreImage(data: Data()) == nil && StoreImage(data: Data([0x89, 0x50, 0x4E, 0x47])) == nil)
     }
 
-    /// A PNG header alone, with the size it claims (PNG, ISO/IEC 15948 §11.2.2).
-    private static func png(width: UInt32, height: UInt32) -> Data {
-        func big(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }
-        func chunk(_ type: String, _ body: [UInt8]) -> [UInt8] { big(UInt32(body.count)) + Array(type.utf8) + body + [0, 0, 0, 0] }
-        return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + chunk("IHDR", big(width) + big(height) + [8, 2, 0, 0, 0]) + chunk("IEND", []))
+    private static func blank(width: Int, height: Int) throws -> Data {
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                             bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        let image = try #require(context.makeImage())
+        return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
     }
 }

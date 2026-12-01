@@ -46,7 +46,7 @@ struct GooglePlayPage: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             FallbackBadge(visible: content.usedFallback)
             GooglePlayHeader(content: content, isWide: metrics.isWide)
             StoreNote(content: content, accent: GooglePlayPalette.green, onRetry: onRetry)

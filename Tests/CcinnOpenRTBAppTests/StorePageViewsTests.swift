@@ -24,6 +24,7 @@ struct StorePageViewsTests {
 
         init(_ answer: Answer = .loaded) {
             monitor = NetworkMonitor(transport: transport, publishInterval: .zero)
+            monitor.requestTimeout = 300  // nothing here ends by a timeout
             session = AdSession(services: Fixtures.services(Fixtures.input([Fixtures.candidate(.html("<div>ad</div>"))]), recorder: KitRecorder()),
                                 monitor: monitor, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() })
             switch answer {
