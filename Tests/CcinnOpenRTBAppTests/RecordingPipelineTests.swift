@@ -25,15 +25,19 @@ struct RecordingPipelineTests {
         for index in 0..<beats {
             let time = 100 + Double(index) / rate
             pipeline.captured(RecordingPictures.frame(device: color(index), time: time))
-            let before = pipeline.progress.frames
-            // The encoder may be busy: the beat comes again, as the timer's next one does.
-            for _ in 0..<6_000 {
-                await pipeline.step(at: time)
-                if pipeline.progress.frames > before { break }
-                try await Task.sleep(for: .milliseconds(5))
-            }
+            try await beat(pipeline, at: time)
         }
         return try await pipeline.finish()
+    }
+
+    /// One picture more. The encoder may be busy: the beat comes again, as the timer's next one does.
+    private static func beat(_ pipeline: RecordingPipeline, at time: Double) async throws {
+        let before = pipeline.progress.frames
+        for _ in 0..<6_000 {
+            await pipeline.step(at: time)
+            if pipeline.progress.frames > before { return }
+            try await Task.sleep(for: .milliseconds(5))
+        }
     }
 
     @Test func theMovieHasTheLengthSizeAndPicturesRecorded() async throws {
@@ -77,8 +81,10 @@ struct RecordingPipelineTests {
         let folder = RecordingTestFolder()
         let pipeline = RecordingPipeline(file: try folder.folder.file(named: "test", extension: "mp4"), options: Self.options())
         pipeline.place(RecordingPictures.geometry(), at: 0)
-        for (index, time) in [10.0, 10.1, 11.0, 11.0, 12.0].enumerated() {
-            pipeline.captured(RecordingPictures.frame(device: index == 4 ? Pixel(red: 0, green: 200, blue: 0) : .device, time: time))
+        for time in [10.0, 10.1, 11.0, 12.0] {
+            pipeline.captured(RecordingPictures.frame(device: time == 12 ? Pixel(red: 0, green: 200, blue: 0) : .device, time: time))
+            try await Self.beat(pipeline, at: time)
+            // The same beat again is no picture.
             await pipeline.step(at: time)
         }
         let facts = try await MovieFacts(try await pipeline.finish())
@@ -95,9 +101,9 @@ struct RecordingPipelineTests {
         let old = RecordingPictures.frame(device: Pixel(red: 0, green: 0, blue: 255), time: 5)
         for _ in 0..<1_000 { pipeline.captured(old) }
         pipeline.captured(RecordingPictures.frame(device: Pixel(red: 0, green: 200, blue: 0), time: 5))
-        for index in 0..<10 { await pipeline.step(at: 5 + Double(index) / 30) }
+        for index in 0..<10 { try await Self.beat(pipeline, at: 5 + Double(index) / 30) }
         let facts = try await MovieFacts(try await pipeline.finish())
-        #expect(facts.times.count <= 10)
+        #expect(facts.times.count == 10)
         #expect(RecordingPictures.pixel(try await facts.image(at: 0), x: 112, y: 212).isNear(Pixel(red: 0, green: 200, blue: 0), within: 8))
     }
 
@@ -122,6 +128,7 @@ struct RecordingPipelineTests {
         #expect(folder.files.isEmpty, "a late beat changes nothing")
     }
 
+    @MainActor
     @Test func theTimerBeatsOnItsOwn() async throws {
         let folder = RecordingTestFolder()
         let pipeline = RecordingPipeline(file: try folder.folder.file(named: "test", extension: "mp4"), options: Self.options())
@@ -174,11 +181,11 @@ struct RecordingPipelineTests {
         let pipeline = RecordingPipeline(file: try folder.folder.file(named: "test", extension: "mp4"), options: Self.options())
         pipeline.place(RecordingPictures.geometry(), at: 0)
         pipeline.captured(RecordingPictures.frame(time: 1))
-        await pipeline.step(at: 1)
+        try await Self.beat(pipeline, at: 1)
         let turned = CGRect(x: 100, y: 100, width: 200, height: 100)
         pipeline.place(RecordingPictures.geometry(device: turned), at: 2)
         pipeline.captured(RecordingPictures.frame(at: turned, time: 3))
-        for index in 0..<10 { await pipeline.step(at: 3 + Double(index) / 30) }
+        for index in 0..<10 { try await Self.beat(pipeline, at: 3 + Double(index) / 30) }
         let facts = try await MovieFacts(try await pipeline.finish())
         #expect(facts.size == CGSize(width: 224, height: 424))
         let image = try await facts.image(at: 2.2)
@@ -224,7 +231,7 @@ struct RecordingPipelineTests {
         for index in 0..<30 {
             let time = 50 + Double(index) / 30
             pipeline.captured(RecordingPictures.frame(time: time))
-            await pipeline.step(at: time)
+            try await Self.beat(pipeline, at: time)
             if index % 3 == 0, let sound = RecordingPictures.sound(at: time) { pipeline.captured(CapturedSound(buffer: sound)) }
         }
         let file = try await pipeline.finish()

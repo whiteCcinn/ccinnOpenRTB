@@ -15,7 +15,6 @@ enum RecordStep: Equatable {
     case scroll(Double)
     case visibility(Double)
     case zoom(ZoomSetting)
-    case device(String)
 
     static let limit = 200
 
@@ -61,7 +60,6 @@ enum RecordStep: Equatable {
             } else {
                 return nil
             }
-        case ("device", 1): self = .device(arguments[0])
         default: return nil
         }
     }
@@ -107,8 +105,6 @@ struct RecordStepPlayer {
         case let .scroll(delta): await scroll(by: -delta)
         case let .visibility(fraction): session.setVisibleFraction(fraction)
         case let .zoom(zoom): session.zoom = zoom
-        case let .device(id):
-            if let device = DeviceCatalog.device(id: id) { session.device = device }
         }
     }
 

@@ -10,6 +10,8 @@ struct RecorderEnvironment {
     var makeLocator: @MainActor (NSWindow, AdSession) -> any DeviceLocating = { window, session in
         DeviceLocator(window: window) { [weak session] in session?.layout }
     }
+    /// Where the Mac's sleep is announced.
+    var workspace = NSWorkspace.shared.notificationCenter
     /// How often the device is looked for, and the recording's end decided.
     var tick: Duration = .milliseconds(16)
     /// Seconds without any picture from the source.
@@ -275,7 +277,7 @@ final class AdRecorder {
         on(NSWindow.didMiniaturizeNotification, of: window, stop(.windowHidden))
         on(NSApplication.didHideNotification, of: nil, stop(.windowHidden))
         on(NSApplication.willTerminateNotification, of: nil) { $0.abandon() }
-        let workspace = NSWorkspace.shared.notificationCenter
+        let workspace = environment.workspace
         on(NSWorkspace.willSleepNotification, of: nil, in: workspace, stop(.sleep))
         on(NSWorkspace.screensDidSleepNotification, of: nil, in: workspace, stop(.sleep))
         on(NSWorkspace.sessionDidResignActiveNotification, of: nil, in: workspace, stop(.sleep))

@@ -33,6 +33,7 @@ struct RecordLaunch: Equatable {
         case steps(String)
         case realMode
         case sample
+        case device(String)
         case window
         case notRecorded(String)
 
@@ -42,6 +43,7 @@ struct RecordLaunch: Equatable {
             case let .steps(step): "--record-steps: \"\(step)\" is not a step"
             case .realMode: "--record never records Real mode: its trackers would be sent. Use --mode simulated or offline"
             case .sample: "--record needs --sample with a built-in sample's id"
+            case let .device(id): "--device: there is no device \"\(id)\""
             case .window: "the main window did not appear"
             case let .notRecorded(reason): reason
             }
@@ -62,10 +64,10 @@ struct RecordLaunch: Equatable {
         seconds = value("--record-seconds").flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? min($0, RecordingOptions.hardLimit) : nil }
         steps = try RecordStep.parse(value("--record-steps") ?? "")
         options.background = value("--record-background").flatMap(RecordingOptions.Background.init) ?? .window
-        // A device that turns stays large in a square.
-        let turns = steps.contains { $0 == .rotate || $0 == .fold }
-        options.shape = value("--record-shape").flatMap(RecordingOptions.Shape.init) ?? (turns ? .square : .device)
         options.area = value("--record-area").flatMap(RecordingOptions.Area.init) ?? .device
+        // A device that turns stays large in a square.
+        let turns = options.area == .device && steps.contains { $0 == .rotate || $0 == .fold }
+        options.shape = value("--record-shape").flatMap(RecordingOptions.Shape.init) ?? (turns ? .square : .device)
         options.framesPerSecond = value("--record-fps") == "60" ? 60 : 30
         options.sound = arguments.contains("--record-sound") && format == .mp4
         options.showsTouches = !arguments.contains("--record-no-touches")
@@ -81,6 +83,7 @@ struct RecordLaunch: Equatable {
     func check(_ launch: LaunchOptions, samples: [Sample]) throws {
         guard launch.mode != .real else { throw Refusal.realMode }
         guard samples.contains(where: { $0.id == launch.sampleID }) else { throw Refusal.sample }
+        if let id = launch.deviceID, DeviceCatalog.device(id: id) == nil { throw Refusal.device(id) }
     }
 
     // MARK: Run

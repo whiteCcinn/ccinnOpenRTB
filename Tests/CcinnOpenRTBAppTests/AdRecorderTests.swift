@@ -17,6 +17,8 @@ struct AdRecorderTests {
         let locator: FakeLocator
         let window: NSWindow
         let folder = RecordingTestFolder()
+        /// The Mac's sleep, for this recorder alone.
+        let workspace = NotificationCenter()
         var space: Int64? = 100_000_000_000
         var saved: [RecordingOptions] = []
 
@@ -36,6 +38,7 @@ struct AdRecorderTests {
                 return fake
             }
             environment.makeLocator = { _, _ in locator }
+            environment.workspace = workspace
             environment.tick = .milliseconds(2)
             environment.patience = patience
             environment.loadOptions = { options }
@@ -208,8 +211,8 @@ struct AdRecorderTests {
         await bench.recorder.start()
         #expect(await bench.hasRecorded())
         switch what {
-        case "sleep": NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
-        case "display": NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        case "sleep": bench.workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        case "display": bench.workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
         default: NotificationCenter.default.post(name: NSWindow.didMiniaturizeNotification, object: bench.window)
         }
         #expect(await bench.isIdle())
@@ -499,7 +502,8 @@ struct RecordLaunchTests {
                                            "white", "--record-fps", "60", "--record-sound", "--record-no-touches", "--record-area", "window", "--record-window", "1500x900"))
         #expect(full.seconds == 8.5 && full.steps == [.wait(2), .tap(CGPoint(x: 200, y: 640)), .rotate])
         #expect(full.options.background == .white && full.options.framesPerSecond == 60 && full.options.sound && !full.options.showsTouches)
-        #expect(full.options.shape == .square, "a device that turns")
+        #expect(full.options.shape == .device, "the whole window keeps its shape")
+        #expect(try launch("--record", "/tmp/a.mp4", "--record-steps", "wait 1; rotate")?.options.shape == .square, "a device that turns")
         #expect(full.options.area == .window && full.windowSize == CGSize(width: 1_500, height: 900))
         let gif = try #require(try launch("--record", "/tmp/a.gif", "--record-sound", "--record-width", "99999", "--record-seconds", "nan", "--record-window", "1x1"))
         #expect(gif.format == .gif && !gif.options.sound && gif.gifWidth == 1_200 && gif.seconds == nil && gif.windowSize == nil)
@@ -523,18 +527,19 @@ struct RecordLaunchTests {
         #expect(throws: RecordLaunch.Refusal.realMode) { try check("--sample", "known", "--mode", "real") }
         #expect(throws: RecordLaunch.Refusal.sample) { try check("--sample", "unknown") }
         #expect(throws: RecordLaunch.Refusal.sample) { try check() }
+        #expect(throws: RecordLaunch.Refusal.device("nokia")) { try check("--sample", "known", "--device", "nokia") }
         #expect(!LaunchOptions(arguments: ["app", "--record", "/tmp/a.mp4"]).isEmpty, "a recording without a sample is answered, not ignored")
     }
 
     @Test(arguments: [("wait 2", RecordStep.wait(2)), ("tap 10,20", .tap(CGPoint(x: 10, y: 20))), ("TAP:10,20", .tap(CGPoint(x: 10, y: 20))),
                       ("drag 1,2 3,4", .drag(CGPoint(x: 1, y: 2), CGPoint(x: 3, y: 4))), ("rotate", .rotate), ("fold", .fold), ("back", .back),
                       ("render", .render), ("close", .close), ("scroll -200", .scroll(-200)), ("visibility 0.5", .visibility(0.5)), ("zoom fit", .zoom(.fit)),
-                      ("zoom 1.5", .zoom(.scale(1.5))), ("device iphone-18-pro", .device("iphone-18-pro"))])
+                      ("zoom 1.5", .zoom(.scale(1.5)))])
     func steps(text: String, step: RecordStep) {
         #expect(RecordStep(text) == step)
     }
 
-    @Test(arguments: ["", "wait", "wait -1", "wait nan", "wait 99999", "tap", "tap 1", "tap 1,", "tap a,b", "tap inf,2", "drag 1,2", "zoom", "zoom -1", "visibility 2", "rotate 3"])
+    @Test(arguments: ["", "wait", "wait -1", "wait nan", "wait 99999", "tap", "tap 1", "tap 1,", "tap a,b", "tap inf,2", "drag 1,2", "zoom", "zoom -1", "visibility 2", "rotate 3", "device iphone-duo"])
     func notSteps(text: String) {
         #expect(RecordStep(text) == nil)
     }

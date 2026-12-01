@@ -137,7 +137,8 @@ final class WindowFrameSource: NSObject, FrameSource, SCStreamOutput, SCStreamDe
         settings.colorSpaceName = CGColorSpace.sRGB
         settings.showsCursor = false
         settings.ignoreShadowsSingleWindow = true
-        settings.shouldBeOpaque = true
+        // The window's rounded corners are the canvas's (the composer fills them), not white.
+        settings.shouldBeOpaque = false
         // The app's popovers and menus are not the ad.
         settings.includeChildWindows = false
         settings.capturesAudio = configuration.sound

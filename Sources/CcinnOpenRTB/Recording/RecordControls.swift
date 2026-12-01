@@ -151,7 +151,7 @@ private struct RecordingProblem: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Not recorded", systemImage: "exclamationmark.triangle").font(.headline)
+            Label("Recording", systemImage: "exclamationmark.triangle").font(.headline)
             Text(recorder.problem ?? "").font(.callout).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Copy Screenshot", action: recorder.copyStill)
