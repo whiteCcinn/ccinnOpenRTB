@@ -114,6 +114,53 @@ struct AgentBoardTests {
         #expect(!FileManager.default.fileExists(atPath: file.path) && none.questions.count == 1)
     }
 
+    /// What is no longer kept goes from the disk whether the board is looked at or not.
+    @Test func whatIsNoLongerKeptGoesWithTheCleanUp() async throws {
+        let file = Self.file()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let store = AgentBoardStore(file: file)
+        let clock = Clock()
+        _ = AgentBoard(store: store, now: { clock.now }, retentionDays: { 30 }).ask("Why?", evidence: "e", session: nil)
+        AgentBoardStore.flush()
+        // Of an earlier run, after the user chose to keep nothing.
+        AgentBoard(store: store, now: { clock.now }, retentionDays: { 0 }).clean()
+        AgentBoardStore.flush()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        // In this run.
+        var days = 30
+        let board = AgentBoard(store: store, now: { clock.now }, retentionDays: { days })
+        _ = board.ask("Why?", evidence: "e", session: nil)
+        days = 0
+        board.clean()
+        AgentBoardStore.flush()
+        #expect(!FileManager.default.fileExists(atPath: file.path) && board.questions.count == 1)
+        // Too old.
+        days = 30
+        _ = board.ask("And now?", evidence: "e", session: nil)
+        AgentBoardStore.flush()
+        #expect(store.load().count == 2)
+        clock.now += 31 * 86_400
+        AgentBoard(store: store, now: { clock.now }, retentionDays: { days }).clean()
+        AgentBoardStore.flush()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// The assistant's clean-up, at launch and once a day, is the board's too.
+    @Test func theConversationsCleanUpIsTheBoardsToo() async throws {
+        let folder = Self.file().deletingLastPathComponent()
+        let suite = "agents.tests.\(UUID().uuidString)"
+        let settings = AssistantSettings(defaults: try #require(UserDefaults(suiteName: suite)))
+        defer {
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var cleaned = 0
+        let library = AssistantLibrary(store: AssistantHistoryStore(directory: folder), settings: settings, alsoCleans: { cleaned += 1 })
+        await library.cleanIfDue()
+        #expect(cleaned == 1)
+        #expect(AssistantLibrary.shared.alsoCleans != nil)
+    }
+
     @Test func aFileThatIsNoBoardIsNone() throws {
         let file = Self.file()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
@@ -183,7 +230,7 @@ struct AgentBoardTests {
         sessions.register(other)
         #expect(!sessions.agentsMayUse(other), "a mark goes with its window")
         // Nobody opens a window: the wait ends.
-        sessions.openWindow = {}
+        sessions.openWindow = { _ in }
         #expect(await sessions.openAgentWindow(timeout: .milliseconds(30)) == nil)
     }
 
@@ -203,13 +250,18 @@ struct AgentBoardTests {
         #expect(sessions.entries.isEmpty, "a closed one does not come back")
     }
 
-    /// The window the user opens and types into is not taken for the one that was asked for.
-    @Test func aWindowInUseIsNotTaken() async {
+    /// The window the user opens meanwhile, empty as it is, is not taken for the one that was asked for.
+    @Test func theUsersOwnNewWindowIsNotTaken() async {
         let sessions = AgentSessions()
-        let mine = AdSession()
-        mine.responseText = "{}"
-        sessions.openWindow = { sessions.register(mine) }
+        let mine = AdSession(), restored = AdSession(), asked = AdSession()
+        sessions.openWindow = { _ in sessions.register(mine) }
         #expect(await sessions.openAgentWindow(timeout: .milliseconds(30)) == nil)
-        #expect(!sessions.agentsMayUse(mine))
+        sessions.openWindow = { request in
+            sessions.register(restored, for: UUID())
+            sessions.register(asked, for: request)
+        }
+        #expect(await sessions.openAgentWindow()?.session === asked)
+        #expect(sessions.agentsMayUse(asked) && sessions.entry(of: asked)?.isAgentWindow == true)
+        for session in [mine, restored] { #expect(!sessions.agentsMayUse(session) && sessions.entry(of: session)?.isAgentWindow == false) }
     }
 }

@@ -7,7 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class AssistantLibrary {
-    static let shared = AssistantLibrary(store: AssistantHistoryStore(), settings: .shared, sweepsWorkspaces: true)
+    static let shared = AssistantLibrary(store: AssistantHistoryStore(), settings: .shared, sweepsWorkspaces: true,
+                                         alsoCleans: { AgentBoard.shared.clean() })
 
     static let cleaningInterval: TimeInterval = 86_400
     /// How often the clock is looked at: a Mac that slept cleans up when it wakes.
@@ -29,17 +30,21 @@ final class AssistantLibrary {
     @ObservationIgnored private let settings: AssistantSettings
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let sweepsWorkspaces: Bool
+    /// What else is kept as long as the conversations are.
+    @ObservationIgnored let alsoCleans: (@MainActor () -> Void)?
     @ObservationIgnored private var lastChange: Task<Void, Never>?
     /// What was shown last of each conversation changed since the folder was read.
     @ObservationIgnored private var newest: [UUID: AssistantConversation] = [:]
     @ObservationIgnored private var cleaning: Task<Void, Never>?
     @ObservationIgnored private var lastCleaned: Date?
 
-    init(store: AssistantHistoryStore, settings: AssistantSettings, sweepsWorkspaces: Bool = false, now: @escaping @MainActor () -> Date = { Date() }) {
+    init(store: AssistantHistoryStore, settings: AssistantSettings, sweepsWorkspaces: Bool = false, now: @escaping @MainActor () -> Date = { Date() },
+         alsoCleans: (@MainActor () -> Void)? = nil) {
         self.store = store
         self.settings = settings
         self.sweepsWorkspaces = sweepsWorkspaces
         self.now = now
+        self.alsoCleans = alsoCleans
     }
 
     func conversation(_ id: UUID) -> AssistantConversation? { conversations.first { $0.id == id } }
@@ -163,6 +168,7 @@ final class AssistantLibrary {
 
     /// Removes what the settings no longer keep, and what killed runs left behind.
     func clean() async {
+        alsoCleans?()
         if sweepsWorkspaces { await Task.detached(priority: .utility) { _ = CLIWorkspace.sweep() }.value }
         await enqueue { library in
             await library.store.clean(library.settings.retention, now: library.now(), inUse: Set(library.open.keys))

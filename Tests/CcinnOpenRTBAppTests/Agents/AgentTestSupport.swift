@@ -23,10 +23,10 @@ final class AgentStage {
                                                  includesIdentifiers: { [unowned self] in includesIdentifiers })
 
     init() {
-        sessions.openWindow = { [weak self] in
+        sessions.openWindow = { [weak self] request in
             Task { @MainActor in
                 guard let self else { return }
-                self.sessions.register(self.newSession())
+                self.sessions.register(self.newSession(), for: request)
             }
         }
     }

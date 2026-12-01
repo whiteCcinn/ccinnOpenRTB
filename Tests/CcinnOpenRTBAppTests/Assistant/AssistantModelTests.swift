@@ -109,6 +109,61 @@ struct AssistantModelTests {
         #expect(await harness.runner.requests[0].permit())
     }
 
+    /// The login shell runs while the window goes Offline: the interactive shell and `--version` are not started any more.
+    @Test func goingOfflineEndsTheSearchForTheCommand() async throws {
+        let harness = try AssistantHarness(version: nil)
+        defer { harness.end() }
+        harness.programs.hold()
+        let search = Task { await harness.model.prepareToAsk() }
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.programs.executables.count == 1 })
+        harness.session.useOfflineMode()
+        harness.model.modeChanged()
+        harness.programs.hold(false)
+        await search.value
+        #expect(harness.programs.executables.count == 1)
+        #expect(harness.engine.finding(.claude) == .unknown, "nothing was found out")
+        harness.session.useSimulatedMode()
+        await harness.model.prepareToAsk()
+        #expect(harness.programs.executables.count > 2, "asked anew")
+        #expect(harness.engine.finding(.claude) != .unknown)
+    }
+
+    /// Another window that is not Offline waits for the same search: it goes on.
+    @Test func aSearchGoesOnForAnotherWindow() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        harness.programs.hold()
+        let mine = Task { await harness.model.prepareToAsk() }
+        let another = Task { await harness.engine.find(.claude) }
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.programs.executables.count == 1 })
+        harness.session.useOfflineMode()
+        harness.programs.hold(false)
+        await mine.value
+        guard case let .found(command) = await another.value else {
+            Issue.record("not found")
+            return
+        }
+        #expect(command.isUsable)
+    }
+
+    @Test func stopEndsTheWaitForTheCommand() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render(banner)
+        harness.programs.hold()
+        harness.model.draft = "Anything?"
+        harness.model.send()
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.programs.executables.count == 1 })
+        harness.model.stop()
+        #expect(await Wait.until(timeout: .seconds(60)) { harness.model.running == nil })
+        #expect(harness.model.turns.last?.failure?.hasPrefix("Stopped") == true)
+        #expect(harness.runner.requests.isEmpty)
+        harness.programs.hold(false)
+        harness.model.askAgain()
+        await harness.idle()
+        #expect(harness.model.turns.map(\.answer) == ["Fine."])
+    }
+
     @Test func stopKeepsWhatCame() async throws {
         let harness = try AssistantHarness()
         defer { harness.end() }
@@ -314,6 +369,38 @@ struct AssistantModelTests {
         await harness.idle()
         #expect(await harness.library.store.load().conversations.isEmpty)
         #expect(harness.library.conversations.isEmpty)
+    }
+
+    /// What was answered until then is kept; the window stays at its new chat, and no longer holds the old one open.
+    @Test func aNewChatDuringAQuestionStaysNew() async throws {
+        let harness = try AssistantHarness()
+        defer { harness.end() }
+        try await harness.render(banner)
+        let clock = ManualDate(Date())
+        let library = AssistantLibrary(store: harness.library.store, settings: harness.settings, now: { clock.date })
+        let model = AssistantModel(session: harness.session, engine: harness.engine, library: library)
+        defer { model.close() }
+        harness.runner.hold()
+        harness.runner.answer([.text("half of it")])
+        model.draft = "First?"
+        model.send()
+        #expect(await Wait.until(timeout: .seconds(60)) { model.liveText == "half of it" })
+        let first = try #require(model.conversation?.id)
+        // Another window has it open, too.
+        library.opened(first)
+        model.newChat()
+        #expect(await Wait.until(timeout: .seconds(60)) { model.running == nil })
+        #expect(model.conversation == nil)
+        #expect(library.conversation(first)?.turns.last?.answer == "half of it")
+        #expect(library.conversation(first)?.turns.last?.failure?.hasPrefix("Stopped") == true)
+        model.newChat()
+        await library.settle()
+        clock.date = clock.date.addingTimeInterval(400 * 86_400)
+        await library.clean()
+        #expect(library.conversations.map(\.id) == [first], "the other window's")
+        library.closed(first)
+        await library.clean()
+        #expect(library.conversations.isEmpty)
     }
 
     @Test func theCleanUpRunsOnceADayAndLeavesOpenConversations() async throws {

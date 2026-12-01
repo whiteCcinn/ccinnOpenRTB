@@ -56,6 +56,14 @@ public struct CLIDetector: Sendable {
         self.run = run
     }
 
+    /// The same, asking right before every program whether it may be started: one that may not is as if it could not be.
+    public func permitted(by permit: @escaping @Sendable () async -> Bool) -> CLIDetector {
+        CLIDetector(home: home, shell: shell, appEnvironment: appEnvironment) { [run] command, limits in
+            guard await permit() else { return (CLIOutcome(end: .notStarted("the search was ended"), outputBytes: 0, errorText: ""), "") }
+            return await run(command, limits)
+        }
+    }
+
     /// The shell of the user's account (not `$SHELL`, which a parent process may have changed).
     public static func userShell() -> String {
         guard let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell else { return "/bin/zsh" }

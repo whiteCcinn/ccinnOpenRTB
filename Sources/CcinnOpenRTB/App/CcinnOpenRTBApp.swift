@@ -20,9 +20,26 @@ struct CcinnOpenRTBApp: App {
             UpdateCommands()
         }
 
+        AgentWindowScene()
         NetworkWindowScene()
         SettingsScene()
         SoftwareUpdateScene()
+    }
+}
+
+/// The main windows that are opened for coding agents, one for each request: not with ⌘N, which opens the user's own.
+struct AgentWindowScene: Scene {
+    /// With the main windows' beginning: it is one.
+    nonisolated static let windowID = "main-agent"
+
+    var body: some Scene {
+        WindowGroup("CcinnOpenRTB", id: Self.windowID, for: UUID.self) { request in
+            MainWindowContent()
+                .environment(\.agentWindowRequest, request.wrappedValue)
+        }
+        .defaultSize(width: 1500, height: 940)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .commandsRemoved()
     }
 }
 
@@ -43,6 +60,9 @@ private struct MainWindowContent: View {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// What still runs when the app quits.
+    var commands = CLIRunningCommands.shared
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
     }
@@ -53,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         UpdateController.shared.scheduleAutomaticCheck()
     }
+
+    /// At once: a command that is asked to end would outlive the app, which is not there to end it after a while.
+    func applicationWillTerminate(_ notification: Notification) { commands.endAll() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

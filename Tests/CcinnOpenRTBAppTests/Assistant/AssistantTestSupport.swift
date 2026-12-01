@@ -60,6 +60,13 @@ final class AssistantHarness {
         private let list = OSAllocatedUnfairLock(initialState: [String]())
         var executables: [String] { list.withLock { $0 } }
         func add(_ path: String) { list.withLock { $0.append(path) } }
+
+        private let holds = OSAllocatedUnfairLock(initialState: false)
+        /// Programs that run do not end.
+        func hold(_ holds: Bool = true) { self.holds.withLock { $0 = holds } }
+        func waitWhileHeld() async {
+            while holds.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+        }
     }
 
     /// - Parameter version: what the command says to `--version`; `nil`: there is no command.
@@ -81,6 +88,7 @@ final class AssistantHarness {
         // The login shell and `--version`, answered without starting anything.
         let detector = CLIDetector(home: folder.path, shell: "/bin/zsh", appEnvironment: [:]) { command, _ in
             programs.add(command.executable)
+            await programs.waitWhileHeld()
             let text = command.arguments == ["--version"] ? version ?? "" : "\nccinn-a5d1c0e8:env\nPATH=\(bin.path)\0\nccinn-a5d1c0e8:end\n"
             return (CLIOutcome(end: .exited(0), outputBytes: 0, errorText: ""), text)
         }

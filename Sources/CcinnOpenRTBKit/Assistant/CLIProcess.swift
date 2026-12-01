@@ -73,15 +73,28 @@ public final class CLIRunningCommands: @unchecked Sendable {
 
     private let lock = NSLock()
     private var running: [ObjectIdentifier: CLIProcess] = [:]
+    private var hasEnded = false
 
     public init() {}
 
-    func add(_ process: CLIProcess) { lock.withLock { running[ObjectIdentifier(process)] = process } }
+    /// A command that started as the app quits ends at once, too.
+    func add(_ process: CLIProcess) {
+        let isLate = lock.withLock {
+            running[ObjectIdentifier(process)] = process
+            return hasEnded
+        }
+        if isLate { process.kill() }
+    }
+
     func remove(_ process: CLIProcess) { lock.withLock { running[ObjectIdentifier(process)] = nil } }
 
-    /// Ends every command and its group, now.
+    /// Ends every command and its group, now, and what still starts: the app quits.
     public func endAll() {
-        for process in lock.withLock({ Array(running.values) }) { process.kill() }
+        let commands = lock.withLock {
+            hasEnded = true
+            return Array(running.values)
+        }
+        for process in commands { process.kill() }
     }
 }
 

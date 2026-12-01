@@ -33,8 +33,8 @@ final class AgentSessions {
     private var marked: Set<String> = []
     @ObservationIgnored private var lastNumber = 0
     @ObservationIgnored private var uses = 0
-    /// Opens another main window (`openWindow`, as the last main window had it).
-    @ObservationIgnored var openWindow: (@MainActor () -> Void)?
+    /// Opens a window for the request with this id (`openWindow`, as the last main window had it).
+    @ObservationIgnored var openWindow: (@MainActor (UUID) -> Void)?
     /// Windows asked for that have not come up, and who waits for them.
     @ObservationIgnored private var awaited: [(id: UUID, waiter: CheckedContinuation<Entry?, Never>)] = []
 
@@ -43,18 +43,18 @@ final class AgentSessions {
     // MARK: Windows
 
     /// A main window appeared.
-    func register(_ session: AdSession) {
+    /// - Parameter request: what it was opened for; `nil`: the user opened it, and no agent gets it by waiting for one.
+    func register(_ session: AdSession, for request: UUID? = nil) {
         guard entry(of: session) == nil else { return }
         prune()
-        // A window nothing was put into yet is the one that was asked for.
-        let isAwaited = !awaited.isEmpty && session.responseText.isEmpty && session.requestText.isEmpty
+        let index = request.flatMap { id in awaited.firstIndex { $0.id == id } }
         lastNumber &+= 1
         uses &+= 1
-        let entry = Entry(id: "S\(lastNumber)", session: session, isAgentWindow: isAwaited, lastUsed: uses)
+        let entry = Entry(id: "S\(lastNumber)", session: session, isAgentWindow: index != nil, lastUsed: uses)
         entries.append(entry)
-        guard isAwaited else { return }
+        guard let index else { return }
         marked.insert(entry.id)
-        awaited.removeFirst().waiter.resume(returning: entry)
+        awaited.remove(at: index).waiter.resume(returning: entry)
     }
 
     func unregister(_ session: AdSession) {
@@ -63,8 +63,8 @@ final class AgentSessions {
     }
 
     /// The window the session is shown in. A view learns its window before it appears: that registers it too.
-    func show(_ session: AdSession, in window: NSWindow?) {
-        if window != nil { register(session) }
+    func show(_ session: AdSession, in window: NSWindow?, for request: UUID? = nil) {
+        if window != nil { register(session, for: request) }
         entry(of: session)?.window = window
     }
 
@@ -96,7 +96,7 @@ final class AgentSessions {
         defer { timer.cancel() }
         return await withCheckedContinuation { waiter in
             awaited.append((id, waiter))
-            openWindow()
+            openWindow(id)
         }
     }
 
@@ -129,17 +129,23 @@ extension View {
     func knownToAgents(_ session: AdSession) -> some View { modifier(KnownToAgents(session: session)) }
 }
 
+extension EnvironmentValues {
+    /// What the window was opened for by an agent (`AgentWindowScene`); `nil`: it is the user's own.
+    @Entry var agentWindowRequest: UUID?
+}
+
 private struct KnownToAgents: ViewModifier {
     let session: AdSession
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.agentWindowRequest) private var request
 
     func body(content: Content) -> some View {
         content
-            .background(WindowReader(session: session))
+            .background(WindowReader(session: session, request: request))
             .onAppear {
                 let open = openWindow
-                AgentSessions.shared.openWindow = { open(id: "main") }
-                AgentSessions.shared.register(session)
+                AgentSessions.shared.openWindow = { open(id: AgentWindowScene.windowID, value: $0) }
+                AgentSessions.shared.register(session, for: request)
                 AgentBridge.shared.startIfAllowed()
             }
             .onDisappear { AgentSessions.shared.unregister(session) }
@@ -149,16 +155,19 @@ private struct KnownToAgents: ViewModifier {
 /// Tells the registry the window a session is in, and when it is used.
 private struct WindowReader: NSViewRepresentable {
     let session: AdSession
+    let request: UUID?
 
-    func makeNSView(context: Context) -> ReaderView { ReaderView(session: session) }
+    func makeNSView(context: Context) -> ReaderView { ReaderView(session: session, request: request) }
     func updateNSView(_ view: ReaderView, context: Context) {}
 
     final class ReaderView: NSView {
         private weak var session: AdSession?
+        private let request: UUID?
         private var observer: (any NSObjectProtocol)?
 
-        init(session: AdSession) {
+        init(session: AdSession, request: UUID?) {
             self.session = session
+            self.request = request
             super.init(frame: .zero)
         }
 
@@ -172,7 +181,7 @@ private struct WindowReader: NSViewRepresentable {
             if let observer { NotificationCenter.default.removeObserver(observer) }
             observer = nil
             guard let session else { return }
-            AgentSessions.shared.show(session, in: window)
+            AgentSessions.shared.show(session, in: window, for: request)
             guard let window else { return }
             observer = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
