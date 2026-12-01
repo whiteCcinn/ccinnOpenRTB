@@ -33,18 +33,10 @@ struct RecordButtons: View {
                 .popover(item: $recorder.reviewed, arrowEdge: .bottom) { recording in
                     RecordingReview(recording: recording, recorder: recorder).id(recording.id)
                 }
-            Menu {
-                RecordMenuItems(recorder: recorder)
-            } label: {
-                Image(systemName: "chevron.down").imageScale(.small)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Recording and screenshots")
-            .accessibilityLabel("Recording options")
-            .popover(isPresented: showsProblem, arrowEdge: .bottom) { RecordingProblem(recorder: recorder) }
+            // While recording the header's room is the time's; the menu bar has the screenshots.
+            if recorder.phase != .recording { RecordMenu(recorder: recorder) }
         }
+        .popover(isPresented: showsProblem, arrowEdge: .bottom) { RecordingProblem(recorder: recorder) }
     }
 
     private var showsProblem: Binding<Bool> {
@@ -78,6 +70,23 @@ private struct RecordButton: View {
     }
 
     private var isRecording: Bool { recorder.phase == .recording }
+}
+
+private struct RecordMenu: View {
+    let recorder: AdRecorder
+
+    var body: some View {
+        Menu {
+            RecordMenuItems(recorder: recorder)
+        } label: {
+            Image(systemName: "chevron.down").imageScale(.small)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Recording and screenshots")
+        .accessibilityLabel("Recording options")
+    }
 }
 
 /// The header's menu.
