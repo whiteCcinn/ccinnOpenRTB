@@ -457,6 +457,7 @@ final class AdSession: AdRenderingHost {
     func render() {
         startGeneration()
         guard let candidate = selectedCandidate else {
+            monitor.mark(.render, label: "Render · no bid")
             switch parsed.kind {
             case .bidResponse: phase = .noBid(reason: parsed.noBidReason)
             case let .invalid(reason): phase = .failed(reason)
@@ -469,6 +470,7 @@ final class AdSession: AdRenderingHost {
         let token = generation
         phase = .preparing("Preparing…")
         beginPlay(candidate, input: input)
+        monitor.mark(.render, label: "Render · bid \(candidate.id) · \(device.name)" + replaySuffix)
         log("render bid \(candidate.id) on \(device.name)" + replaySuffix, origin: "simulator", outcome: .fired(requests: 0))
         renderTask = Task { [weak self] in await self?.prepare(candidate, input: input, token: token) }
     }
@@ -477,6 +479,7 @@ final class AdSession: AdRenderingHost {
     func reset() {
         startGeneration()
         phase = .idle
+        monitor.mark(.reset, label: "Reset")
         log("reset", origin: "simulator", outcome: .fired(requests: 0))
     }
 
@@ -489,6 +492,7 @@ final class AdSession: AdRenderingHost {
         phase = .lost(reason)
         renderInput = parsed
         beginPlay(candidate, input: parsed)
+        monitor.mark(.loss, label: "Lose · bid \(candidate.id) (\(reason.title))" + replaySuffix)
         log("lose bid \(candidate.id) (\(reason.title))" + replaySuffix, origin: "simulator", outcome: .fired(requests: 0))
         deliver([.loss(reason: reason.code)], origin: "manual")
     }

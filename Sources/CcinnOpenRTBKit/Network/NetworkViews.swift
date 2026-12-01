@@ -34,6 +34,13 @@ public struct NetworkFilter: Sendable, Hashable {
         matches(entry, words: words)
     }
 
+    /// `matches` for many entries: the text is split once.
+    func predicate() -> (NetworkEntry) -> Bool {
+        guard isActive else { return { _ in true } }
+        let words = words
+        return { matches($0, words: words) }
+    }
+
     private func matches(_ entry: NetworkEntry, words: [String]) -> Bool {
         if !categories.isEmpty, !categories.contains(entry.category) { return false }
         if !deliveries.isEmpty, !deliveries.contains(entry.delivery) { return false }
