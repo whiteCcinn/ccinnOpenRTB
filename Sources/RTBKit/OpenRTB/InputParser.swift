@@ -115,7 +115,8 @@ public enum InputParser {
         case .bidResponse: guard parsed.issues.contains(where: { $0.code == "openrtb.response.seatbid.missing" }) else { return }
         default: return
         }
-        let found = InputRecoveryScan.run(document, in: pasted)
+        let isBroken = parsed.issues.contains { $0.code == "input.json.invalid" || $0.code == "input.json.depth" }
+        let found = InputRecoveryScan.run(document, in: pasted, isJSON: !isBroken)
         parsed.recoveries = found.recoveries
         guard let broken = found.brokenJSON, document.text.first != "{", document.text.first != "[" else { return }
         let start = TextPosition(offset: broken.start, in: pasted)

@@ -15,7 +15,7 @@ struct InputRecoveryScan {
     /// JSON in strings (and escaped text) is followed this deep.
     static let maxEmbedding = 3
     /// Bytes read again: a multiple of the input, and an amount small inputs never use up.
-    static let budgetFactor = 8
+    static let budgetFactor = 4
     static let baseBudget = 4 << 20
 
     private let pasted: String
@@ -23,15 +23,20 @@ struct InputRecoveryScan {
     private var nodes = Self.maxNodes
     private var offersTried = 0
     private var result = Result()
-    private var broken: (start: Int, failure: JSONSyntaxScan.Failure, trail: SourceTrail)?
+    private var broken: (start: Int, end: Int, bytes: [UInt8], trail: SourceTrail)?
 
     /// - Parameters:
     ///   - document: the document the input was read as.
     ///   - pasted: the text it came from; positions are in it.
-    static func run(_ document: InputDocument, in pasted: String) -> Result {
+    ///   - isJSON: `false` when it is known not to parse.
+    static func run(_ document: InputDocument, in pasted: String, isJSON: Bool = true) -> Result {
         let bytes = Array(document.text.utf8)
         var scan = InputRecoveryScan(pasted: pasted, budget: bytes.count * budgetFactor + baseBudget)
-        scan.document(bytes, trail: document.trail, pointer: "", depth: 0)
+        if isJSON {
+            scan.document(bytes, trail: document.trail, pointer: "", depth: 0)
+        } else {
+            scan.text(bytes, trail: document.trail, depth: 0)
+        }
         scan.placeBrokenJSON()
         return scan.result
     }
@@ -206,10 +211,10 @@ struct InputRecoveryScan {
         guard next < bytes.count else { return nil }
         switch bytes[next] {
         case UInt8(ascii: "\""):
-            let report = bytes.withUnsafeBytes { JSONSyntaxScan.run($0, from: index, allowsTextAfter: true) }
+            let report = bytes.withUnsafeBytes { JSONSyntaxScan.run($0, from: index, allowsTextAfter: true, explains: false) }
             _ = charge(report.end - index)
             if let failure = report.failure {
-                note(failure, from: index, trail: trail)
+                note(brokenFrom: index, to: failure.offset, in: bytes, trail: trail)
                 return nil
             }
             let object = Array(bytes[index..<report.end])
@@ -230,9 +235,9 @@ struct InputRecoveryScan {
     }
 
     /// Keeps the broken object that was read the furthest: the one the user meant.
-    private mutating func note(_ failure: JSONSyntaxScan.Failure, from start: Int, trail: SourceTrail) {
-        guard failure.offset - start > (broken.map { $0.failure.offset - $0.start } ?? Self.minBrokenLength) else { return }
-        broken = (start, failure, trail)
+    private mutating func note(brokenFrom start: Int, to end: Int, in bytes: [UInt8], trail: SourceTrail) {
+        guard end - start > (broken.map { $0.end - $0.start } ?? Self.minBrokenLength) else { return }
+        broken = (start, end, bytes, trail)
     }
 
     /// `{ "x` in prose is not an object someone meant.
@@ -240,8 +245,9 @@ struct InputRecoveryScan {
 
     private mutating func placeBrokenJSON() {
         guard let broken, let start = broken.trail.offset(broken.start, in: pasted),
-              let end = broken.trail.offset(broken.failure.offset, in: pasted) else { return }
-        result.brokenJSON = (start, JSONSyntaxScan.Failure(offset: end, detail: broken.failure.detail, pointer: broken.failure.pointer))
+              let end = broken.trail.offset(broken.end, in: pasted),
+              let failure = broken.bytes.withUnsafeBytes({ JSONSyntaxScan.run($0, from: broken.start, allowsTextAfter: true).failure }) else { return }
+        result.brokenJSON = (start, JSONSyntaxScan.Failure(offset: end, detail: failure.detail, pointer: failure.pointer))
     }
 
     private static func startsVAST(_ bytes: [UInt8], at index: Int) -> Bool {

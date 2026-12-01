@@ -34,10 +34,11 @@ enum JSONSyntaxScan {
     static let trailingCommaLimit = 20
 
     /// Reads one JSON value from byte `start`. With `allowsTextAfter`, what follows it is not read (a log line);
-    /// otherwise only white space may follow.
-    static func run(_ bytes: UnsafeRawBufferPointer, from start: Int = 0, allowsTextAfter: Bool = false,
+    /// otherwise only white space may follow. Without `explains`, a failure is only its offset (cheap to try again and
+    /// again).
+    static func run(_ bytes: UnsafeRawBufferPointer, from start: Int = 0, allowsTextAfter: Bool = false, explains: Bool = true,
                     depthLimit: Int = JSONValue.maxNestingDepth) -> Report {
-        var scanner = Scanner(bytes: bytes, position: max(0, start), depthLimit: depthLimit)
+        var scanner = Scanner(bytes: bytes, position: max(0, start), depthLimit: depthLimit, explains: explains)
         return scanner.run(allowsTextAfter: allowsTextAfter)
     }
 
@@ -80,6 +81,7 @@ enum JSONSyntaxScan {
         let bytes: UnsafeRawBufferPointer
         var position: Int
         let depthLimit: Int
+        let explains: Bool
         var open: [Container] = []
         var report = Report()
         /// The last comma, until a value or a member name follows it.
@@ -87,10 +89,11 @@ enum JSONSyntaxScan {
         /// The value just read was a string (its quotes may be the mistake).
         var lastValueWasString = false
 
-        init(bytes: UnsafeRawBufferPointer, position: Int, depthLimit: Int) {
+        init(bytes: UnsafeRawBufferPointer, position: Int, depthLimit: Int, explains: Bool) {
             self.bytes = bytes
             self.position = position
             self.depthLimit = depthLimit
+            self.explains = explains
             open.reserveCapacity(min(max(depthLimit, 0), 256))
         }
 
@@ -110,7 +113,7 @@ enum JSONSyntaxScan {
             report.end = min(position, bytes.count)
             if report.failure == nil, !allowsTextAfter {
                 skipWhitespace()
-                if position < bytes.count { fail(at: position, textAfterDocument()) }
+                if position < bytes.count { fail(at: position) { $0.textAfterDocument() } }
             }
             return report
         }
@@ -162,10 +165,12 @@ enum JSONSyntaxScan {
             }
             if byte == container.closing { return close(container) }
             if byte == .closingBrace || byte == .closingBracket {
-                let opened = TextPosition(offset: container.opened, in: bytes)
-                return fail(at: position, "found \(found()) where \(container.closingName) closes the \(container.noun) opened at \(opened)")
+                return fail(at: position) {
+                    "found \($0.found()) where \(container.closingName) closes the \(container.noun) opened at "
+                        + TextPosition(offset: container.opened, in: $0.bytes).description
+                }
             }
-            return failUnexpected("`,` or \(container.closingName) after the value", quotesMayBeWrong: lastValueWasString)
+            return failUnexpected(container.isObject ? "`,` or `}` after the value" : "`,` or `]` after the value", quotesMayBeWrong: lastValueWasString)
         }
 
         private mutating func value(allowsEnd: Bool) -> Expectation? {
@@ -173,7 +178,7 @@ enum JSONSyntaxScan {
             switch byte {
             case .openingBrace, .openingBracket:
                 guard open.count < depthLimit else {
-                    return fail(at: position, "nested deeper than \(depthLimit) levels of arrays and objects")
+                    return fail(at: position) { "nested deeper than \($0.depthLimit) levels of arrays and objects" }
                 }
                 pendingComma = nil
                 open.append(Container(isObject: byte == .openingBrace, opened: position))
@@ -198,7 +203,7 @@ enum JSONSyntaxScan {
         private mutating func close(_ container: Container) -> Expectation {
             if let comma = pendingComma {
                 report.trailingCommaCount += 1
-                if report.trailingCommas.count < JSONSyntaxScan.trailingCommaLimit {
+                if explains, report.trailingCommas.count < JSONSyntaxScan.trailingCommaLimit {
                     report.trailingCommas.append(TrailingComma(offset: comma, bracket: container.isObject ? "}" : "]",
                                                                pointer: pointer(to: open.dropLast())))
                 }
@@ -233,7 +238,7 @@ enum JSONSyntaxScan {
                     return true
                 }
                 if byte < 0x20 {
-                    fail(at: index, "\(Self.controlName(byte)) inside a string must be written `\(Self.controlEscape(byte))`")
+                    fail(at: index) { _ in "\(Self.controlName(byte)) inside a string must be written `\(Self.controlEscape(byte))`" }
                     return false
                 }
                 guard byte == .backslash else {
@@ -243,14 +248,14 @@ enum JSONSyntaxScan {
                 guard let next = escapeEnd(at: index) else { return false }
                 index = next
             }
-            fail(at: bytes.count, "the text ends inside the string that starts at \(TextPosition(offset: opened, in: bytes))")
+            fail(at: bytes.count) { "the text ends inside the string that starts at \(TextPosition(offset: opened, in: $0.bytes))" }
             return false
         }
 
         /// After the escape at `index` (a backslash); `nil` after a failure.
         private mutating func escapeEnd(at index: Int) -> Int? {
             guard index + 1 < bytes.count else {
-                fail(at: bytes.count, "the text ends inside a string, after a backslash")
+                fail(at: bytes.count) { _ in "the text ends inside a string, after a backslash" }
                 return nil
             }
             switch bytes[index + 1] {
@@ -258,12 +263,12 @@ enum JSONSyntaxScan {
                 return index + 2
             case UInt8(ascii: "u"):
                 guard let unit = hexUnit(at: index + 2) else {
-                    fail(at: index, "`\\u` takes four hexadecimal digits")
+                    fail(at: index) { _ in "`\\u` takes four hexadecimal digits" }
                     return nil
                 }
                 return surrogateEnd(of: unit, at: index)
             default:
-                fail(at: index, "`\\\(scalarName(at: index + 1))` is not a JSON escape")
+                fail(at: index) { "`\\\($0.scalarName(at: index + 1))` is not a JSON escape" }
                 return nil
             }
         }
@@ -274,12 +279,12 @@ enum JSONSyntaxScan {
             case 0xD800...0xDBFF:
                 guard index + 7 < bytes.count, bytes[index + 6] == .backslash, bytes[index + 7] == UInt8(ascii: "u"),
                       let low = hexUnit(at: index + 8), (0xDC00...0xDFFF).contains(low) else {
-                    fail(at: index, "half of a surrogate pair: the `\\u` escape of its other half must follow")
+                    fail(at: index) { _ in "half of a surrogate pair: the `\\u` escape of its other half must follow" }
                     return nil
                 }
                 return index + 12
             case 0xDC00...0xDFFF:
-                fail(at: index, "the second half of a surrogate pair, without the first")
+                fail(at: index) { _ in "the second half of a surrogate pair, without the first" }
                 return nil
             default:
                 return index + 6
@@ -329,8 +334,8 @@ enum JSONSyntaxScan {
             return index
         }
 
-        private mutating func failNumber(at offset: Int, _ detail: String) -> Bool {
-            fail(at: offset, detail)
+        private mutating func failNumber(at offset: Int, _ detail: StaticString) -> Bool {
+            fail(at: offset) { _ in "\(detail)" }
             return false
         }
 
@@ -347,29 +352,30 @@ enum JSONSyntaxScan {
 
         /// Always `nil`: no further step.
         @discardableResult
-        private mutating func fail(at offset: Int, _ detail: String) -> Expectation? {
+        private mutating func fail(at offset: Int, _ detail: (Scanner) -> String) -> Expectation? {
+            let detail = explains ? detail(self) : ""
             position = min(offset, bytes.count)
-            report.failure = Failure(offset: position, detail: detail, pointer: pointer(to: open[...]))
+            report.failure = Failure(offset: position, detail: detail, pointer: explains ? pointer(to: open[...]) : "")
             return nil
         }
 
-        private mutating func failUnexpected(_ expected: String, quotesMayBeWrong: Bool = false) -> Expectation? {
-            var detail = "expected \(expected), found \(found())"
-            if let hint = hint() {
-                detail += "; " + hint
-            } else if quotesMayBeWrong {
-                detail += "; a `\"` inside the string before it must be written `\\\"`"
+        private mutating func failUnexpected(_ expected: StaticString, quotesMayBeWrong: Bool = false) -> Expectation? {
+            fail(at: position) { scanner in
+                let detail = "expected \(expected), found \(scanner.found())"
+                if let hint = scanner.hint() { return detail + "; " + hint }
+                return quotesMayBeWrong ? detail + "; a `\"` inside the string before it must be written `\\\"`" : detail
             }
-            return fail(at: position, detail)
         }
 
         private mutating func failAtEnd() {
             guard let container = open.last else {
-                fail(at: bytes.count, "there is no JSON value")
+                fail(at: bytes.count) { _ in "there is no JSON value" }
                 return
             }
-            let opened = TextPosition(offset: container.opened, in: bytes)
-            fail(at: bytes.count, "the text ends before \(container.closingName) closes the \(container.noun) opened at \(opened)")
+            fail(at: bytes.count) {
+                "the text ends before \(container.closingName) closes the \(container.noun) opened at "
+                    + TextPosition(offset: container.opened, in: $0.bytes).description
+            }
         }
 
         private func textAfterDocument() -> String {
