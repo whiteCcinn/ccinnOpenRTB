@@ -61,7 +61,6 @@ struct BackFromAJumpTests {
         scroll.hosting.takesFirstClick = true
         session.navigate(to: jump.url, trigger: "mraid.open", source: "creative")
         try #require(session.foreground != nil)
-        try await Task.sleep(for: .milliseconds(600))
 
         // Where the control is drawn, in device points.
         let layout = session.layout, safe = layout.safeArea
@@ -76,7 +75,12 @@ struct BackFromAJumpTests {
         let document = scroll.hosting
         let inWindow = document.convert(document.isFlipped ? scaled : NSPoint(x: scaled.x, y: document.bounds.height - scaled.y), to: nil)
         #expect(scroll.appliedScale < 1, "Fit")
-        window.click(x: inWindow.x, y: Self.window.height - inWindow.y)
-        #expect(await Wait.until(timeout: .seconds(20)) { session.foreground == nil }, "\(jump.testDescription) at \(scroll.appliedScale)")
+        // The screen slides in (0.25 s, longer on a busy runner): until it is there, a click is not on the control.
+        for _ in 0..<40 where session.foreground != nil {
+            try await Task.sleep(for: .milliseconds(400))
+            window.click(x: inWindow.x, y: Self.window.height - inWindow.y)
+            _ = await Wait.until(timeout: .milliseconds(300)) { session.foreground == nil }
+        }
+        #expect(session.foreground == nil, "\(jump.testDescription) at \(scroll.appliedScale)")
     }
 }

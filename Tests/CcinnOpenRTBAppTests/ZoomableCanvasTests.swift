@@ -57,7 +57,9 @@ struct ZoomableCanvasTests {
         let window = ClickWindow(ZoomableCanvas(contentSize: Self.contentSize, zoom: .constant(zoom), onMagnification: { reported = $0 }) { content }, size: size)
         defer { window.close() }
         let root = try #require(window.window.contentView)
-        try #require(await Wait.until(timeout: .seconds(60)) { reported != nil && !web.isLoading })
+        try #require(await Wait.until(timeout: .seconds(60)) {
+            reported != nil && !web.isLoading && web.window != nil && probe.window != nil && Self.find(CanvasScrollView.self, in: root) != nil
+        })
         try await Task.sleep(for: .milliseconds(300))
         let scroll = try #require(Self.find(CanvasScrollView.self, in: root))
         let document = try #require(scroll.documentView)
@@ -73,8 +75,13 @@ struct ZoomableCanvasTests {
             document.scrollToVisible(NSRect(x: target.x - 30, y: target.y - 30, width: 60, height: 60))
             try? await Task.sleep(for: .milliseconds(60))
             let inWindow = document.convert(target, to: nil)
-            window.click(x: inWindow.x, y: size.height - inWindow.y)
-            try? await Task.sleep(for: .milliseconds(100))
+            // A press the runner stalled on is no tap to SwiftUI (`ClickWindow.certainTap`): sent again when nothing came of it.
+            for _ in 0..<5 {
+                let before = [hits.button, hits.tap, probe.clicks.count]
+                let took = window.click(x: inWindow.x, y: size.height - inWindow.y)
+                try? await Task.sleep(for: .milliseconds(100))
+                if took < ClickWindow.certainTap || before != [hits.button, hits.tap, probe.clicks.count] { return }
+            }
         }
         // The middle and just inside two corners, then just outside each side.
         for (x, y) in [(109, 125), (97, 118), (121, 132)] as [(CGFloat, CGFloat)] { await click(x, y) }
