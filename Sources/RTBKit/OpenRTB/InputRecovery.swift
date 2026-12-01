@@ -43,6 +43,15 @@ public struct InputRecovery: Sendable, Hashable, Identifiable {
         }
     }
 
+    /// "bid responses".
+    public var pluralNoun: String {
+        switch content {
+        case .bidResponse, .bid, .vast, .bidRequest: noun + "s"
+        case .seatBid: "seats' bids"
+        case .native, .html: "pieces of " + noun
+        }
+    }
+
     /// "a bid response".
     public var phrase: String {
         switch content {

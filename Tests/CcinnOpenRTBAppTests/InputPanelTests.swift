@@ -271,6 +271,24 @@ struct InputPanelTests {
         #expect(SampleCard.featured.count == 3 && SampleCard.featured.allSatisfy { ids.contains($0.id) })
     }
 
+    @Test func theOffersAreIntroducedInPlainWords() throws {
+        func lead(_ text: String) -> String { RecoveryWords.lead(InputParser.parse(text).recoveries) }
+        let response = InputTexts.response(InputTexts.bid("b1"))
+        #expect(lead(#"{"data":"# + response + "}") == "This is not a bid response itself, but a bid response is in it.")
+        #expect(lead("[\(response),\(response)]").hasPrefix("2 bid responses were found"))
+        #expect(lead(#"{"request":{"imp":[{"id":"1"}]},"response":"# + response + "}").hasPrefix("2 things were found"))
+        #expect(lead(InputTexts.bid("b1")).contains("a bid on its own"))
+        #expect(lead(#"{"bid":["# + InputTexts.bid("b1") + "]}").contains("one member of seatbid"))
+        #expect(lead(#"{"imp":[{"id":"1"}]}"#).contains("bid request"))
+        #expect(lead("adm=" + InputTexts.vast).contains("a VAST document is in it") && lead("") == "")
+        let wrong = try #require(InputParser.parse(InputTexts.response(InputTexts.bid("b", mtype: 2, adm: "<p>x</p>"))).candidates.first)
+        #expect(MarkupMismatch.says(wrong, kind: .bidResponse(.v2("2.6"))) == "mtype 2 says it is a video")
+        var other = wrong
+        other.markupType = nil
+        #expect(MarkupMismatch.sentence(other, kind: .bidResponse(.v2("2.6"))) == "Its impression says it is a video")
+        #expect(MarkupMismatch.sentence(other, kind: .bidResponse(.v3("3.0"))) == "Its AdCOM media says it is a video")
+    }
+
     // MARK: Pictures
 
     /// The panel as it is, light and dark, for looking at it: `CCINN_INPUT_SNAPSHOTS=<dir>`.
@@ -372,6 +390,7 @@ struct BidListModelTests {
 
     @Test func markupWithoutABidHasNoPrice() {
         #expect(model(InputTexts.vast).groups.first?.rows.first?.price == nil)
+        #expect(model(InputTexts.vast).groups.first?.rows.first?.bidID == "pasted without a bid")
         #expect(model(InputTexts.vast).groups.first?.title == "No impression")
         #expect(model("").count == 0)
     }

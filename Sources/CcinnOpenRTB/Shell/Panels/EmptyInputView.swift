@@ -95,7 +95,7 @@ private struct SampleCardView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
             .padding(12)
             .background(Theme.accent.opacity(isHovered ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius, style: .continuous))
             .overlay {

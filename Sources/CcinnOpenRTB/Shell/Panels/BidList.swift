@@ -79,6 +79,7 @@ struct BidList: View {
                         BidRowView(row: row)
                             .font(.callout)
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
+                            .listRowSeparator(.hidden)
                             .tag(row.id)
                     }
                 } header: {

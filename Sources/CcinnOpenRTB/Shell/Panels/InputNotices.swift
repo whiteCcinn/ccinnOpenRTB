@@ -59,11 +59,12 @@ private struct NoticeRow<Actions: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(tint.opacity(0.08))
         .overlay(alignment: .bottom) { Divider() }
+        .layoutPriority(1)
         .accessibilityElement(children: .contain)
     }
 }
 
-/// "A bid response was found inside this input": the choices, in the order found.
+/// "A bid response is in it": the choices, in the order found.
 private struct RecoveryOffers: View {
     let session: AdSession
     let workspace: InputWorkspace
@@ -71,35 +72,41 @@ private struct RecoveryOffers: View {
 
     var body: some View {
         let offers = session.parsed.recoveries
-        VStack(spacing: 0) {
-            ForEach(Array(offers.prefix(Self.shownCount).enumerated()), id: \.element.id) { index, offer in
-                NoticeRow(symbol: "doc.text.magnifyingglass", tint: .accentColor, text: index == 0 ? lead(offers) : Self.sentence(offer)) {
-                    RecoveryButton(session: session, offer: offer, isProminent: index == 0)
-                    Button("Show") { workspace.show(offer.position, in: session) }
-                        .help("Puts the caret where it starts")
-                    if index == Self.shownCount - 1 || index == offers.count - 1, offers.count > Self.shownCount {
-                        RecoveryMenu(title: "\(offers.count - Self.shownCount) More", session: session, offers: Array(offers.dropFirst(Self.shownCount)))
+        NoticeRow(symbol: "doc.text.magnifyingglass", tint: .accentColor, text: RecoveryWords.lead(offers)) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(offers.prefix(Self.shownCount).enumerated()), id: \.element.id) { index, offer in
+                    HStack(spacing: 8) {
+                        RecoveryButton(session: session, offer: offer, isProminent: offers.count == 1)
+                        if !offer.place.isEmpty {
+                            Button("Show") { workspace.show(offer.position, in: session) }
+                                .help("Puts the caret where it starts")
+                        }
+                        if index == Self.shownCount - 1, offers.count > Self.shownCount {
+                            RecoveryMenu(title: "\(offers.count - Self.shownCount) More", session: session, offers: Array(offers.dropFirst(Self.shownCount)))
+                        }
                     }
                 }
             }
         }
     }
+}
 
-    private func lead(_ offers: [InputRecovery]) -> String {
+/// What the offers are introduced with (pure).
+enum RecoveryWords {
+    static func lead(_ offers: [InputRecovery]) -> String {
         guard let first = offers.first else { return "" }
-        guard !first.place.isEmpty else { return Self.sentence(first) }
-        let found = offers.filter { $0.content == first.content }.count
-        return found == 1 ? "This is not a bid response itself, but \(first.phrase) is in it."
-            : "\(found) were found in this input. Each can be read on its own; none is chosen for you."
-    }
-
-    private static func sentence(_ offer: InputRecovery) -> String {
-        switch offer.content {
-        case .bidRequest: return offer.place.isEmpty ? "This is a bid request; the Response field takes the response to it." : "A bid request is in it too."
-        case .bid where offer.place.isEmpty: return "This is a bid on its own, without the response around it."
-        case .seatBid where offer.place.isEmpty: return "This is one member of `seatbid`, without the response around it."
-        default: return "\(offer.phrase.capitalizedSentence) at \(offer.place)."
+        if first.place.isEmpty {
+            switch first.content {
+            case .bidRequest: return "This is a bid request. The Response field takes the response to it."
+            case .bid: return "This is a bid on its own, without the response around it."
+            case .seatBid: return "This is one member of seatbid, without the response around it."
+            case .bidResponse, .vast, .native, .html: break
+            }
         }
+        let kinds = Set(offers.map(\.content))
+        if kinds.count > 1 { return "\(offers.count) things were found in this input. Each can be used on its own; none is chosen for you." }
+        return offers.count == 1 ? "This is not a bid response itself, but \(first.phrase) is in it."
+            : "\(offers.count) \(first.pluralNoun) were found in this input. Each can be read on its own; none is chosen for you."
     }
 }
 
@@ -182,9 +189,9 @@ private struct MarkupMismatchNotice: View {
                 }
             } else {
                 NoticeRow(symbol: "exclamationmark.triangle.fill", tint: .orange,
-                          text: "\(MarkupMismatch.says(candidate, kind: session.parsed.kind).capitalizedSentence), but the markup is plainly \(apparent.title). It is rendered as the bid says: a device would not show the ad.") {
+                          text: "\(MarkupMismatch.sentence(candidate, kind: session.parsed.kind)), but the markup is plainly \(apparent.title). It is rendered as the bid says, which is what a device does.") {
                     Button("Render as \(apparent.title)") { session.render(as: apparent) }
-                    .help("For this bid and this input only. The response stays wrong: fix it at the bidder.")
+                    .help("For this bid and this input only; the response stays wrong. Renders now: in Real mode its trackers are sent.")
                 }
             }
         }
@@ -193,7 +200,7 @@ private struct MarkupMismatchNotice: View {
 
 /// The words for what a bid says it is (pure).
 enum MarkupMismatch {
-    /// "`mtype` 1 says it is a banner".
+    /// "mtype 1 says it is a banner".
     static func says(_ candidate: AdCandidate, kind: InputKind) -> String {
         let format = switch candidate.format {
         case .banner: "a banner"
@@ -201,14 +208,16 @@ enum MarkupMismatch {
         case .audio: "an audio ad"
         case .native: "a native ad"
         }
-        if let type = candidate.markupType { return "`mtype` \(type) says it is \(format)" }
+        if let type = candidate.markupType { return "mtype \(type) says it is \(format)" }
         if case .bidResponse(.v3) = kind { return "its AdCOM media says it is \(format)" }
         return "its impression says it is \(format)"
     }
-}
 
-private extension String {
-    var capitalizedSentence: String { prefix(1).uppercased() + dropFirst() }
+    /// The same to begin a sentence with; a member's name keeps its case.
+    static func sentence(_ candidate: AdCandidate, kind: InputKind) -> String {
+        let words = says(candidate, kind: kind)
+        return candidate.markupType == nil ? words.prefix(1).uppercased() + words.dropFirst() : words
+    }
 }
 
 extension AdSession {

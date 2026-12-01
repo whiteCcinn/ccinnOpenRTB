@@ -85,7 +85,7 @@ struct InspectorPane: View {
                     InputNotices(session: session, workspace: workspace)
                     if !session.issues.isEmpty { IssuesList(session: session, workspace: workspace) }
                 }
-                .frame(minHeight: 80, idealHeight: 180, maxHeight: 360)
+                .frame(minHeight: 64, idealHeight: 180, maxHeight: session.issues.isEmpty ? 120 : 360, alignment: .top)
             }
         }
     }

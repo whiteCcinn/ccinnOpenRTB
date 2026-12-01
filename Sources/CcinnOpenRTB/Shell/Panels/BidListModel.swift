@@ -24,7 +24,7 @@ struct BidListModel: Equatable {
             if let dealID { parts.append("deal \(dealID)") }
             if let reading { parts.append("read as \(reading.title)") }
             if let severity { parts.append("\(severity.rawValue)s") }
-            parts.append("bid \(bidID)")
+            parts.append(price == nil ? bidID : "bid \(bidID)")
             return parts.joined(separator: ", ")
         }
     }
@@ -71,7 +71,7 @@ struct BidListModel: Equatable {
         var format = InputSummary.formatTitle(candidate.format)
         if let size = candidate.size { format += " \(size.width)×\(size.height)" }
         return Row(id: candidate.id, price: isBid ? "\(InputSummary.price(candidate.price)) \(candidate.currency)" : nil, format: format,
-                   seat: nonBlank(candidate.seat), bidID: candidate.bidID.isEmpty ? candidate.id : candidate.bidID,
+                   seat: nonBlank(candidate.seat), bidID: isBid ? nonBlank(candidate.bidID) ?? candidate.id : "pasted without a bid",
                    dealID: nonBlank(candidate.dealID), severity: severity, reading: choices.readings[candidate.id])
     }
 
@@ -82,11 +82,11 @@ struct BidListModel: Equatable {
 
 extension BidListModel {
     static let rowHeight: CGFloat = 24
-    static let headerHeight: CGFloat = 20
-    static let maximumHeight: CGFloat = 156
+    static let headerHeight: CGFloat = 28
+    static let maximumHeight: CGFloat = 178
 
     /// The list's height: all of it when short, else enough to see that it scrolls.
     var listHeight: CGFloat {
-        min(Self.maximumHeight, CGFloat(count) * Self.rowHeight + CGFloat(groups.count) * Self.headerHeight + 8)
+        min(Self.maximumHeight, CGFloat(count) * Self.rowHeight + CGFloat(groups.count) * Self.headerHeight + 4)
     }
 }
