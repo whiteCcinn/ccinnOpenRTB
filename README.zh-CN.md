@@ -98,6 +98,11 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
   检查器的 **Markup** 视图会格式化显示所选出价的标记；替换 Exchange 宏之后设备实际收到的版本也可以查看，并可 **Copy**。Network 窗口和 Client 标签页也会格式化显示 JSON、XML 与 HTML 的请求体和响应体。
 - **也模拟 Exchange 的那一部分**：和 Exchange 一样（OpenRTB 2.6 §4.4），模拟器会在设备拿到出价的内嵌 `adm`（HTML、Native JSON 或 VAST XML）之前，替换其中的 `${AUCTION_*}` / `${OPENRTB_*}` 宏；VAST 的 `[MACROS]` 留给播放器，在每个监测请求触发时才填充。DSP 在竞价成功后返回的素材（`nurl` 响应、`display.curl`）按原样使用。
 - **选择出价**：所有 seat 下的全部出价按曝光位分组、按响应中的顺序列出：价格、格式、尺寸、seat，以及表示其最严重问题的圆点。也可以同时粘贴竞价请求，用来解析 Native 资源类型、曝光位尺寸与广告位，以及请求侧的宏。出价对应的曝光位决定广告单元：`imp.rwdd`（或 `imp.ext.is_rewarded_inventory`、`imp.ext.prebid.is_rewarded_inventory`；AdCOM `placement.reward`）表示激励，`imp.instl` 或 `video.plcmt` 为 3（AdCOM `display.instl`）表示插屏。
+- **说明这是哪种广告，并讲解它**：设备名称旁的标签会说出设备上的广告类型——"Rewarded video"、"Interstitial, HTML rich media (MRAID 3)"、"CTV instream pod of 2"——并随每次渲染更新。点击它可以查看针对这一条广告的讲解；固定后会一直打开。无出价、竞价失败以及无法展示的出价也用同样的方式讲解。
+  - **How you can tell（如何判断）**：每个事实都给出它在所粘贴 JSON 或标记中的确切路径与取值（`imp[0].rwdd = 1`、`<VAST version="4.2">`）；没有任何内容说明、因而只是假设的部分会单独列出。
+  - **What happens on the phone（手机上会发生什么）**：三到五步，使用这条广告自己的数字——5 秒后可跳过、15 秒时发放奖励、结束卡片、在这台设备上点击会打开什么。
+  - **When money changes hands（何时计费）**：价格、竞价成功通知、`burl`、曝光与可见曝光，与监测计划实际触发的一致；规范交由 Exchange 决定的地方会明确提示。
+  - **Words to know（术语）**：只列出这条广告用到的术语，并注明其在规范中的位置。
 - **像设备一样渲染**
   - HTML 与富媒体运行在带 MRAID 3.0 桥接的沙盒 Web 视图中。桥接调用都会被记录；点击和导航只会被记录，不会离开模拟器。`expand` 会铺满模拟屏幕，`resize` 会在应用之上按广告要求的位置绘制。旋转、折叠或跨屏时创意会继续运行：页面随之调整尺寸，MRAID 触发 `sizeChange`。页面看到的是模拟设备而不是 Mac：`screen`、`devicePixelRatio`、`navigator.platform`、语言、Android 上 Chrome 的 `userAgentData`，以及屏幕方向和 `orientationchange`（iOS 始终报告竖直时的屏幕尺寸，Android 会随之旋转）。
   - 像在设备上一样触摸。在手机、折叠屏和平板上，鼠标就是 HTML 创意和 HTML 伴随广告的一根手指，每个 frame 都是如此：它们能看到 `TouchEvent`、`ontouchstart`、值为 5 的 `navigator.maxTouchPoints`，`matchMedia('(pointer: coarse)')` 与 `(hover: none)` 也会给出手机上的结果，因此会走移动端的逻辑。
@@ -334,7 +339,7 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
 ## 快速开始
 
 1. 选择一个内置示例，或在右侧的 **Response** 编辑器中粘贴 OpenRTB 竞价响应、裸 `adm` 或 VAST 标签 URL。
-2. 选择设备、方向和广告位，左侧的模拟器会渲染所选出价。
+2. 选择设备、方向和广告位，左侧的模拟器会渲染所选出价；设备名称旁的标签说明这是哪种广告，点击它可以查看讲解。
 3. 按 **⌃⌘N**（或点击 **Network** 按钮）在广告下方显示 Network 日志，观察监测请求的触发。拖动 **Viewability** 滑块，或使用 **Fire** 按钮，触发更多事件。
 4. 可选：在 **Request** 中粘贴竞价请求，选择其他 seat 或出价，设置成交价或其他宏的取值。
 

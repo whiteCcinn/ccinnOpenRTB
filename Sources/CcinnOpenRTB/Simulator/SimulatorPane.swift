@@ -14,6 +14,7 @@ struct SimulatorPane: View {
         VStack(spacing: 0) {
             SimulatorHeader(session: session, magnification: session.canvasMagnification)
             Divider()
+            AdExplanationHint(session: session)
             ZStack(alignment: .top) {
                 let style = DeviceFrameStyle(layout: session.layout)
                 ZoomableCanvas(contentSize: style.outerSize, zoom: $session.zoom, onMagnification: { session.canvasMagnification = $0 }) {
@@ -67,7 +68,9 @@ private struct SimulatorHeader: View {
                     .help(session.device.userAgent)
             }
             .layoutPriority(1)
-            Spacer(minLength: 8)
+            AdExplanationChip(session: session)
+            // The chip takes the room the rest leaves before the space does.
+            Spacer(minLength: 8).layoutPriority(-1)
             postureControls
             orientationControl
             zoomMenu

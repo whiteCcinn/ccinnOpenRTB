@@ -98,6 +98,11 @@ The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip s
   The Inspector's **Markup** view shows the selected bid's markup formatted, also as the device receives it once the exchange's macros are substituted, with **Copy**; the Network window and the Client tab show JSON, XML and HTML bodies formatted too.
 - **The exchange's part, too.** Like an exchange (OpenRTB 2.6 §4.4), the simulator substitutes its `${AUCTION_*}` / `${OPENRTB_*}` macros in the bid's inline `adm` — HTML, Native JSON or VAST XML — before the device sees it; VAST `[MACROS]` stay for the player and are filled when each tracker fires. Markup the DSP returns after the win (`nurl` response, `display.curl`) is used as delivered.
 - **Pick the bid.** Every bid across all seats is listed under its impression, in response order: price, format, size, seat, and a dot for its worst issue. Optionally paste the bid request too: it resolves Native asset types, the impression size and placement, and request-side macros. The bid's impression names its ad unit: `imp.rwdd` (or `imp.ext.is_rewarded_inventory`, `imp.ext.prebid.is_rewarded_inventory`; AdCOM `placement.reward`) makes it rewarded, `imp.instl` or `video.plcmt` 3 (AdCOM `display.instl`) interstitial.
+- **Says what kind of ad it is, and teaches it.** The label beside the device's name names the ad on the device — "Rewarded video", "Interstitial, HTML rich media (MRAID 3)", "CTV instream pod of 2" — and follows every render. Click it for that ad's own explanation; pin it to keep it open. It explains a no-bid, a lost bid and a bid that cannot be shown the same way.
+  - **How you can tell**: each fact with its exact path and value in the pasted JSON or markup (`imp[0].rwdd = 1`, `<VAST version="4.2">`), and, apart from them, what was assumed because nothing said so.
+  - **What happens on the phone**: three to five steps with this ad's numbers — skippable after 5 s, the reward at 15 s, the end card, what a tap opens on this device.
+  - **When money changes hands**: the price, the win notice, `burl`, impressions and viewability as the tracking plan fires them, and where a specification leaves it to the exchange.
+  - **Words to know**: only the terms this ad uses, with their place in the specification.
 - **Render it as a device would**
   - HTML and rich media in a sandboxed web view with an MRAID 3.0 bridge. Bridge calls are logged. Clicks and navigations are recorded instead of leaving the simulator. `expand` fills the simulated screen and `resize` draws over the app, where the ad asked to be. Turning, folding or spanning the device keeps the creative running: its page is resized and MRAID fires `sizeChange`. The page sees the simulated device, not the Mac: `screen`, `devicePixelRatio`, `navigator.platform`, languages, Chrome's `userAgentData` on Android, and the orientation with `orientationchange` (iOS keeps reporting the upright screen, Android turns it).
   - Touch, as on the device. On phones, foldables and tablets the mouse is a finger for HTML creatives and HTML companions, in every frame: they see `TouchEvent`, `ontouchstart`, `navigator.maxTouchPoints` 5 and a phone's answers to `matchMedia('(pointer: coarse)')` and `(hover: none)`, so they take their mobile path.
@@ -334,7 +339,7 @@ The project page, release notes and issue tracker are also in the **Help** menu,
 ## Quick start
 
 1. Pick a built-in sample, or paste an OpenRTB bid response, a bare `adm` or a VAST tag URL into the **Response** editor on the right.
-2. Choose a device, an orientation and a placement. The simulator on the left renders the selected bid.
+2. Choose a device, an orientation and a placement. The simulator on the left renders the selected bid; the label beside the device's name says what kind of ad it is and, clicked, explains it.
 3. Press **⌃⌘N** (or the **Network** button) to show the Network log under the ad and watch the trackers fire. Move the **Viewability** slider, or use the **Fire** buttons, to trigger more events.
 4. Optionally paste the bid request into **Request**, pick another seat or bid, and set the clearing price or other macro values.
 

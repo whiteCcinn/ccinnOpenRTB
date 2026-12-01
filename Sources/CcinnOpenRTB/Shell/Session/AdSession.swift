@@ -397,7 +397,7 @@ final class AdSession: AdRenderingHost {
         Self.requestImpression(for: candidate, in: parsed)
     }
 
-    private static func requestImpression(for candidate: AdCandidate, in input: ParsedInput) -> BidRequestSummary.Impression? {
+    static func requestImpression(for candidate: AdCandidate, in input: ParsedInput) -> BidRequestSummary.Impression? {
         guard let impressions = input.request?.impressions else { return nil }
         return impressions.first { $0.id == candidate.impID } ?? (impressions.count == 1 ? impressions.first : nil)
     }
