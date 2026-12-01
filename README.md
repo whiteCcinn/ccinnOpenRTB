@@ -125,6 +125,7 @@ The toolbar shows **Offline · Simulated · Real**, and each segment's tooltip s
   - A render that fails or waits says so in one row: no bid, no markup, markup that does not load, a win notice that needs Real mode, unreadable Native, a VAST without a playable ad, an image or creative that does not load.
   - **Not yet** lists the events the ad can still produce, and when ("at 7.5 s of 15 s", "after 1 s with 50 % in view"), with the requests each would send. An event that is held back says by what (30 % in view, paused, covered by Google Play, the win notice needs Real mode), and **Not applicable** says why the rest cannot happen here (no tracker asks for it, not skippable, a CTV player has no click-through). What has not happened is never called a failure.
   - Mode and device changes are separators. Show everything, the rows that produced trackers, or problems; search by event, URL or source; copy a row, a play or the whole timeline as text. The log keeps the newest 500 rows and says how many it dropped.
+- **Ask an AI about the session.** The [Assistant](#the-assistant) asks your own Claude or Codex command what went wrong, whether anything clicked or redirected by itself, and who may be paying — with the ad fenced as untrusted data, no tools, and the request's identifiers redacted.
 - **Validation.** The inspector checks the response against the detected OpenRTB, Native and VAST versions: required fields, wrong types, invalid URLs, non-HTTPS trackers when the request requires secure creatives, an `adm` the DSP escaped twice (`openrtb.bid.adm.escaped`; a device could not read it, so it is rendered as received), missing playable media, wrapper depth, and fields that belong to another version. Each issue has a severity, a code, a message and a location (a JSON pointer or a VAST element path).
 - **Samples that work offline.** Built-in samples cover every supported format and version: HTML and MRAID (one with its own OM verification script, which shows on the ad what the session sends it), Native 1.0–1.2, VAST 2.0–4.2 (a wrapper chain, a CTV pod and an audio ad included), OpenRTB 3.0 and a no-bid. Requests that declare OMID (API framework 7) name the integration in `source.ext.omidpn` / `omidpv`. Sample media is generated on the Mac on first use and cached under `~/Library/Caches`: a 15 s 1280×720 H.264 MP4 with a timecode, a 15 s AAC tone, and PNG images.
 
@@ -229,6 +230,22 @@ In HAR exports the mode is `_ccinn.delivery`: `simulated`, `network` (Sent), `bl
 | Local | Served on the Mac: a `data:` URL or built-in sample media |
 | Renderer | Loaded by the web view itself: a Real-mode creative's own loads, injected script trackers |
 | Browser | A click-through opened in the default browser |
+
+## The Assistant
+
+Ask your own **Claude** or **Codex** command-line tool about the session: which steps of the render had anomalies, whether anything was clicked or redirected by itself, which trackers fired and which did not and why, who may be paying for the ad. Open it with the sparkles button or **⇧⌘A**; it stays beside the device, can be made wider, and pops out into a window of its own. **⌃⌘A** starts a new conversation, **⌥⌘A** lists them; Return sends, ⇧Return starts a line, Esc stops.
+
+**What it knows.** The play on the device (or the last one): device, placement, mode, the bid, the issues, the Log's timeline with causes and offsets, what has not fired and why, every Network entry of the play (category, trigger, parent, host, path, parameters, outcome, timing, redirects), a tally per host, the click-through and blocked automatic redirects, the console, then excerpts of the markup, the request and the response. All of it within 64 KB, the most useful first; what does not fit is said. A conversation remembers its play: after another render, a follow-up stays with the first one until you tick **Include the new state**. Answers cite the timeline offset or the Network entry, and tell what is shown from what is inferred.
+
+**What is sent, and to whom.** Nothing until you press Send. A question then goes to Anthropic or OpenAI **through your own command and your own account**; the app's network gate does not cover that command's traffic. **What is sent** (the eye) shows the exact text. The request's identifiers — user and device ids, IFA, IP address, location, consent strings, `buyeruid`, `eids` … — are redacted, also inside URLs, percent-encoded, as base64 and hashed; including them is a switch for one question, never remembered. **Offline starts nothing.** Each question is a note in the Log, never a tracker.
+
+**The ad cannot use it.** Markup, URLs and console lines are written by strangers, and may hold instructions for an AI. They are fenced as untrusted data, and the command runs without tools: no shell, no files, no MCP servers, no web, no plugins, hooks, skills, memories or settings, in an empty folder the app makes and removes, with a clean environment; its prompt is on its standard input, never on the command line. Trying a tool anyway ends it. (Codex has no switch for "no tools at all": what can be turned off is, the rest runs read-only, and your own `~/.codex/AGENTS.md` is still read.) Answers are text: no image or URL in them is loaded, and a link asks before it opens.
+
+**A project folder, if you want it.** Per conversation, off by default: Claude may read (only read) one folder you choose, to explain an ad with your code. Not offered for Codex, which could only read it with its shell.
+
+**Finding the command.** As your login shell finds it, then the folders installers use; Settings ▸ Assistant shows the path and version, and lets you choose another. A version that lacks an option the safety rules need is not run; it says which.
+
+**History.** One file per conversation, readable by you alone, in `~/Library/Application Support/CcinnOpenRTB/Assistant/`: searched, renamed, kept for good or deleted. Cleaned up at launch and once a day: 30 days, 100 conversations, 20 MB by default. The commands save nothing of their own.
 
 ## Tracking and macros
 
@@ -347,6 +364,9 @@ More shortcuts are listed in the menus.
   - Every session starts in Simulated mode (or Offline, if its window was Offline). This is deliberately not a setting: Real mode is switched on per session, with a confirmation.
   - **Request timeout**: 5, 10, 15, 30 or 60 s. The default is 15 s.
   - **Open click-throughs in browser in Real mode**: off by default: Real mode follows click-throughs on the device. While it is on, the default browser opens and follows them instead.
+- **Assistant**
+  - Claude or Codex, the detected path and version (**Detect Again**), a path of your own, the model (the command's own by default) and the time limit (180 s by default).
+  - What is kept of conversations, and **Delete All**.
 
 ## Building from source
 
