@@ -22,6 +22,8 @@ public final class BridgeConnection: Sendable {
         var framer: LineFramer
     }
 
+    /// Of the other end, as the system knows it.
+    public let peerProcess: Int32?
     private let channel: DispatchIO
     private let queue: DispatchQueue
     private let state: OSAllocatedUnfairLock<State>
@@ -32,6 +34,7 @@ public final class BridgeConnection: Sendable {
     public init(descriptor: Int32, messageLimit: Int = AgentLimits.messageBytes, outputLimit: Int = AgentLimits.pendingOutputBytes,
                 onEvent: @escaping @Sendable (Event) -> Void) {
         UnixSocket.prepare(descriptor)
+        peerProcess = UnixSocket.peerProcess(of: descriptor)
         let queue = DispatchQueue(label: "io.github.whiteccinn.ccinnopenrtb.agents", qos: .userInitiated)
         self.queue = queue
         self.onEvent = onEvent

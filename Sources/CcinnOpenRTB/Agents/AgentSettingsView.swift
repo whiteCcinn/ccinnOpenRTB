@@ -93,6 +93,7 @@ struct AgentClientRow: View {
             Spacer(minLength: 8)
             Button("Disconnect", action: onDisconnect)
         }
+        .help("The name is the agent’s own word." + (client.processID.map { " Its process: \($0)." } ?? ""))
         .accessibilityElement(children: .contain)
     }
 

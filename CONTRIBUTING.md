@@ -53,7 +53,7 @@ To test redirects, use a server that answers with a 3xx and a `Location` header;
 | Module | Responsibility |
 |---|---|
 | `RTBKit` | Foundation only, no I/O: OpenRTB 2.x/3.0 and AdCOM parsing, Native 1.0–1.2, VAST 2.0–4.2 parsing and wrapper resolution (fetches go through the `VASTFetcher` protocol), macros, the tracking plan, the device catalog, validation and samples |
-| `CcinnOpenRTBKit` | Network monitor: the Simulated/Real dispatch policy, the `HTTPTransport` protocol and its URLSession implementation without automatic redirects, the recorder, HAR and curl export. Sample media generation and the update check. No UI |
+| `CcinnOpenRTBKit` | Network monitor: the Simulated/Real dispatch policy, the `HTTPTransport` protocol and its URLSession implementation without automatic redirects, the recorder, HAR and curl export. Sample media generation and the update check. The MCP server for coding agents (`MCP/`): the protocol, the stdio proxy and the socket to the app. No UI |
 | `CcinnOpenRTB` | SwiftUI/AppKit application: shell, simulator and device frames, renderers (HTML/MRAID, image, Native, VAST player), Network window, settings |
 
 Tests live in `RTBKitTests`, `CcinnOpenRTBKitTests` and `CcinnOpenRTBAppTests` (WebKit and AVFoundation behaviour of the renderers).

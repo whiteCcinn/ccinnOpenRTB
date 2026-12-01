@@ -63,16 +63,19 @@ struct MCPServerTests {
         let answer = try await test.output.awaitAnswer(to: 2)
         #expect(answer["result"]?["content"]?[0]?["text"]?.stringValue == "called list_sessions")
         #expect((answer["result"]?["structuredContent"] != nil) == version.hasStructuredContent)
+        // A client may show its model the data alone: the text is in it.
+        if version.hasStructuredContent { #expect(answer["result"]?["structuredContent"]?["text"]?.stringValue == "called list_sessions") }
         #expect(answer["result"]?["isError"]?.boolValue == false)
     }
 
     @Test func everyMessageIsOneLineOfJSON() async throws {
-        let test = ServerUnderTest(FakeBackend { _, _ in MCPToolResult("line 1\nline 2\r\n\u{2028}quote \" tab\t", pictures: [Data([1, 2, 3])]) })
+        let test = ServerUnderTest(FakeBackend { _, _ in MCPToolResult("line 1\nline 2\r\n\u{2028}quote \" tab\t", structured: ["a": 1], pictures: [Data([1, 2, 3])]) })
         test.request(1, "tools/call", ["name": "list_sessions"])
         _ = try await test.output.awaitAnswer(to: 1)
         #expect(test.output.all.allSatisfy { !$0.contains("\n") && !$0.contains("\r") && !$0.contains("\u{2028}") })
         let content = try #require(test.output.answer(to: 1)?["result"]?["content"]?.arrayValue)
         #expect(content[1]["type"]?.stringValue == "image" && content[1]["data"]?.stringValue == "AQID")
+        #expect(test.output.answer(to: 1)?["result"]?["structuredContent"] == nil, "a picture is not lost to a client that shows the data alone")
     }
 
     // MARK: Tools

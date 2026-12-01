@@ -353,6 +353,21 @@ struct AgentBridgeTests {
         #expect(await Wait.until(timeout: .seconds(60)) { !proxy.isRunning })
     }
 
+    /// `printf … | CcinnOpenRTB --mcp`: what was asked before the end is answered.
+    @Test func aScriptThatClosesItsEndIsAnswered() async throws {
+        let stage = try Stage(.read)
+        defer { stage.end() }
+        _ = await stage.tools.userSession()
+        let proxy = try ProxyProcess(["--mcp", "--mcp-directory", stage.files.directory.path])
+        defer { proxy.terminate() }
+        proxy.send(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"script","version":"1"}}}"#)
+        proxy.send(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+        proxy.send(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_sessions","arguments":{}}}"#)
+        proxy.closeInput()
+        #expect(try await proxy.answer(1)["result"]?["isError"]?.boolValue == false)
+        #expect(await Wait.until(timeout: .seconds(60)) { !proxy.isRunning })
+    }
+
     @Test func theRealProxyWithoutTheAppSaysSo() async throws {
         let directory = "/tmp/ccnone-\(UUID().uuidString.prefix(8))"
         let proxy = try ProxyProcess(["--mcp", "--mcp-directory", directory])

@@ -85,6 +85,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 - **像 Postman 一样发送竞价请求**：[Client](#client-标签页) 标签页把你输入的请求发往一个端点，展示响应，并按请求与响应所对应的格式和广告位在设备上渲染。可以把请求连同响应一起保存，日后再打开。
 - **运行官方 Prebid.js**：[Prebid](#prebid-标签页) 标签页在发布方页面上托管任意 Prebid.js 版本，呈现方式与设备浏览器一致，并加载你选择的竞价适配器：它们的请求经由窗口的网络关口发往真实端点，返回的出价在设备上渲染。
 - **调试 Cookie 映射**：[Sync](#sync-标签页) 标签页按设备浏览器的方式运行用户同步链路——iPhone 上的 WebKit 拦截第三方 Cookie，Chrome 需要 `SameSite=None; Secure`——并展示每一跳的 Cookie、传递的 id 以及未替换的占位符。
+- **编程助手与模拟器协作**：拥有你 ADX 代码的 Claude Code 或 Codex 通过 MCP 读取一次渲染的证据——时间线、每个监测链接及其能否上报、设备实际收到的标记——你也可以在应用里向它提问。见[与你的编程助手协作](#与你的编程助手协作)。
 - **粘贴 Exchange 返回的任何内容**：OpenRTB 2.x 或 3.0 竞价响应、裸 `adm`（HTML、Native JSON 或 VAST XML），或 VAST 标签 URL。输入类型与版本会被自动识别。解析是宽松的：类型错误会成为校验问题，未知字段会被保留。无出价响应会显示 "No bid"，并给出 `nbr` 原因。从 JSON 字符串里复制出来的标记或响应（日志行、`adm` 字段值：`<VAST version=\"3.0\">`、Go 输出的 `\u003cVAST…`）会先反转义再读取，Issues 列表会注明这一点。可以粘贴，也可以打开文件（**File ▸ Open…**，⌘O）或把文件拖到 Response、Request 编辑器上：JSON、XML、HTML 或文本文件，最大 10 MB。编辑器为空时会提供粘贴、打开和三个示例。
 - **无论粘贴了什么，都告诉你怎么继续**：不会替你修改、选择或渲染任何东西，只说明哪里有问题、可以怎么做。
   - 无法解析的 JSON 会说明位置和原因——"line 3, column 54: expected `,` or `}` after the value, found `https`; a `"` inside the string before it must be written `\"`"——点击即可把光标移到那里。宽松解析器会放过的尾随逗号会报告为警告。

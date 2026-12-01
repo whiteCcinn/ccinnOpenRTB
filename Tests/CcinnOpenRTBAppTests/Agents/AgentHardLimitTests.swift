@@ -56,26 +56,37 @@ struct AgentHardLimitTests {
     /// The user confirms Real mode while an agent's render is being read: it is not rendered in Real mode.
     @Test func aRenderStopsWhenRealModeBeginsMeanwhile() async throws {
         let stage = AgentStage()
-        let session = await stage.userSession(renders: false)
+        // The parse is held until Real mode is on.
+        let gate = DispatchSemaphore(value: 0)
+        var services = AdKitServices.live
+        services.parseInput = { text, request in
+            if text.contains("held") { _ = gate.wait(timeout: .now() + 60) }
+            return InputParser.parse(text, request: request)
+        }
+        let session = stage.newSession(services: services)
+        stage.sessions.register(session)
         stage.sessions.letAgentsUse(session, true)
         let entry = try #require(stage.sessions.entry(of: session))
         let actor = AgentActor(entry, in: stage.sessions, access: { .render }, agentName: "test")
-        // Enters Real mode in the middle: the parse awaits off the main actor.
         let entering = Task { @MainActor in
             _ = await Wait.until(timeout: .seconds(60)) { session.isParsing }
             stage.enterRealMode(session)
+            gate.signal()
+            gate.signal()
+            return session.mode
         }
-        let large = AgentStage.response(adm: "<!--" + String(repeating: "x", count: 400_000) + "-->" + AgentStage.html)
+        var refusal: AgentRefusal?
         do {
-            _ = try await actor.render(.init(response: large, request: ""))
-            // The render was quicker than the confirmation: then it was Simulated.
-            #expect(session.mode == .simulated || session.prepared == nil)
+            _ = try await actor.render(.init(response: AgentStage.response(adm: "<b>held</b>"), request: ""))
         } catch {
-            #expect(error == .realMode || error == .confirming)
-            #expect(session.phase == .idle)
+            refusal = error
         }
-        await entering.value
-        #expect(stage.sent(session).isEmpty)
+        try #require(await entering.value == .real)
+        // What would be sent has the time to be.
+        for _ in 0..<50 { try? await Task.sleep(for: .milliseconds(2)) }
+        await session.monitor.waitUntilIdle()
+        #expect(refusal == .realMode && session.phase == .idle && session.prepared == nil)
+        #expect(stage.sent(session).isEmpty, "\(stage.sent(session))")
     }
 
     @Test func nothingActsWhileTheUserIsDeciding() async throws {

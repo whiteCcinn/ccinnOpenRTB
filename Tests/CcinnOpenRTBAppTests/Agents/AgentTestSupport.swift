@@ -31,9 +31,9 @@ final class AgentStage {
         }
     }
 
-    func newSession() -> AdSession {
+    func newSession(services: AdKitServices = .live) -> AdSession {
         let transport = CountingTransport()
-        let session = AdSession(services: .live, monitor: NetworkMonitor(transport: transport, publishInterval: .zero), clock: ManualSessionClock(),
+        let session = AdSession(services: services, monitor: NetworkMonitor(transport: transport, publishInterval: .zero), clock: ManualSessionClock(),
                                 browser: RecordingBrowser(), opensClickThroughs: { false }, parseDebounce: .zero, makeOMRunner: { _ in FakeOMRunner() },
                                 makePageRunner: { FakePages().make() })
         transports[ObjectIdentifier(session)] = transport

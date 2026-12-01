@@ -11,6 +11,8 @@ public enum MCPProxy {
     /// Where the app listens, when not at the usual place (tests).
     static let directoryFlag = "--mcp-directory"
 
+    private static let lastAnswersTime = DispatchTimeInterval.seconds(5)
+
     public static func isRequested(in arguments: [String] = CommandLine.arguments) -> Bool { arguments.dropFirst().contains(flag) }
 
     /// Serves until standard input ends. Call from the main thread, before anything else.
@@ -40,6 +42,9 @@ public enum MCPProxy {
             }
         }
         connecting.cancel()
+        // A script may close its end right after asking: what runs gets a moment to be answered.
+        let deadline = DispatchTime.now() + lastAnswersTime
+        while !server.isIdle, DispatchTime.now() < deadline { usleep(20_000) }
         server.end()
         client.close()
         exit(0)

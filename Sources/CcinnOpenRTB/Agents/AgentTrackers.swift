@@ -84,6 +84,7 @@ enum AgentTrackers {
     // MARK: Text
 
     private static let shownTrackers = 150
+    private static let listedTrackers = 60
 
     static func result(_ audit: TrackerAudit, title: String, writer: AgentWriter) -> MCPToolResult {
         let problems = audit.trackers.filter { $0.worst == .problem }, warnings = audit.trackers.filter { $0.worst == .warning }
@@ -110,7 +111,7 @@ enum AgentTrackers {
             "declared": .int(Int64(audit.trackers.count)), "problems": .int(Int64(problems.count)), "warnings": .int(Int64(warnings.count)),
             "fired": .int(Int64(fired.count)), "cannot_fire_here": .int(Int64(cannot.count)), "rendered": .bool(isRendered),
             "notes": .array(audit.notes.map { ["severity": .string($0.severity.name), "code": .string($0.code), "text": .string($0.text)] }),
-            "trackers": .array(audit.trackers.prefix(shownTrackers).map { json($0, writer) }),
+            "trackers": .array(audit.trackers.prefix(listedTrackers).map { json($0, writer) }),
         ])
     }
 

@@ -57,7 +57,7 @@ struct AgentReport {
     var line: String {
         var parts = [entry.id, session.device.name + (session.landscape ? ", landscape" : ""), session.placement.rawValue, session.sessionMode.title, phaseText]
         if let bid = session.prepared?.candidate ?? session.selectedCandidate { parts.append("bid \(bid.id) (\(bid.format.rawValue)\(bid.size.map { " \($0.width)×\($0.height)" } ?? ""))") }
-        if isFront { parts.append("the user is looking at it") }
+        if isFront { parts.append("the one the user looks at, or used last") }
         parts.append(mayUse ? "agents may use it" : "reading only")
         return parts.joined(separator: " · ")
     }

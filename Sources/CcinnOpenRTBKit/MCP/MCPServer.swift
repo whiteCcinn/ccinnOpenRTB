@@ -67,6 +67,9 @@ public final class MCPServer: Sendable {
         send(JSONRPCMessage.failure(nil, .invalidRequest("The message is larger than \(AgentLimits.messageBytes >> 20) MB and was not read.")))
     }
 
+    /// No request is being answered.
+    public var isIdle: Bool { state.withLock { $0.running.isEmpty } }
+
     /// The client is gone: nothing is answered any more.
     public func end() {
         let running = state.withLock { state in

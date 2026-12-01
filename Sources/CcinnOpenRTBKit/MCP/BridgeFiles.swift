@@ -127,6 +127,13 @@ enum UnixSocket {
         return getpeereid(descriptor, &user, &group) == 0 ? user : nil
     }
 
+    /// The process of the other end, as the system knows it.
+    static func peerProcess(of descriptor: Int32) -> pid_t? {
+        var process = pid_t()
+        var length = socklen_t(MemoryLayout<pid_t>.size)
+        return getsockopt(descriptor, SOL_LOCAL, LOCAL_PEERPID, &process, &length) == 0 && process > 0 ? process : nil
+    }
+
     /// A peer that is gone is an error, never a signal; nothing is inherited by child processes.
     static func prepare(_ descriptor: Int32) {
         var on: Int32 = 1

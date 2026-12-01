@@ -137,7 +137,7 @@ public enum TrackerURLCheck {
 
     /// `%%MACRO%%`, `{{macro}}`, `__MACRO__`, `{MACRO}`.
     private static func otherPlaceholder(in url: String) -> String? {
-        for pattern in ["%%[A-Z][A-Z0-9_]+(:[^%]*)?%%", "\\{\\{[A-Za-z0-9_. ]+\\}\\}", "__[A-Z][A-Z0-9_]{2,}__", "(?<![$%])\\{[A-Z][A-Z0-9_]{2,}\\}"] {
+        for pattern in ["%%[A-Z][A-Z0-9_]+(:[^%]*)?%%", "\\{\\{[A-Za-z0-9_. ]+\\}\\}", "__[A-Z][A-Z0-9_]+__", "(?<![$%])\\{[A-Z][A-Z0-9_]{2,}\\}"] {
             if let range = url.range(of: pattern, options: .regularExpression) { return String(url[range].prefix(60)) }
         }
         return nil

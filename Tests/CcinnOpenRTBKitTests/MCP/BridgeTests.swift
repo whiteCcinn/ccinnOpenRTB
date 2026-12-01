@@ -61,7 +61,7 @@ final class FakeApp: Sendable {
             case let .request(id, "call", params):
                 let name = params["tool"]?.stringValue ?? ""
                 state.withLockUnchecked { $0.calls.append(name) }
-                if let result = answer(name, params["arguments"] ?? .null) { connection.send(JSONRPCMessage.result(id, result.json(for: .latest))) }
+                if let result = answer(name, params["arguments"] ?? .null) { connection.send(JSONRPCMessage.result(id, result.wire)) }
             case .notification("cancel", _):
                 state.withLockUnchecked { $0.cancels += 1 }
             default: break

@@ -3,13 +3,15 @@ import Foundation
 /// The bounds of the coding-agent bridge: nothing a client sends or asks for is unbounded.
 public enum AgentLimits {
     /// One message from a client: a tool's two documents, escaped.
-    public static let messageBytes = 24 << 20
+    public static let messageBytes = 12 << 20
     /// The response and the request a tool takes, each.
     public static let documentBytes = 4 << 20
     /// One message to a client: a picture is the largest.
     public static let answerBytes = 24 << 20
-    /// Text of one result; what is left out is said.
-    public static let resultCharacters = 60_000
+    /// Text of one result; what is left out is said. An agent's own limit for a tool is around 25,000 tokens.
+    public static let resultCharacters = 40_000
+    /// Data of one result besides its text.
+    public static let structuredBytes = 24_000
     /// What a client that does not read may have waiting before it is disconnected.
     public static let pendingOutputBytes = 64 << 20
     public static let clients = 8
@@ -18,7 +20,7 @@ public enum AgentLimits {
     /// Requests a proxy runs at once.
     public static let concurrentRequests = 16
     /// Messages of one client waiting to be read.
-    public static let queuedMessages = 64
+    public static let queuedMessages = 40
     public static let callsPerMinute = 240
     /// Renders and interactions of one client.
     public static let actionsPerMinute = 60

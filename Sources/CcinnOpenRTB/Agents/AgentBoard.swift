@@ -268,6 +268,7 @@ struct AgentBoardStore: Sendable {
 
     /// Never fails: a file that is not a board is none.
     func load() -> [AgentQuestion] {
+        Self.flush()
         guard let size = try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber, size.intValue <= Self.maxBytes,
               let data = try? Data(contentsOf: file) else { return [] }
         let decoder = JSONDecoder()
@@ -275,7 +276,17 @@ struct AgentBoardStore: Sendable {
         return (try? decoder.decode([AgentQuestion].self, from: data)) ?? []
     }
 
+    /// Written in turn, off the main thread.
+    private static let queue = DispatchQueue(label: "io.github.whiteccinn.ccinnopenrtb.agents.board", qos: .utility)
+
     func save(_ questions: [AgentQuestion]) {
+        Self.queue.async { write(questions) }
+    }
+
+    /// Returns once what was saved is written.
+    static func flush() { queue.sync {} }
+
+    private func write(_ questions: [AgentQuestion]) {
         guard !questions.isEmpty else {
             try? FileManager.default.removeItem(at: file)
             return

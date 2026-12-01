@@ -96,6 +96,7 @@ struct AgentBoardTests {
         let board = AgentBoard(store: store, retentionDays: { 30 })
         _ = board.ask("Why?", evidence: "e", session: "S1")
         _ = board.answer(["id": "Q1", "answer": "Because.", "references": [["file": "a.go", "line": 3]]], by: Self.claude)
+        AgentBoardStore.flush()
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber
         #expect(mode?.intValue == 0o600)
         let again = AgentBoard(store: store, retentionDays: { 30 })
@@ -103,10 +104,12 @@ struct AgentBoardTests {
         #expect(again.questions.map(\.text) == ["Why?"] && again.questions.first?.answer?.references.first?.label == "a.go:3")
         #expect(again.ask("Next?", evidence: "", session: nil)?.label == "Q2")
         again.removeAll()
+        AgentBoardStore.flush()
         #expect(!FileManager.default.fileExists(atPath: file.path))
         // Nothing is kept when conversations are not.
         let none = AgentBoard(store: store, retentionDays: { 0 })
         _ = none.ask("Secret?", evidence: "", session: nil)
+        AgentBoardStore.flush()
         #expect(!FileManager.default.fileExists(atPath: file.path) && none.questions.count == 1)
     }
 
@@ -181,6 +184,22 @@ struct AgentBoardTests {
         // Nobody opens a window: the wait ends.
         sessions.openWindow = {}
         #expect(await sessions.openAgentWindow(timeout: .milliseconds(30)) == nil)
+    }
+
+    /// A view learns its window before it appears.
+    @Test func aWindowIsKnownBeforeItAppears() {
+        let sessions = AgentSessions()
+        let session = AdSession()
+        sessions.show(session, in: nil)
+        #expect(sessions.entries.isEmpty)
+        let window = NSWindow()
+        window.isReleasedWhenClosed = false
+        sessions.show(session, in: window)
+        sessions.register(session)
+        #expect(sessions.entries.count == 1 && sessions.entries.first?.window === window)
+        sessions.unregister(session)
+        sessions.show(session, in: nil)
+        #expect(sessions.entries.isEmpty, "a closed one does not come back")
     }
 
     /// The window the user opens and types into is not taken for the one that was asked for.

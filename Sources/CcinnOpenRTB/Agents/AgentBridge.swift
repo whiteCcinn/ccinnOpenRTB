@@ -24,7 +24,8 @@ final class AgentBridge: SessionReporting {
     final class Client: Identifiable {
         let id = UUID()
         fileprivate(set) var label: AgentClientLabel
-        fileprivate(set) var processID: Int?
+        /// As the system knows it; the name is the client's own word.
+        var processID: Int? { connection.peerProcess.map { Int($0) } }
         let since: Date
         fileprivate(set) var lastTool: String?
         fileprivate(set) var lastUsed: Date?
@@ -220,7 +221,6 @@ final class AgentBridge: SessionReporting {
     private func introduce(_ client: Client, _ params: JSONValue) {
         client.label = AgentClientLabel(name: (params["name"]?.stringValue ?? "").label(AgentLimits.nameCharacters), version: (params["version"]?.stringValue ?? "").label(AgentLimits.nameCharacters))
         if client.label.name.isEmpty { client.label.name = "an agent" }
-        client.processID = params["pid"]?.intValue.flatMap { Int(exactly: $0) }
         client.hasIntroducedItself = true
         // `clients` is of what introduced itself.
         connections = connections
@@ -250,7 +250,7 @@ final class AgentBridge: SessionReporting {
             return
         }
         if let refusal = refusal(of: MCPTools.tool(named: name), name: name, arguments: arguments, client: client) {
-            client.connection.send(JSONRPCMessage.result(id, refusal.json(for: .latest)))
+            client.connection.send(JSONRPCMessage.result(id, refusal.wire))
             return
         }
         client.lastTool = name
@@ -262,7 +262,7 @@ final class AgentBridge: SessionReporting {
             let result = await self.toolbox.call(name, arguments, client: label)
             client?.running[id] = nil
             // Off the main actor: a picture is megabytes.
-            await Task.detached { connection.send(JSONRPCMessage.result(id, result.json(for: .latest))) }.value
+            await Task.detached { connection.send(JSONRPCMessage.result(id, result.wire)) }.value
         }
     }
 

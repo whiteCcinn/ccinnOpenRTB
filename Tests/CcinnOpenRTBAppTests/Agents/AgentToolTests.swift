@@ -271,6 +271,16 @@ struct AgentToolTests {
         #expect(await !stage.call("get_markup", ["session": "S2"]).text.contains(AgentStage.ifa))
     }
 
+    /// A play keeps its request's values after the request was cleared or edited.
+    @Test func identifiersOfAnEarlierRequestStayIn() async throws {
+        let stage = AgentStage()
+        let session = await stage.userSession(response: AgentStage.response(adm: "<div>user-4711-secret</div>"), request: AgentStage.request())
+        #expect(await stage.call("get_markup").text.contains("[redacted:"))
+        session.requestText = ""
+        await session.parseNow()
+        #expect(await !stage.call("get_markup").text.contains("user-4711-secret"))
+    }
+
     /// An identifier at the edge of what is cut off is not left in half, and ids in the data are replaced too.
     @Test func noHalfOfAnIdentifierIsLeft() async throws {
         let stage = AgentStage()
@@ -302,7 +312,7 @@ struct AgentToolTests {
         for (tool, arguments) in [("get_report", [:]), ("get_network", ["limit": 300]), ("get_markup", ["lines": 600]), ("check_trackers", [:])] as [(String, JSONValue)] {
             let result = await stage.call(tool, arguments)
             #expect(result.text.count <= AgentLimits.resultCharacters + 100, "\(tool): \(result.text.count)")
-            #expect((result.structured?.serialized().utf8.count ?? 0) <= AgentLimits.resultCharacters * 4)
+            #expect((result.structured?.serialized().utf8.count ?? 0) <= AgentLimits.structuredBytes)
         }
     }
 }

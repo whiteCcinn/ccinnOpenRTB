@@ -11,7 +11,10 @@ final class AgentToolbox {
     private let access: @MainActor () -> AgentAccess
     private let includesIdentifiers: @MainActor () -> Bool
     private let services: AdKitServices
-    private var identifierCache: [String: [RequestIdentifier]] = [:]
+    /// The identifiers of the requests seen in this run, newest last: a play keeps its request's values after the request is
+    /// edited or cleared.
+    private var seenRequests: [(text: String, identifiers: [RequestIdentifier])] = []
+    private static let seenRequestLimit = 32
 
     init(sessions: AgentSessions, board: AgentBoard, services: AdKitServices = .live, access: @escaping @MainActor () -> AgentAccess,
          includesIdentifiers: @escaping @MainActor () -> Bool) {
@@ -69,14 +72,16 @@ final class AgentToolbox {
     private func redactor(also documents: [String]) async -> IdentifierRedactor {
         guard !includesIdentifiers() else { return IdentifierRedactor(nil) }
         let texts = Set(sessions.entries.compactMap { $0.session?.requestText } + documents).filter { !$0.isEmpty }
-        identifierCache = identifierCache.filter { texts.contains($0.key) }
-        let unread = texts.filter { identifierCache[$0] == nil }
+        let unread = texts.filter { text in !seenRequests.contains { $0.text == text } }
         if !unread.isEmpty {
             // Off the main actor: a request is as large as it was pasted.
             let found = await Task.detached(priority: .userInitiated) { unread.map { ($0, RequestIdentifiers.read($0)) } }.value
-            for (text, identifiers) in found { identifierCache[text] = identifiers }
+            seenRequests += found.map { (text: $0.0, identifiers: $0.1) }
+            let excess = seenRequests.count - Self.seenRequestLimit
+            // What is pasted now always stays.
+            if excess > 0 { seenRequests = seenRequests.enumerated().filter { $0.offset >= excess || texts.contains($0.element.text) }.map(\.element) }
         }
-        var identifiers = texts.flatMap { identifierCache[$0] ?? [] }
+        var identifiers = seenRequests.flatMap(\.identifiers)
         for entry in sessions.entries {
             guard let session = entry.session else { continue }
             if let candidate = session.prepared?.candidate ?? session.selectedCandidate {
@@ -93,7 +98,10 @@ final class AgentToolbox {
         var result = result
         result.text = redactor.redact(result.text).bounded(to: AgentLimits.resultCharacters)
         result.structured = result.structured.map { Self.redacting($0, redactor, depth: 0) }
-        if let structured = result.structured, structured.serialized().utf8.count > AgentLimits.resultCharacters * 4 { result.structured = nil }
+        if let structured = result.structured, structured.serialized().utf8.count > AgentLimits.structuredBytes, let members = structured.objectValue {
+            // The lists go; the text has them.
+            result.structured = .object(members.filter { $0.value.arrayValue == nil }.merging(["lists_omitted": true]) { first, _ in first })
+        }
         result.pictures = result.pictures.filter { $0.count <= AgentLimits.pictureBytes }
         return result
     }
@@ -128,7 +136,7 @@ final class AgentToolbox {
     func report(of entry: AgentSessions.Entry, _ writer: AgentWriter) throws(AgentRefusal) -> AgentReport {
         guard let session = entry.session else { throw .closed }
         return AgentReport(entry: entry, session: session, writer: writer, mayUse: sessions.agentsMayUse(entry) && access() >= .render,
-                           isFront: entry.window?.isKeyWindow ?? (sessions.front === entry))
+                           isFront: sessions.front === entry)
     }
 
     /// A document argument's text.

@@ -126,7 +126,7 @@ public final class BridgeClient: MCPBackend {
         do {
             let (connection, link) = try await link()
             let answer = try await Self.ask(BridgeProtocol.call, ["tool": .string(tool), "arguments": arguments], connection, link, seconds: answerSeconds)
-            return MCPToolResult(json: answer) ?? .failure("\(AppInfo.productName) answered something else than a result.", code: "bad_answer")
+            return MCPToolResult(wire: answer) ?? .failure("\(AppInfo.productName) answered something else than a result.", code: "bad_answer")
         } catch let problem as BridgeProblem {
             return problem.result
         } catch {
@@ -170,8 +170,7 @@ public final class BridgeClient: MCPBackend {
         connection.start()
         let client = state.withLockUnchecked { $0.client } ?? MCPClientInfo(name: "unnamed client", version: "")
         do {
-            _ = try await Self.ask(BridgeProtocol.hello, ["protocol": .int(BridgeProtocol.version), "name": .string(client.name), "version": .string(client.version),
-                                                      "pid": .int(Int64(getpid()))], connection, link, seconds: AgentLimits.helloSeconds)
+            _ = try await Self.ask(BridgeProtocol.hello, ["protocol": .int(BridgeProtocol.version), "name": .string(client.name), "version": .string(client.version)], connection, link, seconds: AgentLimits.helloSeconds)
         } catch {
             connection.close()
             throw error

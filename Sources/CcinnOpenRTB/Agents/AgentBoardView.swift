@@ -291,7 +291,8 @@ private struct AgentInquiryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("\(inquiry.agentName) asks you", systemImage: "questionmark.bubble").font(.subheadline.weight(.semibold))
+            Label { Text(verbatim: "\(inquiry.agentName) asks you") } icon: { Image(systemName: "questionmark.bubble") }
+                .font(.subheadline.weight(.semibold))
             Text(verbatim: inquiry.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             TextField("Your answer", text: $answer, axis: .vertical).lineLimit(1...6).textFieldStyle(.roundedBorder)
             HStack {

@@ -62,8 +62,9 @@ final class AgentSessions {
         marked.formIntersection(entries.map(\.id))
     }
 
-    /// The window the session is shown in; being in front makes it the one used last.
+    /// The window the session is shown in. A view learns its window before it appears: that registers it too.
     func show(_ session: AdSession, in window: NSWindow?) {
+        if window != nil { register(session) }
         entry(of: session)?.window = window
     }
 
