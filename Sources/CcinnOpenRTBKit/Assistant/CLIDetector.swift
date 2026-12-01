@@ -198,6 +198,14 @@ private extension DetectedCLI {
 
 /// Text a command wrote, made safe to show: no terminal codes, no control characters, one bounded line.
 public enum CLIText {
+    /// At most `bytes` of `text`, at a character's end.
+    public static func bounded(_ text: String, _ bytes: Int) -> String {
+        guard text.utf8.count > bytes else { return text }
+        var end = text.utf8.index(text.startIndex, offsetBy: max(0, bytes))
+        while end > text.startIndex, end.samePosition(in: text.unicodeScalars) == nil { end = text.utf8.index(before: end) }
+        return String(text[..<end]) + "…"
+    }
+
     public static func plain(_ text: String, limit: Int) -> String {
         let withoutCodes = text.prefix(limit * 8).replacing(/\u{1B}\[[0-9;?]*[ -\/]*[@-~]/, with: "")
         var result = ""

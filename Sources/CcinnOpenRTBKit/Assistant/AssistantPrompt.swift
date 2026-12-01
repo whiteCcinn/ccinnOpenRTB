@@ -72,9 +72,7 @@ public struct AssistantPrompt: Sendable, Hashable {
         return (["<<<\(title) \(marker)"] + lines + ["\(title) \(marker)>>>"]).joined(separator: "\n")
     }
 
-    private static func bounded(_ text: String, _ limit: Int) -> String {
-        text.utf8.count <= limit ? text : String(decoding: text.utf8.prefix(limit), as: UTF8.self) + "…"
-    }
+    private static func bounded(_ text: String, _ limit: Int) -> String { CLIText.bounded(text, limit) }
 
     static let noToolsRule = "You have no tools and need none: answer from the evidence alone, never claim to have opened a URL, run code or looked anything up."
     static let folderRule = """

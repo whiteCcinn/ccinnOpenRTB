@@ -59,6 +59,12 @@ public struct CLIOutcome: Sendable, Equatable {
     public var outputBytes: Int
     /// The newest standard error.
     public var errorText: String
+
+    public init(end: End, outputBytes: Int, errorText: String) {
+        self.end = end
+        self.outputBytes = outputBytes
+        self.errorText = errorText
+    }
 }
 
 /// Runs one program in a process group of its own, so `stop()` ends it and everything it started.

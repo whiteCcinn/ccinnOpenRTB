@@ -47,6 +47,9 @@ public actor AssistantHistoryStore {
         return Snapshot(conversations: conversations.values.sorted { $0.updatedAt > $1.updatedAt }, unreadable: unreadable.sorted(), bytes: bytes)
     }
 
+    /// What the conversations take on disk.
+    public func size() -> Int { files().reduce(0) { $0 + $1.bytes } }
+
     public func write(_ conversation: AssistantConversation) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
