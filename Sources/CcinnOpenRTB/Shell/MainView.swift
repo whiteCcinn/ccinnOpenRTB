@@ -33,12 +33,10 @@ struct MainView: View {
     }
 
     var body: some View {
-        let widths = MainPaneWidths.minimum()
-        HSplitView {
+        MainPanes {
             SimulatorPane(session: session)
-                .frame(minWidth: widths.simulator, idealWidth: 880, maxWidth: .infinity, maxHeight: .infinity)
+        } panel: {
             InputPanel(session: session, client: client, sync: sync, prebid: prebid)
-                .frame(minWidth: widths.panel, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
         .networkDock(networkLog)
         // The Prebid page, once the tab was used, stays in the window whichever tab shows (a page out of the window has its

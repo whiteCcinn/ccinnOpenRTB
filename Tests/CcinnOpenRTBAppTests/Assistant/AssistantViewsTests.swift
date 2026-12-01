@@ -103,22 +103,51 @@ struct AssistantViewsTests {
         #expect(AssistantDock.clamped(400) == 400)
     }
 
+    /// Beside the content while that keeps its minimum: the panel gives way first, and is over the content only where a
+    /// window has not room for both.
+    @Test func aNarrowWindowKeepsItsContent() {
+        let roomy = AssistantPlacement(wanted: 380, available: 1_500, content: 760)
+        #expect(roomy.isBeside && roomy.width == 380 && roomy.taken == 387)
+        let tight = AssistantPlacement(wanted: 380, available: 1_100, content: 760)
+        #expect(tight.isBeside && tight.width == 333 && 1_100 - tight.taken == 760)
+        let over = AssistantPlacement(wanted: 380, available: 1_100, content: 1_081)
+        #expect(!over.isBeside && over.width == 380)
+        #expect(AssistantPlacement(wanted: 640, available: 700, content: 760).width == 460, "something of the content stays in view")
+        for (wanted, available) in [(Double.nan, 1_100.0), (.infinity, 0), (-1, 10), (400, -5)] as [(Double, CGFloat)] {
+            let placement = AssistantPlacement(wanted: wanted, available: available, content: 760)
+            #expect((AssistantDock.minimumWidth...AssistantDock.maximumWidth).contains(placement.width), "\(wanted) of \(available)")
+        }
+    }
+
+    @Test func theDockBesideThemIsPartOfWhatThePanesNeed() throws {
+        let defaults = try #require(UserDefaults(suiteName: "ccinn.assistant.widths.\(UUID().uuidString)"))
+        let settings = NetworkPanelSettings(defaults: defaults)
+        settings.choose(.off)
+        #expect(MainPaneWidths.narrowTotal(settings) == 760)
+        settings.choose(.bottom)
+        #expect(MainPaneWidths.narrowTotal(settings) == 760)
+        settings.choose(.right)
+        #expect(MainPaneWidths.narrowTotal(settings) == CGFloat(1_081))
+        let narrow = MainPaneWidths.minimum(settings), usual = MainPaneWidths.minimum(NetworkPanelSettings(defaults: defaults), sharesWindowWidth: true)
+        #expect(narrow == usual && narrow.simulator + narrow.panel <= 760)
+    }
+
     /// Beside the window's content: it opens and closes, the content stays the same view, and Offline reaches it.
     @Test func theDockOpensBesideTheContent() async throws {
         let harness = try AssistantHarness()
         defer { harness.end() }
         try await harness.render("ortb25-banner-html")
         var made = 0
-        let window = WindowHarness(DockedContent { made += 1 }.modifier(AssistantDock(model: harness.model)), size: CGSize(width: 1_000, height: 600))
+        let window = WindowHarness(DockedContent { made += 1 }.modifier(AssistantDock(model: harness.model)), size: CGSize(width: 1_600, height: 600))
         defer { window.close() }
         func widths() -> [CGFloat] { markers(in: window.hosting).map(\.frame.width) }
-        #expect(await Wait.until(timeout: .seconds(60)) { widths() == [1_000] })
+        #expect(await Wait.until(timeout: .seconds(60)) { widths() == [1_600] })
         harness.model.isOpen = true
-        #expect(await Wait.until(timeout: .seconds(60)) { (widths().first ?? 0) < 1_000 - AssistantDock.minimumWidth + 1 && self.questionField(in: window.hosting) != nil })
+        #expect(await Wait.until(timeout: .seconds(60)) { (widths().first ?? 0) < 1_600 - AssistantDock.minimumWidth + 1 && self.questionField(in: window.hosting) != nil })
         harness.session.useOfflineMode()
         #expect(await Wait.until(timeout: .seconds(60)) { self.questionField(in: window.hosting)?.isEditable == false })
         harness.model.isOpen = false
-        #expect(await Wait.until(timeout: .seconds(60)) { widths() == [1_000] && self.questionField(in: window.hosting) == nil })
+        #expect(await Wait.until(timeout: .seconds(60)) { widths() == [1_600] && self.questionField(in: window.hosting) == nil })
         #expect(made == 1, "the content is not made anew")
     }
 

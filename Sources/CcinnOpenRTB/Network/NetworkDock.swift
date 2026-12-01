@@ -53,12 +53,38 @@ struct NetworkDockLayout: Layout {
     }
 }
 
-/// The main panes' minimum widths, narrower while the dock takes the side of the window: the window's own minimum stays.
+/// The main panes' minimum widths, narrower while the dock or a panel takes the side of the window: the window's own
+/// minimum stays.
 enum MainPaneWidths {
     @MainActor
-    static func minimum(_ settings: NetworkPanelSettings = .shared) -> (simulator: CGFloat, panel: CGFloat) {
-        settings.surface == .right && !settings.isCollapsed
+    static func minimum(_ settings: NetworkPanelSettings = .shared, sharesWindowWidth: Bool = false) -> (simulator: CGFloat, panel: CGFloat) {
+        sharesWindowWidth || (settings.surface == .right && !settings.isCollapsed)
             ? (NetworkDockGeometry.narrowSimulatorWidth, NetworkDockGeometry.narrowPanelWidth) : (520, 420)
+    }
+
+    /// What the panes need at least, with the dock beside them.
+    @MainActor
+    static func narrowTotal(_ settings: NetworkPanelSettings = .shared) -> CGFloat {
+        let panes = NetworkDockGeometry.minimumContent(.right)
+        guard settings.surface == .right else { return panes }
+        let dock = settings.isCollapsed ? NetworkDockGeometry.collapsedWidth : NetworkDockGeometry.minimumExtent(.right)
+        return panes + dock + NetworkDockGeometry.dividerThickness
+    }
+}
+
+/// The simulator and the input panel, side by side.
+struct MainPanes<Simulator: View, Panel: View>: View {
+    var settings: NetworkPanelSettings = .shared
+    @ViewBuilder let simulator: Simulator
+    @ViewBuilder let panel: Panel
+    @Environment(\.sharesWindowWidth) private var sharesWindowWidth
+
+    var body: some View {
+        let widths = MainPaneWidths.minimum(settings, sharesWindowWidth: sharesWindowWidth)
+        HSplitView {
+            simulator.frame(minWidth: widths.simulator, idealWidth: 880, maxWidth: .infinity, maxHeight: .infinity)
+            panel.frame(minWidth: widths.panel, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 }
 

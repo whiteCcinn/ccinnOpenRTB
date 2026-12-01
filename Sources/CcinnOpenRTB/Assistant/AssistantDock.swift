@@ -8,8 +8,10 @@ struct AssistantDock: ViewModifier {
     static let minimumWidth: CGFloat = 320
     static let maximumWidth: CGFloat = 640
 
+    var network: NetworkPanelSettings = .shared
     @State private var model: AssistantModel
     @State private var window = AssistantWindow()
+    @State private var available: CGFloat = 0
     @AppStorage("assistant.panelWidth") private var width = 380.0
 
     init(session: AdSession) {
@@ -21,41 +23,78 @@ struct AssistantDock: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        HStack(spacing: 0) {
-            content
-            if model.isOpen, !model.isDetached {
-                AssistantResizeHandle(width: $width)
-                AssistantPanel(model: model, detach: { model.isDetached = true })
-                    .frame(width: Self.clamped(width))
+        let placement = model.isOpen && !model.isDetached
+            ? AssistantPlacement(wanted: width, available: available, content: MainPaneWidths.narrowTotal(network)) : nil
+        content
+            .environment(\.sharesWindowWidth, placement?.isBeside == true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.trailing, placement.map { $0.isBeside ? $0.taken : 0 } ?? 0)
+            .overlay(alignment: .trailing) {
+                if let placement {
+                    HStack(spacing: 0) {
+                        AssistantResizeHandle(width: $width, shown: placement.width)
+                        AssistantPanel(model: model, detach: { model.isDetached = true })
+                            .frame(width: placement.width)
+                    }
+                    // Over the content, where a window is too narrow for both, it is a sheet of its own.
+                    .background { if !placement.isBeside { Rectangle().fill(.background).shadow(color: .black.opacity(0.3), radius: 18) } }
+                }
             }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { AssistantToolbarButton(model: model) }
-        }
-        .focusedSceneValue(\.assistant, model)
-        .onChange(of: model.session.sessionMode) { model.modeChanged() }
-        .onChange(of: model.library.deletions) { model.everythingWasDeleted() }
-        .onChange(of: model.isDetached) { _, isDetached in
-            if isDetached { window.show(model) } else { window.close() }
-        }
-        .onAppear {
-            AssistantRegistry.shared.add(model)
-            AgentAssistantBridge.connect()
-            model.library.startCleaning()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            CLIRunningCommands.shared.endAll()
-        }
-        .onDisappear {
-            AssistantRegistry.shared.remove(model)
-            window.close()
-            model.close()
-        }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { available = $0 })
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) { AssistantToolbarButton(model: model) }
+            }
+            .focusedSceneValue(\.assistant, model)
+            .onChange(of: model.session.sessionMode) { model.modeChanged() }
+            .onChange(of: model.library.deletions) { model.everythingWasDeleted() }
+            .onChange(of: model.isDetached) { _, isDetached in
+                if isDetached { window.show(model) } else { window.close() }
+            }
+            .onAppear {
+                AssistantRegistry.shared.add(model)
+                AgentAssistantBridge.connect()
+                model.library.startCleaning()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                CLIRunningCommands.shared.endAll()
+            }
+            .onDisappear {
+                AssistantRegistry.shared.remove(model)
+                window.close()
+                model.close()
+            }
     }
 
     static func clamped(_ width: Double) -> CGFloat {
         width.isFinite ? min(maximumWidth, max(minimumWidth, width)) : minimumWidth
     }
+}
+
+/// Where the panel is: beside a window's content while that keeps its own minimum, else over its trailing part.
+struct AssistantPlacement: Equatable, Sendable {
+    static let handleWidth: CGFloat = 7
+    /// What stays in view of the content under a panel over it.
+    static let keptInView: CGFloat = 240
+
+    var width: CGFloat
+    var isBeside: Bool
+    /// Of the window, with the handle.
+    var taken: CGFloat { width + Self.handleWidth }
+
+    init(wanted: Double, available: CGFloat, content: CGFloat) {
+        let wanted = AssistantDock.clamped(wanted)
+        let room = available - content - Self.handleWidth
+        // A window that has not been measured yet has room.
+        isBeside = available <= 0 || room >= AssistantDock.minimumWidth
+        width = available <= 0 ? wanted
+            : isBeside ? min(wanted, room)
+            : min(wanted, max(AssistantDock.minimumWidth, available - Self.keptInView))
+    }
+}
+
+extension EnvironmentValues {
+    /// A panel beside the window's content takes a part of its width: the panes may be narrower than usual.
+    @Entry var sharesWindowWidth = false
 }
 
 extension FocusedValues {
@@ -71,7 +110,9 @@ struct AssistantToolbarButton: View {
             AssistantCommands.toggle(model)
         } label: {
             Label("Assistant", systemImage: "sparkles")
+                .foregroundStyle(model.isOpen ? Theme.accent : Color.primary.opacity(0.85))
         }
+        .buttonStyle(ToolbarIconButtonStyle())
         .help("Ask your Claude or Codex command about this session (⇧⌘A)")
     }
 }
@@ -121,6 +162,8 @@ struct AssistantCommands: Commands {
 /// The panel's left edge: drag to make it wider.
 private struct AssistantResizeHandle: View {
     @Binding var width: Double
+    /// The width it has: what it starts a drag from, when the window has not room for the wanted one.
+    let shown: CGFloat
     @State private var startWidth: Double?
 
     var body: some View {
@@ -135,7 +178,7 @@ private struct AssistantResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { value in
-                        let start = startWidth ?? AssistantDock.clamped(width)
+                        let start = startWidth ?? shown
                         startWidth = start
                         width = AssistantDock.clamped(start - value.translation.width)
                     }
@@ -144,7 +187,7 @@ private struct AssistantResizeHandle: View {
             .accessibilityElement()
             .accessibilityLabel("Assistant panel width")
             .accessibilityAdjustableAction { direction in
-                width = AssistantDock.clamped(width + (direction == .increment ? 20 : -20))
+                width = AssistantDock.clamped(shown + (direction == .increment ? 20 : -20))
             }
     }
 }

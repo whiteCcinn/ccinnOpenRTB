@@ -20,19 +20,21 @@ final class WindowFrameSource: NSObject, FrameSource, SCStreamOutput, SCStreamDe
     private static let queueDepth = 4
 
     private let windowID: CGWindowID
+    private let showsChildWindows: Bool
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
     private let queue = DispatchQueue(label: "io.github.whiteccinn.ccinnopenrtb.capture", qos: .userInteractive)
 
     @MainActor
-    init?(window: NSWindow) {
+    init?(window: NSWindow, showsChildWindows: Bool = false) {
         // A window that is not on the screen has no window-server number.
         guard window.windowNumber > 0, let id = CGWindowID(exactly: window.windowNumber) else { return nil }
         windowID = id
+        self.showsChildWindows = showsChildWindows
     }
 
     func start(_ configuration: FrameSourceConfiguration, sink: any FrameSink) async throws {
         let target = try await target()
-        let settings = Self.settings(for: target.filter, configuration: configuration)
+        let settings = settings(for: target.filter, configuration: configuration)
         let stream = SCStream(filter: target.filter, configuration: settings, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         if configuration.sound { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
@@ -58,7 +60,7 @@ final class WindowFrameSource: NSObject, FrameSource, SCStreamOutput, SCStreamDe
 
     func still() async throws -> CapturedFrame {
         let target = try await target()
-        let settings = Self.settings(for: target.filter, configuration: FrameSourceConfiguration(framesPerSecond: 30, sound: false))
+        let settings = settings(for: target.filter, configuration: FrameSourceConfiguration(framesPerSecond: 30, sound: false))
         let box: SampleBox = try await withCheckedThrowingContinuation { done in
             SCScreenshotManager.captureSampleBuffer(contentFilter: target.filter, configuration: settings) { buffer, error in
                 if let buffer {
@@ -126,21 +128,21 @@ final class WindowFrameSource: NSObject, FrameSource, SCStreamOutput, SCStreamDe
         }
     }
 
-    private static func settings(for filter: SCContentFilter, configuration: FrameSourceConfiguration) -> SCStreamConfiguration {
+    private func settings(for filter: SCContentFilter, configuration: FrameSourceConfiguration) -> SCStreamConfiguration {
         let settings = SCStreamConfiguration()
         let scale = max(1, CGFloat(filter.pointPixelScale))
-        settings.width = pixels(filter.contentRect.width * scale)
-        settings.height = pixels(filter.contentRect.height * scale)
+        settings.width = Self.pixels(filter.contentRect.width * scale)
+        settings.height = Self.pixels(filter.contentRect.height * scale)
         settings.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, min(60, configuration.framesPerSecond))))
-        settings.queueDepth = queueDepth
+        settings.queueDepth = Self.queueDepth
         settings.pixelFormat = kCVPixelFormatType_32BGRA
         settings.colorSpaceName = CGColorSpace.sRGB
         settings.showsCursor = false
         settings.ignoreShadowsSingleWindow = true
         // The window's rounded corners are the canvas's (the composer fills them), not white.
         settings.shouldBeOpaque = false
-        // The app's popovers and menus are not the ad.
-        settings.includeChildWindows = false
+        // The app's popovers and menus are not the ad; they are part of its window.
+        settings.includeChildWindows = showsChildWindows
         settings.capturesAudio = configuration.sound
         settings.excludesCurrentProcessAudio = false
         settings.sampleRate = 48_000

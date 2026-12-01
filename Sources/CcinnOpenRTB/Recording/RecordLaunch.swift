@@ -188,6 +188,13 @@ struct RecordLaunch: Equatable {
         environment.loadOptions = { options }
         // A script does not change the user's options.
         environment.saveOptions = { _ in }
+        if options.area == .window {
+            let makeSource = environment.makeSource
+            environment.makeSource = { window in
+                if #available(macOS 14.4, *), let source = WindowFrameSource(window: window, showsChildWindows: true) { return source }
+                return try makeSource(window)
+            }
+        }
         return environment
     }
 
@@ -195,7 +202,9 @@ struct RecordLaunch: Equatable {
     private func mainWindow() async throws -> NSWindow {
         for _ in 0..<100 {
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }) {
-                window.orderFrontRegardless()
+                window.makeKeyAndOrderFront(nil)
+                // It is pictured as the user sees it: active.
+                NSRunningApplication.current.activate(options: .activateAllWindows)
                 return window
             }
             try await Task.sleep(for: .milliseconds(100))

@@ -17,14 +17,42 @@ struct MainToolbar: ToolbarContent {
             TrackingModeSwitch(session: session)
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            // At the window's end, not beside the modes in its middle.
+            Spacer()
             Button {
                 session.render()
             } label: {
                 Label("Render", systemImage: "play.fill")
             }
+            .buttonStyle(ToolbarIconButtonStyle())
             .help("Render the selected bid (⌘R)")
             AgentToolbarButton(session: session)
             NetworkToolbarButton()
+        }
+    }
+}
+
+/// A toolbar's icon: as bright as the labels beside it (the system draws one like a disabled control), on a ground of its
+/// own under the pointer.
+struct ToolbarIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Icon(configuration: configuration)
+    }
+
+    private struct Icon: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovered = false
+
+        var body: some View {
+            configuration.label
+                .labelStyle(.iconOnly)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(isEnabled ? Color.primary.opacity(0.85) : Color.secondary.opacity(0.6))
+                .frame(minWidth: 32, minHeight: 28)
+                .background(Color.primary.opacity(configuration.isPressed ? 0.16 : isHovered && isEnabled ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(RoundedRectangle(cornerRadius: 7))
+                .onHover { isHovered = $0 }
         }
     }
 }

@@ -96,6 +96,8 @@ struct NetworkToolbarButton: View {
         } primaryAction: {
             openWindow.toggleNetworkLog(settings)
         }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
         .help(settings.surface == .off ? "Show the Network log: \(settings.preferred.title.lowercased()) (⌃⌘N)" : "Hide the Network log (⌃⌘N)")
         .accessibilityLabel("Network log")
         .accessibilityValue(settings.surface.title)

@@ -52,7 +52,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Companions are end cards in full screen.** A companion shrank the player to a 16:9 band and was viewed (`creativeView`) at the start, also under a portrait video. The video now fills the screen and one companion follows, the one that fits the screen as it is held, scaled to fill it, with its close control after 3 s. `renderingMode="concurrent"` still shows one beside the video.
 - **Close and reward timers stand still while something covers the ad** and start when it is shown, not when its view is created.
 - **Prebid starts empty.** It started with a real bidder filled in. An ad unit and its bidders are added by hand, or with **Insert Example**.
-- **The panel's tabs keep their names at every width**: each is as wide as its name, so all eight fit the narrowest panel, instead of a pop-up below 670 pt.
+- **The panel's tabs keep their names at every width**: each is as wide as its name, so all eight fit the panel, instead of a pop-up below 670 pt; they become icons where the Network log or the assistant takes the side of a narrow window. The assistant gives way to the panes first, and lies over the Network log in a window too narrow for all.
+- **The toolbar's buttons are at the window's end**, as bright as its labels: they looked disabled.
 - **Rotate is ⌥⌘→.** It was ⌘→, which an editor needs for the end of the line; its key does nothing while text is being edited.
 - The empty states of Sync, Prebid and Client are pinned to the top and say what appears there; every Prebid result has one.
 - **The mode switch carries its own colour**: the selected segment is red in Real mode and grey Offline. The REAL and OFFLINE badges beside it, which did not fit the toolbar, are gone; the red ribbon over the device stays.

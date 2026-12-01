@@ -17,6 +17,7 @@ struct AgentToolbarButton: View {
             Label("Agents", systemImage: bridge.clients.isEmpty ? "terminal" : "terminal.fill")
                 .overlay(alignment: .topTrailing) { if !bridge.clients.isEmpty || waiting > 0 { badge } }
         }
+        .buttonStyle(ToolbarIconButtonStyle())
         .help(help)
         .accessibilityLabel("Coding agents")
         .accessibilityValue(help)
