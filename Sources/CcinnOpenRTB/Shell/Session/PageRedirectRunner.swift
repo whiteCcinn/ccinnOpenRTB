@@ -76,6 +76,8 @@ final class PageRedirectRunner: NSObject, PageRedirectRunning {
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        // It is in no window and is to run all the same.
+        configuration.preferences.inactiveSchedulingPolicy = .none
         configuration.userContentController.add(rules)
         configuration.userContentController.addUserScript(WKUserScript(source: Self.isolation, injectionTime: .atDocumentStart,
                                                                        forMainFrameOnly: false, in: .page))

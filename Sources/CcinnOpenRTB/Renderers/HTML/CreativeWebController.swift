@@ -118,6 +118,8 @@ final class CreativeWebController: NSObject {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.suppressesIncrementalRendering = false
+        // What pauses an ad is the simulated device, not whether WebKit finds its view in a window just now.
+        configuration.preferences.inactiveSchedulingPolicy = .none
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.isFraudulentWebsiteWarningEnabled = false
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false

@@ -39,6 +39,8 @@ final class PrebidHost {
         self.bridge = bridge
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        // An auction goes on whether its page is seen or not.
+        configuration.preferences.inactiveSchedulingPolicy = .none
         let content = configuration.userContentController
         content.addUserScript(WKUserScript(source: PrebidShim.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         content.addScriptMessageHandler(bridge, contentWorld: .page, name: PrebidShim.networkHandler)
