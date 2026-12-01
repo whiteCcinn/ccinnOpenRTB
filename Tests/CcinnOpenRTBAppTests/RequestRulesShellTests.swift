@@ -171,8 +171,8 @@ struct RequestRulesShellTests {
                 let nodes = input.session.selectedCandidate.map {
                     InspectorTree.build(candidate: $0, native: nil, vastDocument: nil, resolved: nil, request: input.session.parsed.request)
                 } ?? []
-                let panes: [(String, AnyView)] = [("search", AnyView(InspectorOutline(nodes: nodes, search: "ds"))),
-                                                  ("nothing", AnyView(InspectorOutline(nodes: nodes, search: "no such"))),
+                let panes: [(String, AnyView)] = [("search", AnyView(InspectorSearchResults(nodes: nodes, search: "ds"))),
+                                                  ("nothing", AnyView(InspectorSearchResults(nodes: nodes, search: "no such"))),
                                                   ("response", AnyView(ResponsePane(session: input.session, workspace: workspace))),
                                                   ("inspector", AnyView(InspectorPane(session: input.session, workspace: workspace)))]
                 for (pane, view) in panes {

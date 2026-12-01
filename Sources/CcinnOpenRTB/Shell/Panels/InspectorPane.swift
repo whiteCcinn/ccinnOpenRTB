@@ -70,7 +70,14 @@ struct InspectorPane: View {
         let nodes = InspectorTree.build(candidate: rendered?.candidate ?? candidate, native: rendered?.native ?? session.inspectedNative,
                                         vastDocument: session.inspectedVAST, resolved: rendered?.vast, request: session.parsed.request)
         return VSplitView {
-            InspectorOutline(nodes: nodes, search: search).frame(minHeight: 160, maxHeight: .infinity)
+            Group {
+                if search.trimmingCharacters(in: .whitespaces).isEmpty {
+                    InspectorOutlineView(nodes: nodes, firings: session.inspectorFirings(of: candidate))
+                } else {
+                    InspectorSearchResults(nodes: nodes, search: search)
+                }
+            }
+            .frame(minHeight: 160, maxHeight: .infinity)
             let contentHosts = session.contactedContentHosts
             if !contentHosts.isEmpty {
                 ScrollView {
@@ -85,36 +92,6 @@ struct InspectorPane: View {
                 }
                 .frame(minHeight: 64, idealHeight: 180, maxHeight: session.issues.isEmpty ? 120 : 360, alignment: .top)
             }
-        }
-    }
-}
-
-struct InspectorRow: View {
-    let node: InspectorNode
-    /// "Bid 0.0 › ext", of a search result.
-    var parents = ""
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: node.symbol)
-                .font(.caption)
-                .foregroundStyle(Theme.accent)
-                .frame(width: 16)
-            if !parents.isEmpty { Text(parents).font(.caption).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head) }
-            Text(node.title).fontWeight(node.children == nil ? .regular : .medium).lineLimit(1)
-            if let detail = node.detail, !detail.isEmpty {
-                Text(detail)
-                    .font(Theme.monospacedSmall)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-            }
-        }
-        .help(node.detail ?? node.title)
-        .contextMenu {
-            if let detail = node.detail { Button("Copy Value") { Pasteboard.copy(detail) } }
-            Button("Copy Title") { Pasteboard.copy(node.title) }
         }
     }
 }

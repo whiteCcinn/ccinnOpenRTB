@@ -171,12 +171,18 @@ struct AdExplanationViewTests {
         #expect(popoverIsOpen())
         #expect(defaults.bool(forKey: AdExplanationHint.dismissedKey))
         // It is as tall as what it says, up to a screenful.
-        func content() -> NSView? { NSApp.windows.first { $0.isVisible && $0.className.contains("Popover") }?.contentViewController?.view }
-        let fits = await Wait.until(timeout: .seconds(60)) {
-            guard let size = content()?.frame.size else { return false }
-            return abs(size.width - AdExplanationView.width) < 1 && size.height > 300 && size.height <= AdExplanationView.maxHeight + 120
+        // Other suites' popovers may be open too.
+        func contents() -> [NSView] {
+            NSApp.windows.filter { $0.isVisible && $0.className.contains("Popover") }.compactMap { $0.contentViewController?.view }
         }
-        #expect(fits, "\(String(describing: content()?.frame.size))")
+        func content() -> NSView? {
+            contents().first { view in
+                let size = view.frame.size
+                return abs(size.width - AdExplanationView.width) < 1 && size.height > 300 && size.height <= AdExplanationView.maxHeight + 120
+            }
+        }
+        let fits = await Wait.until(timeout: .seconds(60)) { content() != nil }
+        #expect(fits, "\(contents().map(\.frame.size))")
         if let path = ProcessInfo.processInfo.environment["CCINN_EXPLAIN_SNAPSHOTS"], let view = content(),
            let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
             view.cacheDisplay(in: view.bounds, to: bitmap)

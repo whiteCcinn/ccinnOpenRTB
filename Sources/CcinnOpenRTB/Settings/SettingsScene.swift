@@ -2,7 +2,7 @@ import AppKit
 import CcinnOpenRTBKit
 import SwiftUI
 
-/// The Settings window: General (appearance, updates, about) and Network.
+/// The Settings window: General (appearance, updates, about), Modes (what each one loads and sends) and Network.
 struct SettingsScene: Scene {
     var body: some Scene {
         Settings {
@@ -21,6 +21,9 @@ private struct SettingsTabs: View {
             GeneralSettingsView()
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag("general")
+            ModeSettingsView()
+                .tabItem { Label("Modes", systemImage: "shield.lefthalf.filled") }
+                .tag("modes")
             NetworkSettingsView()
                 .tabItem { Label("Network", systemImage: "antenna.radiowaves.left.and.right") }
                 .tag("network")
@@ -50,17 +53,6 @@ struct NetworkSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Label {
-                    Text("Every session starts in **Simulated** mode: trackers are recorded and never sent. **Real** mode sends them with the device’s User-Agent after you confirm the tracker hosts, and lasts until you quit or switch back.")
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "shield.lefthalf.filled").foregroundStyle(Theme.accent)
-                }
-                .font(.callout)
-            } header: {
-                Text("Tracking mode")
-            }
             Section("Requests") {
                 Picker("Request timeout", selection: $timeout) {
                     ForEach(NetworkPreferences.requestTimeoutChoices, id: \.self) { seconds in
@@ -70,7 +62,7 @@ struct NetworkSettingsView: View {
                 Toggle(isOn: $openClickThroughs) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Open click-throughs in browser in Real mode")
-                        Text("Click-throughs are always recorded, and Real mode follows their redirects on the device. With this on, your default browser opens them and follows them instead. CTV devices never navigate.")
+                        Text("Off: the device requests the web page a click opens and follows its redirects. On: your default web browser opens it (or the store’s web page) instead, and the simulator does not request it. Deep links never open on the Mac, and CTV devices never navigate. Click-throughs are recorded either way.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -87,16 +79,15 @@ struct NetworkSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Section("Content") {
-                Text("VAST wrappers, media, images and win-notice markup are fetched in both modes because they are needed to render the ad. `data:` URLs and built-in sample media never leave the Mac.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                LabeledContent("Sample media cache") {
+                LabeledContent {
                     Button("Show in Finder") {
                         let directory = SampleMedia.defaultDirectory
                         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                         NSWorkspace.shared.activateFileViewerSelecting([directory])
                     }
+                } label: {
+                    Text("Sample media cache")
+                    Text("The built-in samples’ images and media, generated on this Mac on first use")
                 }
             }
         }

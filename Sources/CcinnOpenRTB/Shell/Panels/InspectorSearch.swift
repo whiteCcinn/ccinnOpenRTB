@@ -41,26 +41,47 @@ enum InspectorSearch {
     }
 }
 
-/// The outline, or what the search finds in it.
-struct InspectorOutline: View {
+/// What the search finds in the outline.
+struct InspectorSearchResults: View {
     let nodes: [InspectorNode]
     let search: String
 
     var body: some View {
         let query = search.trimmingCharacters(in: .whitespaces)
-        if query.isEmpty {
-            List(nodes, children: \.children) { InspectorRow(node: $0) }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
-        } else {
-            results(of: query)
-        }
-    }
-
-    private func results(of query: String) -> some View {
         let found = InspectorSearch.matches(query, in: nodes)
-        return List(found) { InspectorRow(node: $0.node, parents: $0.parents) }
-            .listStyle(.inset(alternatesRowBackgrounds: true))
+        List(found) { InspectorRow(node: $0.node, parents: $0.parents) }
+            .listStyle(.inset)
             .overlay { if found.isEmpty { ContentUnavailableView.search(text: query) } }
+    }
+}
+
+private struct InspectorRow: View {
+    let node: InspectorNode
+    /// "Bid 0.0 › ext".
+    let parents: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: node.symbol)
+                .font(.caption)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 16)
+            if !parents.isEmpty { Text(parents).font(.caption).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head) }
+            Text(node.title).fontWeight(node.children == nil ? .regular : .medium).lineLimit(1)
+            if let detail = node.detail, !detail.isEmpty {
+                Text(detail)
+                    .font(Theme.monospacedSmall)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+        }
+        .help(node.detail ?? node.title)
+        .contextMenu {
+            if let detail = node.detail { Button("Copy Value") { Pasteboard.copy(detail) } }
+            Button("Copy Title") { Pasteboard.copy(node.title) }
+        }
     }
 }
 

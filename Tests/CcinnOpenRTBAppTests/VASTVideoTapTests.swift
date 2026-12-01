@@ -125,8 +125,12 @@ struct VASTVideoTapTests {
         await stage.tap(Self.learnMore)
         #expect(await stage.clicked(1))
         await stage.end()
-        await stage.tap(CGPoint(x: Self.learnMore.x, y: Self.size.height - 22))
-        #expect(await stage.clicked(2), "\(stage.host.events)")
+        // It moves down with the bar it loses: until it is drawn there, a click hits nothing.
+        for _ in 0..<20 where stage.clicks < 2 {
+            await stage.tap(CGPoint(x: Self.learnMore.x, y: Self.size.height - 22))
+            _ = await Wait.until(timeout: .seconds(2)) { stage.clicks >= 2 }
+        }
+        #expect(stage.clicks == 2, "\(stage.host.events)")
     }
 
     @Test func theControlsKeepTheirTaps() async throws {

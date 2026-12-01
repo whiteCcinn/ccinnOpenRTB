@@ -8,14 +8,27 @@ struct InspectorNode: Identifiable, Hashable, Sendable {
     var title: String
     var detail: String?
     var symbol: String
+    /// The tracker the row is, if it is one.
+    var tracker: InspectorTracker?
+    /// Open until the user closes it: the bid, and what leads to its trackers.
+    var opensByItself: Bool
     var children: [InspectorNode]?
 
-    init(_ title: String, detail: String? = nil, symbol: String = "circle.fill", id: String? = nil, children: [InspectorNode]? = nil) {
+    init(_ title: String, detail: String? = nil, symbol: String = "circle.fill", id: String? = nil, tracker: InspectorTracker? = nil,
+         opensByItself: Bool = false, children: [InspectorNode]? = nil) {
         self.id = id ?? title
         self.title = title
         self.detail = detail
         self.symbol = symbol
+        self.tracker = tracker
+        self.opensByItself = opensByItself
         self.children = children.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// A tracker's row: its URL is the detail.
+    static func tracker(_ title: String, _ url: String, symbol: String, id: String? = nil, adIndex: Int? = nil, event: VASTEvent? = nil,
+                        prefix: String = "") -> InspectorNode {
+        InspectorNode(title, detail: prefix + url, symbol: symbol, id: id, tracker: InspectorTracker(template: url, adIndex: adIndex, event: event))
     }
 }
 
@@ -23,7 +36,7 @@ struct InspectorNode: Identifiable, Hashable, Sendable {
 enum InspectorTree {
     static func build(candidate: AdCandidate, native: NativeAd?, vastDocument: VASTDocument?, resolved: ResolvedVAST?,
                       request: BidRequestSummary? = nil) -> [InspectorNode] {
-        var nodes = [bidNode(candidate), auctionNode(candidate)].compactMap { $0 }
+        var nodes = [bidNode(candidate), auctionNode(candidate), bannerNode(candidate)].compactMap { $0 }
         if let native { nodes.append(nativeNode(native)) }
         if let resolved {
             nodes.append(resolvedNode(resolved))
@@ -63,7 +76,7 @@ enum InspectorTree {
                                         }))
         }
         return InspectorNode("Bid \(candidate.id)", detail: InputSummary.title(of: candidate), symbol: "dollarsign.circle", id: "bid",
-                             children: fields)
+                             opensByItself: true, children: fields)
     }
 
     static func markupSummary(_ candidate: AdCandidate) -> String {
@@ -79,17 +92,18 @@ enum InspectorTree {
 
     private static func auctionNode(_ candidate: AdCandidate) -> InspectorNode? {
         var children = [
-            candidate.winURL.map { InspectorNode("win (nurl / purl)", detail: $0, symbol: "trophy") },
-            candidate.billingURL.map { InspectorNode("billing (burl)", detail: $0, symbol: "dollarsign.circle") },
-            candidate.lossURL.map { InspectorNode("loss (lurl)", detail: $0, symbol: "xmark.circle") },
+            candidate.winURL.map { InspectorNode.tracker("win (nurl / purl)", $0, symbol: "trophy") },
+            candidate.billingURL.map { InspectorNode.tracker("billing (burl)", $0, symbol: "dollarsign.circle") },
+            candidate.lossURL.map { InspectorNode.tracker("loss (lurl)", $0, symbol: "xmark.circle") },
         ].compactMap { $0 }
         for (index, event) in candidate.adcomEvents.enumerated() {
             let method = event.method == 2 ? "JavaScript" : "image"
             children.append(InspectorNode("AdCOM event \(event.type) · \(adcomEventName(event.type))", detail: (event.url ?? event.script).map { "\(method) · \($0)" },
-                                          symbol: "eye", id: "adcom-\(index)"))
+                                          symbol: "eye", id: "adcom-\(index)", tracker: (event.url ?? event.script).map { InspectorTracker(template: $0) }))
         }
         guard !children.isEmpty else { return nil }
-        return InspectorNode("Auction notices and events", detail: "\(children.count)", symbol: "bell", id: "auction", children: children)
+        return InspectorNode("Auction notices and events", detail: "\(children.count)", symbol: "bell", id: "auction", opensByItself: true,
+                             children: children)
     }
 
     /// AdCOM 1.0 event types.
@@ -104,28 +118,37 @@ enum InspectorTree {
         }
     }
 
+    /// An image banner (OpenRTB 3.0 `display.banner`): its link and click trackers are the bid's own.
+    private static func bannerNode(_ candidate: AdCandidate) -> InspectorNode? {
+        guard case let .image(banner) = candidate.markup else { return nil }
+        return InspectorNode("Image banner", detail: banner.imageURL, symbol: "photo", id: "banner", opensByItself: true,
+                             children: banner.link.map { [InspectorNode("link", detail: $0.url, symbol: "link", opensByItself: true, children: clickTrackers($0))] })
+    }
+
     // MARK: Native
 
     private static func nativeNode(_ native: NativeAd) -> InspectorNode {
         var children = native.assets.map(assetNode)
-        children.append(InspectorNode("link", detail: native.link.url, symbol: "link",
-                                      children: native.link.clickTrackers.map { InspectorNode($0, symbol: "cursorarrow.click") }))
+        children.append(InspectorNode("link", detail: native.link.url, symbol: "link", opensByItself: true, children: clickTrackers(native.link)))
         children += native.impressionTrackers.enumerated().map {
-            InspectorNode("imptracker", detail: $0.element, symbol: "eye", id: "imp-\($0.offset)")
+            InspectorNode.tracker("imptracker", $0.element, symbol: "eye", id: "imp-\($0.offset)")
         }
         children += native.eventTrackers.enumerated().map {
             let vendor = $0.element.isOMIDVerification ? ($0.element.vendorKey.map { "vendor \($0) · " } ?? "") : ""
-            return InspectorNode("eventtracker \($0.element.event) · \(nativeEventName($0.element.event))",
-                                 detail: ($0.element.method == 2 ? "JavaScript · " : "image · ") + vendor + $0.element.url, symbol: "eye.circle",
-                                 id: "evt-\($0.offset)")
+            return InspectorNode.tracker("eventtracker \($0.element.event) · \(nativeEventName($0.element.event))", $0.element.url, symbol: "eye.circle",
+                                         id: "evt-\($0.offset)", prefix: ($0.element.method == 2 ? "JavaScript · " : "image · ") + vendor)
         }
-        if let script = native.jsTracker { children.append(InspectorNode("jstracker", detail: script, symbol: "curlybraces")) }
+        if let script = native.jsTracker { children.append(InspectorNode.tracker("jstracker", script, symbol: "curlybraces")) }
         if let privacy = native.privacyURL { children.append(InspectorNode("privacy", detail: privacy, symbol: "hand.raised")) }
         if let url = native.assetsURL { children.append(InspectorNode("assetsurl", detail: url, symbol: "arrow.down.doc")) }
         if let url = native.dcoURL { children.append(InspectorNode("dcourl", detail: url, symbol: "arrow.down.doc")) }
         return InspectorNode("Native \(native.version ?? "")".trimmingCharacters(in: .whitespaces),
                              detail: "\(native.assets.count) assets" + (native.wrapped ? " · wrapped" : ""), symbol: "rectangle.grid.1x2",
-                             id: "native", children: children)
+                             id: "native", opensByItself: true, children: children)
+    }
+
+    private static func clickTrackers(_ link: AdLink) -> [InspectorNode] {
+        link.clickTrackers.enumerated().map { InspectorNode.tracker("clicktracker", $0.element, symbol: "cursorarrow.click", id: "click-\($0.offset)") }
     }
 
     private static func assetNode(_ asset: NativeAsset) -> InspectorNode {
@@ -142,8 +165,7 @@ enum InspectorTree {
         return InspectorNode("asset \(asset.id) · \(kind)" + (asset.required ? " · required" : "") + source, detail: detail, symbol: "square.on.square",
                              id: "asset-\(asset.id)",
                              children: asset.link.map { link in
-                                 [InspectorNode("link", detail: link.url, symbol: "link",
-                                                children: link.clickTrackers.map { InspectorNode($0, symbol: "cursorarrow.click") })]
+                                 [InspectorNode("link", detail: link.url, symbol: "link", opensByItself: true, children: clickTrackers(link))]
                              })
     }
 
@@ -183,48 +205,42 @@ enum InspectorTree {
             InspectorNode("hop \(index + 1) · " + (hop.url == nil ? "in the bid" : "fetched"),
                           detail: [hop.url, hop.error.map { "error \($0.rawValue) \($0.title)" }].compactMap { $0 }.joined(separator: " · "),
                           symbol: hop.error == nil ? "arrow.down.circle" : "exclamationmark.triangle", id: "hop-\(index)",
-                          children: hop.document.map { [documentNode($0, id: "doc", title: "VAST \($0.version ?? "")")] })
+                          children: hop.document.map { [documentNode($0, id: "doc", title: "VAST \($0.version ?? "")", isResolved: true)] })
         }
         var children = [InspectorNode("Wrapper chain", detail: "\(vast.chain.count) document(s)", symbol: "link", id: "chain", children: chain)]
         children += vast.ads.enumerated().map { index, ad in
-            var rows = [inlineNode(ad.inline, id: "inline")]
-            rows += ad.impressions.enumerated().map { InspectorNode("Impression", detail: $0.element, symbol: "eye", id: "imp-\($0.offset)") }
-            rows += ad.trackingEvents.enumerated().map {
-                InspectorNode("Tracking \($0.element.event.label)", detail: $0.element.url, symbol: "play.circle", id: "trk-\($0.offset)")
-            }
-            rows += ad.clickTrackings.enumerated().map { InspectorNode("ClickTracking", detail: $0.element, symbol: "cursorarrow.click", id: "clk-\($0.offset)") }
-            rows += ad.errors.enumerated().map { InspectorNode("Error", detail: $0.element, symbol: "exclamationmark.triangle", id: "err-\($0.offset)") }
-            let viewable = ad.viewableImpression.viewable.count + ad.viewableImpression.notViewable.count + ad.viewableImpression.viewUndetermined.count
-            if viewable > 0 { rows.append(InspectorNode("ViewableImpression", detail: "\(viewable) URL(s)", symbol: "eye.circle")) }
-            rows += ad.verifications.enumerated().map {
-                InspectorNode("Verification \($0.element.vendor ?? "")", detail: verificationDetail($0.element), symbol: "checkmark.seal", id: "ver-\($0.offset)")
-            }
+            let trackers = InspectorVASTTrackers(impressions: ad.impressions, events: ad.trackingEvents, clicks: ad.clickTrackings, errors: ad.errors,
+                                                 viewable: ad.viewableImpression, verifications: ad.verifications)
             return InspectorNode("Ad \(index + 1)" + (ad.sequence.map { " · sequence \($0)" } ?? ""),
                                  detail: [ad.inline.adSystem, ad.inline.adTitle].compactMap { $0 }.joined(separator: " · "), symbol: "film",
-                                 id: "ad-\(index)", children: rows)
+                                 id: "ad-\(index)", opensByItself: true,
+                                 children: [inlineNode(ad.inline, id: "inline")] + trackers.nodes(adIndex: index))
         }
         children += vast.adFailures.enumerated().map {
             InspectorNode("Failed slot · error \($0.element.code.rawValue)", detail: $0.element.code.title, symbol: "exclamationmark.triangle",
                           id: "fail-\($0.offset)")
         }
         let failure = vast.failure.map { " · error \($0.rawValue) \($0.title)" } ?? ""
-        return InspectorNode("VAST (resolved)", detail: "\(vast.ads.count) ad(s)" + failure, symbol: "play.rectangle", id: "vast", children: children)
+        return InspectorNode("VAST (resolved)", detail: "\(vast.ads.count) ad(s)" + failure, symbol: "play.rectangle", id: "vast", opensByItself: true, children: children)
     }
 
-    private static func documentNode(_ document: VASTDocument, id: String, title: String) -> InspectorNode {
+    /// - Parameter isResolved: a document of a wrapper chain: its trackers are the resolved ads' (listed there, once).
+    private static func documentNode(_ document: VASTDocument, id: String, title: String, isResolved: Bool = false) -> InspectorNode {
         let ads = document.ads.enumerated().map { index, ad -> InspectorNode in
             switch ad.body {
             case let .inline(inline):
-                return inlineNode(inline, id: "ad-\(index)", sequence: ad.sequence)
+                var node = inlineNode(inline, id: "ad-\(index)", sequence: ad.sequence)
+                if !isResolved { node.add(InspectorVASTTrackers(inline).nodes(adIndex: nil)) }
+                node.opensByItself = !isResolved
+                return node
             case let .wrapper(wrapper):
+                var trackers = InspectorVASTTrackers(wrapper).nodes(adIndex: nil)
+                if isResolved { for tracker in trackers.indices { trackers[tracker].withoutTrackers() } }
                 return InspectorNode("Wrapper" + (ad.sequence.map { " · sequence \($0)" } ?? ""), detail: wrapper.adTagURI, symbol: "arrow.turn.down.right",
-                                     id: "ad-\(index)",
-                                     children: wrapper.impressions.enumerated().map {
-                                         InspectorNode("Impression", detail: $0.element, symbol: "eye", id: "imp-\($0.offset)")
-                                     })
+                                     id: "ad-\(index)", opensByItself: !isResolved, children: trackers)
             }
         }
-        return InspectorNode(title, detail: "\(document.ads.count) ad(s)", symbol: "play.rectangle", id: id, children: ads)
+        return InspectorNode(title, detail: "\(document.ads.count) ad(s)", symbol: "play.rectangle", id: id, opensByItself: !isResolved, children: ads)
     }
 
     private static func inlineNode(_ inline: VASTInline, id: String, sequence: Int? = nil) -> InspectorNode {

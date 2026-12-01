@@ -74,7 +74,31 @@ struct PrebidModelTests {
         #expect(harness.model.defaultVersion == "1.0.0")
         #expect(harness.model.setup.version == "1.0.0")
         #expect(harness.model.catalog.keys.sorted() == ["appnexus", "fake"])
-        #expect(harness.model.setup.adUnits.first?.bids.first?.bidder == "appnexus", "a working ad unit to start from")
+        #expect(harness.model.setup.adUnits.isEmpty && !harness.model.canRun, "no bidder is asked by default")
+        #expect(harness.model.setupProblems.isEmpty, "an empty setup is no mistake")
+    }
+
+    /// The tab starts empty: an ad unit, and the example's bidder, are there only once the user asks for them.
+    @Test func adUnitsAreAddedWhenAskedFor() async throws {
+        let harness = Harness()
+        defer { harness.cache.cleanUp() }
+        await harness.model.prepare()
+        harness.model.runAuction()
+        #expect(harness.model.phase != .running && harness.transport.requests.allSatisfy { !$0.url.absoluteString.contains("bidder") })
+
+        harness.model.addAdUnit()
+        #expect(harness.model.setup.adUnits.map(\.code) == ["div-1"] && harness.model.bidders.isEmpty)
+        #expect(harness.model.setupProblems.contains { $0.contains("no bidder") })
+        harness.model.insertExample()
+        harness.model.insertExample()
+        #expect(Set(harness.model.setup.adUnits.map(\.id)).count == 3)
+        #expect(Set(harness.model.setup.adUnits.map(\.code)).count == 3, "Prebid tells ad units apart by their code: \(harness.model.setup.adUnits.map(\.code))")
+        #expect(harness.model.bidders == [PrebidModel.exampleBidder, PrebidModel.exampleBidder])
+        // Codes freed by a removal are used again, never doubled.
+        harness.model.setup.adUnits.removeFirst()
+        harness.model.addAdUnit()
+        #expect(Set(harness.model.setup.adUnits.map(\.code)).count == 3)
+        #expect(harness.model.canRun)
     }
 
     @Test func anAuctionReportsItsBidsTimelineSyncsAndWarnings() async throws {
@@ -83,6 +107,7 @@ struct PrebidModelTests {
         let window = WindowHarness(PrebidWebView(host: harness.model.host), size: CGSize(width: 360, height: 200))
         defer { window.close() }
         await harness.model.prepare()
+        harness.model.addAdUnit()
         harness.model.setup.adUnits[0].bids = [PrebidBidderParams(bidder: "fake", params: "{}")]
 
         harness.model.runAuction()
@@ -111,6 +136,7 @@ struct PrebidModelTests {
         let harness = Harness()
         defer { harness.cache.cleanUp() }
         await harness.model.prepare()
+        harness.model.insertExample()
         harness.model.setup.adUnits[0].bids[0].params = "not json"
 
         harness.model.runAuction()
@@ -159,6 +185,7 @@ struct PrebidModelTests {
         await harness.model.prepare()
         harness.transport.answer("https://bidder.test/bid", .init(headers: ["Access-Control-Allow-Origin": "*"], body: #"{"cpm":1,"ad":"<div/>"}"#,
                                                                   delay: .seconds(30)))
+        harness.model.addAdUnit()
         harness.model.setup.adUnits[0].bids = [PrebidBidderParams(bidder: "fake", params: "{}")]
         harness.model.runAuction()
 
@@ -175,6 +202,7 @@ struct PrebidModelTests {
         defer { harness.cache.cleanUp() }
         await harness.model.prepare()
         harness.transport.answer("https://bidder.test/bid", .init(body: #"{"cpm":1,"ad":"<div/>"}"#, delay: .seconds(30)))
+        harness.model.addAdUnit()
         harness.model.setup.adUnits[0].bids = [PrebidBidderParams(bidder: "fake", params: "{}")]
         harness.model.runAuction()
         #expect(harness.model.phase == .running)

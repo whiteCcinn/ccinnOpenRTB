@@ -35,6 +35,7 @@ struct PrebidLiveTests {
         #expect(prebid.setup.version == version)
         #expect(prebid.catalog["appnexus"] != nil && prebid.catalog.count > 100, "\(prebid.catalog.count) bidders")
 
+        prebid.insertExample()
         prebid.runAuction()
         let ended = await Wait.until(timeout: .seconds(40)) { prebid.phase != .running }
         #expect(ended && prebid.phase == .done, "\(prebid.phase)\n\(prebid.timeline.map { "\($0.type) \($0.summary)" }.joined(separator: "\n"))\n\(prebid.warnings)")

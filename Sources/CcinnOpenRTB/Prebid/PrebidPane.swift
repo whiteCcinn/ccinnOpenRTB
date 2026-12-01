@@ -12,6 +12,9 @@ struct PrebidPane: View {
     var body: some View {
         VStack(spacing: 0) {
             PrebidRunBar(prebid: prebid)
+            SendNoticeLine(notice: .prebid(bidders: prebid.bidders, mode: prebid.sessionMode))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
             PrebidStatusLine(prebid: prebid)
             Divider()
             VSplitView {
@@ -25,43 +28,99 @@ struct PrebidPane: View {
     }
 }
 
+/// Version, page, timeout and Run: on one line, or the page on a line of its own in a narrow panel.
 private struct PrebidRunBar: View {
     @Bindable var prebid: PrebidModel
 
     var body: some View {
-        HStack(spacing: 8) {
-            Picker("Prebid.js", selection: Binding(get: { prebid.setup.version }, set: { prebid.choose(version: $0) })) {
-                if prebid.versions.isEmpty { Text(prebid.setup.version.isEmpty ? "Loading…" : prebid.setup.version).tag(prebid.setup.version) }
-                ForEach(prebid.versions.prefix(60), id: \.self) { version in
-                    Text(version == prebid.defaultVersion ? "\(version) (default)" : version).tag(version)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                PrebidVersionPicker(prebid: prebid)
+                PrebidPageField(prebid: prebid).frame(minWidth: 220, idealWidth: 240)
+                PrebidTimeoutStepper(prebid: prebid)
+                PrebidRunButton(prebid: prebid)
             }
-            .fixedSize()
-            .help("The default is the newest Prebid.js release at least two weeks old")
-            TextField("Page", text: $prebid.setup.pageURL, prompt: Text("https://news.example/article"))
-                .textFieldStyle(.roundedBorder)
-                .help("The page the bidders see (Prebid's pageUrl); its host is the page's origin")
-            Stepper("\(prebid.setup.timeoutMilliseconds) ms", value: $prebid.setup.timeoutMilliseconds, in: 200...10_000, step: 100)
-                .fixedSize()
-                .help("Bidder timeout")
-            if prebid.phase == .running {
-                Button("Stop", systemImage: "stop.fill") { prebid.stop() }
-                    .keyboardShortcut(".", modifiers: .command)
-            } else {
-                Button {
-                    prebid.runAuction()
-                } label: {
-                    Label("Run Auction", systemImage: "play.fill")
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    PrebidVersionPicker(prebid: prebid)
+                    Spacer(minLength: 0)
+                    PrebidRunButton(prebid: prebid)
                 }
-                .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
-                .disabled(prebid.catalog.isEmpty || prebid.phase == .preparing)
-                .help("Load the page and run pbjs.requestBids: every bidder request goes through this window’s network (⌘↩)")
+                HStack(spacing: 8) {
+                    PrebidPageField(prebid: prebid).frame(minWidth: 120)
+                    PrebidTimeoutStepper(prebid: prebid)
+                }
             }
         }
         .controlSize(.small)
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
+}
+
+private struct PrebidVersionPicker: View {
+    @Bindable var prebid: PrebidModel
+
+    var body: some View {
+        Picker("Prebid.js", selection: Binding(get: { prebid.setup.version }, set: { prebid.choose(version: $0) })) {
+            if prebid.versions.isEmpty { Text(prebid.setup.version.isEmpty ? "Loading…" : prebid.setup.version).tag(prebid.setup.version) }
+            ForEach(prebid.versions.prefix(60), id: \.self) { version in
+                Text(version == prebid.defaultVersion ? "\(version) (default)" : version).tag(version)
+            }
+        }
+        .fixedSize()
+        .help("The default is the newest Prebid.js release at least two weeks old")
+    }
+}
+
+private struct PrebidPageField: View {
+    @Bindable var prebid: PrebidModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Page").foregroundStyle(.secondary)
+            TextField("Page", text: $prebid.setup.pageURL, prompt: Text("https://news.example/article"))
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .help("The page the bidders see (Prebid's pageUrl); its host is the page's origin")
+        }
+    }
+}
+
+private struct PrebidTimeoutStepper: View {
+    @Bindable var prebid: PrebidModel
+
+    var body: some View {
+        Stepper("\(prebid.setup.timeoutMilliseconds) ms", value: $prebid.setup.timeoutMilliseconds, in: 200...10_000, step: 100)
+            .monospacedDigit()
+            .fixedSize()
+            .help("Bidder timeout")
+            .accessibilityLabel("Bidder timeout")
+    }
+}
+
+private struct PrebidRunButton: View {
+    @Bindable var prebid: PrebidModel
+
+    var body: some View {
+        if prebid.phase == .running {
+            Button("Stop", systemImage: "stop.fill") { prebid.stop() }
+                .keyboardShortcut(".", modifiers: .command)
+                .fixedSize()
+        } else {
+            Button {
+                prebid.runAuction()
+            } label: {
+                Label("Run Auction", systemImage: "play.fill")
+            }
+            .keyboardShortcut(.return, modifiers: .command)
+            .buttonStyle(.borderedProminent)
+            .fixedSize()
+            .disabled(!prebid.canRun)
+            .help(prebid.setup.adUnits.isEmpty ? "Add an ad unit with a bidder first"
+                : "Load the page and run pbjs.requestBids: every bidder request goes through this window’s network (⌘↩)")
+        }
     }
 }
 
@@ -69,7 +128,6 @@ private struct PrebidStatusLine: View {
     let prebid: PrebidModel
 
     var body: some View {
-        let problems = prebid.catalog.isEmpty ? [] : prebid.setup.problems(catalog: prebid.catalog).map(\.message)
         VStack(alignment: .leading, spacing: 2) {
             switch prebid.phase {
             case .preparing: Label("Loading Prebid.js \(prebid.setup.version)…", systemImage: "arrow.down.circle").foregroundStyle(.secondary)
@@ -85,7 +143,7 @@ private struct PrebidStatusLine: View {
                 .foregroundStyle(.secondary)
             case .idle: EmptyView()
             }
-            ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
+            ForEach(Array(prebid.setupProblems.enumerated()), id: \.offset) { _, problem in
                 Label(problem, systemImage: "xmark.octagon").foregroundStyle(.red)
             }
         }
@@ -102,6 +160,14 @@ private struct PrebidSetupView: View {
     @Bindable var prebid: PrebidModel
 
     var body: some View {
+        if prebid.setup.adUnits.isEmpty {
+            PrebidNoAdUnits(prebid: prebid)
+        } else {
+            adUnits
+        }
+    }
+
+    private var adUnits: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach($prebid.setup.adUnits) { $unit in
@@ -109,15 +175,35 @@ private struct PrebidSetupView: View {
                         prebid.setup.adUnits.removeAll { $0.id == unit.id }
                     }
                 }
-                Button("Add Ad Unit", systemImage: "plus") {
-                    prebid.setup.adUnits.append(PrebidAdUnit(code: "div-\(prebid.setup.adUnits.count + 1)", mediaType: .banner,
-                                                             sizes: [AdSize(width: 300, height: 250)], bids: []))
-                }
-                .controlSize(.small)
+                Button("Add Ad Unit", systemImage: "plus") { prebid.addAdUnit() }
+                    .controlSize(.small)
                 PrebidConsentSection(consent: $prebid.setup.consent)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Nothing is asked for yet: how to start, and an example to start from.
+private struct PrebidNoAdUnits: View {
+    let prebid: PrebidModel
+
+    var body: some View {
+        PaneEmptyState(symbol: "rectangle.3.group", title: "No ad unit yet",
+                       text: "An ad unit is a place on the page: what it takes, and the bidders asked for it. Adding one sends nothing.",
+                       facts: PrebidPresentation.setupFacts) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button("Add Ad Unit", systemImage: "plus") { prebid.addAdUnit() }
+                    Button("Insert Example", systemImage: "text.insert") { prebid.insertExample() }
+                        .help("An ad unit with Prebid’s public AppNexus test placement")
+                }
+                Text(PrebidPresentation.exampleNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -282,52 +368,41 @@ private struct PrebidResultsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Results", selection: $tab) {
-                Text("Bids (\(prebid.bids.count))").tag(Tab.bids)
-                Text("Timeline").tag(Tab.timeline)
-                Text("Syncs (\(prebid.syncs.count))").tag(Tab.syncs)
-                Text("Log (\(prebid.warnings.count))").tag(Tab.log)
+            HStack(spacing: 8) {
+                Picker("Results", selection: $tab) {
+                    Text("Bids (\(prebid.bids.count))").tag(Tab.bids)
+                    Text("Timeline").tag(Tab.timeline)
+                    Text("Syncs (\(prebid.syncs.count))").tag(Tab.syncs)
+                    Text("Log (\(prebid.warnings.count))").tag(Tab.log)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer(minLength: 0)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(6)
+            .controlSize(.small)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
             Divider()
             switch tab {
             case .bids: PrebidBidsList(prebid: prebid)
-            case .timeline:
-                List(prebid.timeline) { entry in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("+\(entry.at) ms").monospacedDigit().foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
-                        Text(entry.type).fontWeight(.semibold)
-                        Text(entry.summary).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
-                    }
-                    .font(.caption)
-                }
-                .listStyle(.plain)
-            case .syncs:
-                List(prebid.syncs, id: \.self) { sync in
-                    HStack {
-                        Badge(text: sync.kind)
-                        Text(sync.url).font(Theme.monospacedSmall).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                        Spacer()
-                        Button("Use in Sync Tab") {
-                            prebid.useInSyncTab(sync)
-                            openSyncTab()
-                        }
-                            .controlSize(.small)
-                            .help("Put this URL in the Sync tab, to run it with the cookie jar as the browser would")
-                    }
-                }
-                .listStyle(.plain)
-            case .log:
-                List(Array(prebid.warnings.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(Theme.monospacedSmall).foregroundStyle(line.lowercased().contains("invalid") ? .orange : .secondary)
-                        .textSelection(.enabled)
-                }
-                .listStyle(.plain)
+            case .timeline: PrebidTimelineList(prebid: prebid)
+            case .syncs: PrebidSyncsList(prebid: prebid, openSyncTab: openSyncTab)
+            case .log: PrebidWarningsList(prebid: prebid)
             }
         }
+        // Pinned to the top: the bar stays where it is, whatever is below it.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// What a result tab without results says, before a run and after one.
+private struct PrebidEmptyResult: View {
+    let result: PrebidPresentation.Result
+    let hasRun: Bool
+
+    var body: some View {
+        PaneEmptyState(symbol: result.symbol, title: hasRun ? result.emptyTitle : result.title, text: hasRun ? result.emptyText : result.text)
     }
 }
 
@@ -336,9 +411,7 @@ private struct PrebidBidsList: View {
 
     var body: some View {
         if prebid.bids.isEmpty {
-            ContentUnavailableView(prebid.phase == .done ? "No Bids" : "No Auction Yet", systemImage: "gavel",
-                                   description: Text(prebid.phase == .done ? "See the Timeline for no-bids and timeouts, and the Log for invalid params."
-                                       : "Run the auction: the bids appear here, and Render shows one on the device."))
+            PrebidEmptyResult(result: .bids, hasRun: prebid.phase == .done)
         } else {
             List(Array(prebid.bids.enumerated()), id: \.offset) { _, bid in
                 HStack(spacing: 8) {
@@ -353,6 +426,68 @@ private struct PrebidBidsList: View {
                         .help("Show this bid on the device (by the simulator, as an OpenRTB bid of this bidder)")
                 }
                 .font(.callout)
+            }
+            .listStyle(.plain)
+        }
+    }
+}
+
+private struct PrebidTimelineList: View {
+    let prebid: PrebidModel
+
+    var body: some View {
+        if prebid.timeline.isEmpty {
+            PrebidEmptyResult(result: .timeline, hasRun: false)
+        } else {
+            List(prebid.timeline) { entry in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("+\(entry.at) ms").monospacedDigit().foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+                    Text(entry.type).fontWeight(.semibold)
+                    Text(entry.summary).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+                }
+                .font(.caption)
+            }
+            .listStyle(.plain)
+        }
+    }
+}
+
+private struct PrebidSyncsList: View {
+    let prebid: PrebidModel
+    let openSyncTab: () -> Void
+
+    var body: some View {
+        if prebid.syncs.isEmpty {
+            PrebidEmptyResult(result: .syncs, hasRun: prebid.phase == .done)
+        } else {
+            List(prebid.syncs, id: \.self) { sync in
+                HStack {
+                    Badge(text: sync.kind)
+                    Text(sync.url).font(Theme.monospacedSmall).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                    Spacer()
+                    Button("Use in Sync Tab") {
+                        prebid.useInSyncTab(sync)
+                        openSyncTab()
+                    }
+                    .controlSize(.small)
+                    .help("Put this URL in the Sync tab, to run it with the cookie jar as the browser would")
+                }
+            }
+            .listStyle(.plain)
+        }
+    }
+}
+
+private struct PrebidWarningsList: View {
+    let prebid: PrebidModel
+
+    var body: some View {
+        if prebid.warnings.isEmpty {
+            PrebidEmptyResult(result: .log, hasRun: prebid.phase == .done)
+        } else {
+            List(Array(prebid.warnings.enumerated()), id: \.offset) { _, line in
+                Text(line).font(Theme.monospacedSmall).foregroundStyle(line.lowercased().contains("invalid") ? .orange : .secondary)
+                    .textSelection(.enabled)
             }
             .listStyle(.plain)
         }

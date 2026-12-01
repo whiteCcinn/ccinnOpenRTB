@@ -147,7 +147,7 @@ private struct SimulatorHeader: View {
         .labelsHidden()
         .fixedSize()
         .disabled(session.device.family == .ctv)
-        .help(session.device.family == .ctv ? "Connected TVs are landscape only" : "Orientation (⌘→ rotates)")
+        .help(session.device.family == .ctv ? "Connected TVs are landscape only" : "Orientation (⌥⌘→ rotates)")
     }
 
     private var zoomMenu: some View {

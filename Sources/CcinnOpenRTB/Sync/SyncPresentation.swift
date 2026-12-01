@@ -4,6 +4,19 @@ import RTBKit
 
 /// The Sync tab's words, as plain values (tested without views).
 enum SyncPresentation {
+    static let noRunText = "Run follows every redirect from the start URL with this window’s cookie jar, as the browser would, "
+        + "and says which id was passed to whom."
+
+    /// What decides a run, before the first one.
+    static let noRunFacts = [
+        PaneFact(symbol: "link", title: "Start URL", text: "The SSP’s sync endpoint, or a partner’s pixel. The Prebid tab can hand one over."),
+        PaneFact(symbol: "newspaper", title: "Page", text: "Its site decides which cookies are third party; its origin is the Referer."),
+        PaneFact(symbol: "safari", title: "Browser", text: "Safari blocks third-party cookies; Chrome keeps those with SameSite=None; Secure."),
+        PaneFact(symbol: "hand.raised", title: "Consent macros", text: "Fill the start URL’s GDPR, TC string, US Privacy and GPP macros."),
+    ]
+
+    static let emptyJarText = "Cookies the sync chain stores appear here. They live in this window only, never in the Mac’s browsers."
+
     static func title(for policy: CookiePolicy) -> String {
         switch policy {
         case .allowThirdParty: "Third-party cookies allowed"

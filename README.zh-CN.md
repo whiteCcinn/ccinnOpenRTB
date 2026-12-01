@@ -47,7 +47,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 
 每个会话都从**模拟模式**（Simulated）开始。**模拟模式永远不会发出监测请求或通知；但它会从广告素材中的 URL 加载广告内容（VAST、图片、视频），广告服务器能够看到这些请求。选择离线模式（Offline）则什么都不加载。**监测请求永不发出这一点由代码结构本身保证，而不仅仅依靠测试：HTTP 传输层只能凭“发送许可”调用，而模拟模式和离线模式下的监测请求根本拿不到这种许可。（点击跳转的落地链接不是监测请求，但点击服务器会计为一次点击：模拟模式只有在你点击 **Follow redirects…** 并确认这一次点击后才会请求它。当点击在设备上打开应用商店时，会仅凭应用 ID 从商店加载该应用的公开商品页信息，绝不使用点击链接本身。）只有当你确实希望监测请求到达其服务器时，才切换到**真实模式**（Real）。
 
-工具栏显示 **Offline · Simulated · Real**，每一段的提示文字都会说明该模式会加载什么、发出什么。Simulator 菜单中也有同样的选择。窗口会记住离线模式，但永远不会记住真实模式。
+工具栏显示 **Offline · Simulated · Real**，每一段的提示文字都会说明该模式会加载什么、发出什么。Simulator 菜单中也有同样的选择。窗口会记住离线模式，但永远不会记住真实模式。**Settings ▸ Modes** 中有下表的简要版本。
 
 | | 离线 | 模拟（默认） | 真实 |
 |---|---|---|---|
@@ -150,6 +150,8 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 
   警告表示 Exchange 会因此丢弃该出价，提示表示值得看一眼；每一条都会写明请求一侧的位置（`/imp/0/bidfloor`），请求没有说明的就不作判断。结论显示在问题列表顶部，并给出 Exchange 会使用的 loss reason；**Copy** 会连同全部原因一起复制。Exchange 还有请求中没有写明的自有规则。
 - **检查器中的扩展与 DSA**：`bid.ext`、`seatbid.ext` 与请求的 `imp.ext` 以折叠的大纲显示，双方的 DSA 信息以文字说明，并可搜索整个大纲。
+- **打开就能看到重点的检查器**：所选出价以大纲呈现，默认展开出价的字段及其监测链接：竞价通知、AdCOM 事件、Native 监测，以及 VAST 的每一条展示、事件、点击、错误与验证监测（首次渲染之前也有）。设备上正在播放时，每条监测都会说明结果（"recorded"、"sent"、"failed"、"not fired"），折叠的行说明其中有多少条已触发，顶部一行显示总数。你展开或折叠的内容对下一个出价同样有效。方向键移动、展开与折叠，Return 切换，⌘C 复制取值。
+- **会说明自己在等什么的广告位**：没有广告时，广告位是一张不透明的卡片，在浅色与深色外观、所有设备上都清晰可读：点击空闲的广告位即可渲染所选出价（或按 ⌘R），失败或竞价失败的广告位可以重新渲染。素材需要胜出通知才能取得的广告位提供 **Switch to Real…**，它只会打开确认窗口；真实模式下，按钮会写明它将发出监测请求。
 - **离线可用的示例**：内置示例覆盖所有支持的格式和版本：HTML 与 MRAID（其中一个自带 OM 验证脚本，会把会话发给它的内容直接显示在广告上）、Native 1.0–1.2、VAST 2.0–4.2（包括 Wrapper 链、CTV Ad Pod 和音频广告）、OpenRTB 3.0，以及无出价响应。声明支持 OMID（API 框架 7）的请求会在 `source.ext.omidpn` / `omidpv` 中写明集成方。示例媒体在首次使用时于本机生成，并缓存在 `~/Library/Caches` 下：一段带时间码的 15 秒 1280×720 H.264 MP4、一段 15 秒 AAC 提示音，以及若干 PNG 图片。
 
 ## Client 标签页
@@ -157,7 +159,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 每个窗口右侧面板中的请求编辑器，用来向 Exchange、SSP 或 DSP 的端点发送竞价请求，并在设备上查看返回的结果。
 
 - **编写**：方法（**POST**；端点通过 URL 接收查询时用 **GET**）、端点 URL、请求头，以及你输入的请求体。新请求默认带有 `Content-Type: application/json` 与 `x-openrtb-version: 2.6`；可以停用、修改这些请求头或添加自己的请求头。**Format**（⇧⌘F）格式化请求体（JSON、XML 或 HTML），不改变键的顺序；从 JSON 字符串里复制出来的请求体会先反转义。
-- **发送**（⌘↩）：经由该窗口的网络关口发出，带有模拟设备的 User-Agent（除非另选设备，否则为 iPhone 18 Pro）和显式的 `Accept-Language`，除非你自己设置了这些请求头。端点可以是 `http://`，也可以是 `https://`。**Cancel**（⌘.）可以中止。无法发送的请求会说明原因：URL 不是 http(s)、请求头名称不是合法 token、取值中含有换行、同一请求头设置了两次。请求体不是 JSON 时仍按原样发送，并给出警告。
+- **发送**（⌘↩）会发出真实请求，模拟模式下也是如此：URL 下方的一行写明请求发往哪个主机，离线模式下则说明不会发出。请求经由该窗口的网络关口发出，带有模拟设备的 User-Agent（除非另选设备，否则为 iPhone 18 Pro）和显式的 `Accept-Language`，除非你自己设置了这些请求头。端点可以是 `http://`，也可以是 `https://`。**Cancel**（⌘.）可以中止。无法发送的请求会说明原因：URL 不是 http(s)、请求头名称不是合法 token、取值中含有换行、同一请求头设置了两次。请求体不是 JSON 时仍按原样发送，并给出警告。
 - **响应**：状态码、耗时、大小、响应头，以及响应体（JSON、XML（例如 VAST 应答）与 HTML 会被格式化）。任何状态码都会展示，包括错误响应的响应体。
 - **在设备上展示**：带响应体的 2xx 响应会填入 **Response** 编辑器，请求填入 **Request** 编辑器，因此模拟器会根据两者确定出价格式（`mtype`、曝光位的媒体类型、素材本身），并根据请求确定广告位（激励、插屏、信息流……）。模拟模式与离线模式下会立即渲染；真实模式下只填入编辑器，设备等待你点击 **Render**，因为渲染会发出该出价的监测请求。204 或空响应体表示无出价，模拟器保持不变。标签页会显示模拟器的识别结果，例如 "OpenRTB 2.6 · 1 bid · Video · Rewarded · iPhone 18 Pro"。
 - **保存的请求**：**Save**（⌘S）会保存请求及其最近一次响应和发送时使用的设备；**Saved** 在每个窗口中列出它们（最新的在前，可搜索）。打开后可以再次发送，或者在其设备上 **Render** 保存的响应而不发出任何请求。可以在列表中复制或删除。单击打开请求；⌘-单击和 ⇧-单击可以选择多个（之后可用 **Select All** 或 ⌘A 全选），页脚的 **Delete…**、右键菜单或 Delete 键在确认一次后将它们一起删除——只删除当前搜索列出的请求，绝不会删除被搜索隐藏的请求。可以用**分组**整理它们：右键 › **Move to Group**（选中多个时也可用页脚的 **Move to**）把请求放入已有分组或 **New Group…**；每个分组是一个可折叠的区段（折叠状态会被记住），其 ⋯ 菜单中有 **Select All in Group**、**Rename Group…** 和 **Remove Group…**——移除分组不会删除其中的请求。每个请求最多属于一个分组；分组名不区分大小写（“G24”和“g24”是同一个分组）；搜索也会匹配分组名；Save、Save as New、Duplicate、导出和导入都会保留分组。每个请求是 `~/Library/Application Support/CcinnOpenRTB/Requests/` 下的一个 JSON 文件，只有你的账户可以读取；其中包含你的请求头（包括凭据）以及请求中的个人数据。
@@ -175,7 +177,7 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 
 按设备浏览器的方式运行 Cookie 映射（用户同步）：SSP 的同步端点重定向到合作方的像素，合作方带着自己的用户 id 重定向回 SSP 的 `setuid` URL，双方各自保存一个 Cookie。匹配率下降时并不会报错——这个标签页告诉你原因。
 
-- 在一个**页面**（发布方 URL：它的站点决定哪些 Cookie 属于第三方，它的源作为 `Referer`）上 **Run**（⌘↩）一个起始 URL——SSP 的同步端点或合作方的像素。请求以图片像素的方式发出，跟随每一次重定向，并在每一跳之前读取、之后写入该窗口的 **Cookie 罐**。
+- 在一个**页面**（发布方 URL：它的站点决定哪些 Cookie 属于第三方，它的源作为 `Referer`）上 **Run**（⌘↩）一个起始 URL——SSP 的同步端点或合作方的像素。请求以图片像素的方式发出，跟随每一次重定向，并在每一跳之前读取、之后写入该窗口的 **Cookie 罐**。URL 下方的一行说明在当前模式下请求发往哪里。
 - **浏览器**跟随所模拟的设备（iPhone 与 iPad 上为 Safari，Android 上为 Chrome，CTV 上为电视应用），也可以手动选择；它同时决定第三方 Cookie 策略*以及*合作方看到的 User-Agent：
   - **Safari** 与 **iOS app web view**——WebKit 拦截第三方 Cookie：在 Chrome 中能成功的同一条链路在这里什么也存不下，标签页会说明这一点。
   - **Chrome on Android**——需要 `SameSite=None; Secure`，没有 `SameSite` 的 Cookie 视为 Lax（跨站时既不保存也不发送），`Partitioned` Cookie（CHIPS）按顶级站点分区保存。
@@ -199,9 +201,9 @@ CcinnOpenRTB 让你在自己的 Mac 上就能得到答案。粘贴一份 OpenRTB
 
 - **版本**：npm 上的所有正式版本；默认选择发布至少两周的最新版本（刚发布的版本可能带有新的回归问题，甚至是被篡改的发布）。该版本的文件——官方加载器 `dist/bundle.js?modules=…`、它的 manifest 与各分块——经由窗口的网络关口从 jsDelivr 获取，并缓存在 `~/Library/Caches/CcinnOpenRTB/prebid`，因此加载过的版本在离线模式下也能运行（此时各竞价方的请求只记录、不发出）。
 - **竞价方**：**Add Bidder** 可搜索该版本的所有竞价适配器，包括别名及其 IAB GVL id（来自该版本的 `metadata/modules.json`）；每个竞价方的参数是 JSON。页面只加载你添加的竞价方所需的适配器，以及你用到的同意管理模块。该版本不存在的竞价方、不是 JSON 对象的参数、缺少代码、尺寸或竞价方的广告单元，都会在加载任何内容之前被标出。
-- **广告单元**：代码（div id）、banner、video（outstream）或 native，以及尺寸。标签页预置了 Prebid 公开的 AppNexus 测试广告位（`placementId` 13144370）。
+- **广告单元**：代码（div id）、banner、video（outstream）或 native，以及尺寸。标签页一开始是空的：默认不会请求任何竞价方。**Insert Example** 会加入 Prebid 公开的 AppNexus 测试广告位（`placementId` 13144370）；运行它会向 AppNexus 发出真实的竞价请求。
 - **同意（静态）**：TCF（是否适用 GDPR、TC 字符串；目的 1–11 及各竞价方的供应商均已同意）、US Privacy 与 GPP，以 `cmpApi: 'static'` 设置，不查询任何 CMP。
-- **Run Auction**（⌘↩）加载页面并以你设置的超时调用 `pbjs.requestBids`；**Stop**（⌘.）卸载页面。
+- **Run Auction**（⌘↩）加载页面并以你设置的超时调用 `pbjs.requestBids`；**Stop**（⌘.）卸载页面。其下方的一行写明会请求哪些竞价方，离线模式下则说明请求不会发出。
 - **竞价方看到的是设备上的页面**：页面位于你填写的页面 URL（默认 `https://news.example/article`）——`location`、Prebid 的 referer 检测、`pageUrl` 和安全上下文都如此显示，且不会为它发出任何请求。它的请求由 WebKit 自己的 `Request` 构造（方法、请求头、请求体及其 `Content-Type` 与 Safari 发出的一致），带有设备浏览器的 User-Agent、`Accept-Language`、`Origin`、`Referer`（按默认的 `strict-origin-when-cross-origin` 策略，为页面的源）以及 `Sec-Fetch-*`；Android 上的 Chrome 还会带上其客户端提示（`Sec-CH-UA*`、`navigator.userAgentData`，Prebid 会将其读入 `device.sua`）。页面脚本读到的是设备的屏幕（iPhone 18 Pro 为 402×874、@3x）、视口、像素比、`navigator.platform`、`navigator.vendor` 与触点数。Prebid 使用生产配置运行（关闭 debug），适配器的行为与线上站点一致。
 - **浏览器的规则**：需要预检的跨源请求会先发出 CORS 预检（`OPTIONS`，可在 Network 窗口中看到）；若竞价方的响应不允许页面的源——没有 `Access-Control-Allow-Origin`、带凭据的请求（Prebid 的 `withCredentials`）却返回 `*`、缺少 `Access-Control-Allow-Credentials: true`——响应就会像在 Safari 中一样丢失，**Log** 会说明原因。https 页面发出的 http 请求属于混合内容，会被拒绝（本机的 `localhost` 除外，便于本地测试竞价方）。页面只能读到竞价方公开的响应头。
 - **结果**：**Bids** 列出每个出价：竞价方、CPM、尺寸、格式与广告单元。**Render** 把某个出价作为该竞价方的 OpenRTB 2.6 出价显示在设备上（`${AUCTION_PRICE}` 填入其 CPM，VAST 标签被包装，Native 取自其 ORTB 响应），并使用模拟器的广告位与监测。**Timeline** 按时间列出 Prebid 的事件：每个竞价方的请求、响应、无出价、超时与错误。**Syncs** 列出适配器请求的图片与 iframe 用户同步；**Use in Sync Tab** 把其中一个放到 [Sync](#sync-标签页) 标签页、同一个页面上，用其 Cookie 罐运行。**Log** 显示 Prebid 的警告与错误：无效参数、被拒绝的出价、同意问题。
@@ -290,7 +292,7 @@ HAR 导出中，模式记录在 `_ccinn.delivery`：`simulated`、`network`（�
 - `[OMIDPARTNER]` 取自请求的 `source.ext.omidpn/omidpv`（例如 `Acme/7.1`），没有时在开启 Open Measurement 期间为 `CcinnOpenRTB/1.0`；`[APIFRAMEWORKS]` 在开启时为 `7`（OMID-1），关闭时为空（播放器不运行 VPAID 或 SIMID）。
 - `[ASSETURI]` 是播放器选中的媒体文件，`[BREAKPOSITION]` 在 CTV 插播中为 1（前贴片），其他情况为 4（独立展示），`[ADCOUNT]` 是将要播放的广告数，`[TIMESTAMP]` 使用设备的时区，否则使用 UTC。
 - 未知的宏会原样保留，并在检查器和该记录的详情中报告。
-- 宏的取值可以编辑：成交价（默认为出价）、加密价格（一个不透明字符串，原样替换 `${AUCTION_PRICE}`）、竞价 ID、竞价失败原因以及自定义宏。
+- 宏的取值可以编辑：成交价（默认为出价）、加密价格（一个不透明字符串，原样替换 `${AUCTION_PRICE}`）、竞价 ID、竞价失败原因以及自定义宏。**Macros** 标签页以浅色显示默认值及其来源（出价、竞价请求、响应、模拟器），标出你修改过的值，说明哪些输入不会被使用（粘贴的请求中另有取值、价格不是数字），并可逐行或全部（**Reset All**）还原。
 
 ## Open Measurement
 
@@ -354,7 +356,7 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
 ## 快速开始
 
 1. 选择一个内置示例，或在右侧的 **Response** 编辑器中粘贴 OpenRTB 竞价响应、裸 `adm` 或 VAST 标签 URL。
-2. 选择设备、方向和广告位，左侧的模拟器会渲染所选出价；设备名称旁的标签说明这是哪种广告，点击它可以查看讲解。
+2. 选择设备、方向和广告位，然后点击广告位或按 **⌘R**：左侧的模拟器会渲染所选出价；设备名称旁的标签说明这是哪种广告，点击它可以查看讲解。
 3. 按 **⌃⌘N**（或点击 **Network** 按钮）在广告下方显示 Network 日志，观察监测请求的触发。拖动 **Viewability** 滑块，或使用 **Fire** 按钮，触发更多事件。
 4. 可选：在 **Request** 中粘贴竞价请求，选择其他 seat 或出价，设置成交价或其他宏的取值。
 
@@ -364,6 +366,9 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
 |---|---|
 | **⌘↩** | 发送请求（Client 标签页）、运行同步（Sync 标签页）、运行竞价（Prebid 标签页） |
 | **⌘O** | 在 Response 编辑器中打开文件 |
+| **⌘R** | 渲染所选出价 |
+| **⌘1** … **⌘8** | 面板的标签页：Client、Sync、Prebid、Response、Request、Inspector、Macros、Log |
+| **⌥⌘→** | 旋转设备（编辑文本时无效） |
 | **⌘S** | 保存请求及其响应（Client 标签页） |
 | **⌃⌘N** | 在上次的位置显示或隐藏 Network 日志 |
 | **⌥⌘N** | Network 窗口 |
@@ -381,8 +386,8 @@ CcinnOpenRTB 每天也会在后台自动检查一次，可以在 **Settings ▸ 
   - 外观。
   - 自动检查更新，以及 **Check Now（立即检查）**。
   - 版本号与项目链接。
+- **Modes（模式）**：逐行说明离线、模拟与真实模式分别加载什么、发出什么。每个会话都从模拟模式开始（如果其窗口处于离线模式，则从离线模式开始）。这是有意不做成设置项的：真实模式只能按会话开启，并且需要确认。
 - **Network（网络）**
-  - 每个会话都从模拟模式开始（如果其窗口处于离线模式，则从离线模式开始）。这是有意不做成设置项的：真实模式只能按会话开启，并且需要确认。
   - **Request timeout（请求超时）**：5、10、15、30 或 60 秒，默认 15 秒。
   - **Open click-throughs in browser in Real mode（真实模式下在浏览器中打开点击跳转）**：默认关闭，此时真实模式会在设备上跟随点击跳转。开启后，改由默认浏览器打开并跟随。
 

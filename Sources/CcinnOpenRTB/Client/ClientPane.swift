@@ -14,6 +14,9 @@ struct ClientPane: View {
             ClientTitleBar(client: client, session: session)
             Divider()
             ClientURLBar(client: client)
+            SendNoticeLine(notice: .client(url: client.request.url, redirects: client.request.redirects, mode: session.sessionMode))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
             ClientNotices(client: client)
             Divider()
             VSplitView {
@@ -141,7 +144,7 @@ private struct ClientURLBar: View {
                 .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .disabled(!client.canSend)
-                .help("Send the request with the simulated device’s User-Agent (⌘↩)")
+                .help("Send the request to its URL with the simulated device’s User-Agent (⌘↩)")
             }
         }
         .padding(.horizontal, 12)
@@ -317,8 +320,8 @@ private struct ClientResponseView: View {
         VStack(spacing: 0) {
             switch client.phase {
             case .idle where client.exchange == nil:
-                ContentUnavailableView("No Response Yet", systemImage: "paperplane",
-                                       description: Text("Send the request: the response appears here and on the device."))
+                PaneEmptyState(symbol: "paperplane", title: "No response yet",
+                               text: "Send the request: its answer appears here, and an answer with a bid renders on the device (in Real mode, once you press Render).")
             case .sending:
                 VStack(spacing: 8) {
                     ProgressView()
