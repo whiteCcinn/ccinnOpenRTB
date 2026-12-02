@@ -425,7 +425,7 @@ struct BrowserStatus: Equatable {
         case let .running(status, redirects):
             (text, symbol, isWorking) = ("The page answered HTTP \(status)\(Self.after(redirects)). Waiting for it to redirect itself…", "globe", true)
         case let .page(status, redirects):
-            (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)). It is not shown in Simulated mode until you say so; Real mode shows it.", "globe")
+            (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)). It is not shown.", "globe")
         case let .shown(status, redirects):
             (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)) and is shown.", "globe")
         case let .stopped(reason, redirects):

@@ -118,7 +118,8 @@ struct AppJumpViewsTests {
         }
         #expect(status(.following).isWorking && status(.following).text == "Following redirects…")
         #expect(status(.running(status: 200, redirects: 0)).isWorking && status(.running(status: 200, redirects: 1)).text.contains("after 1 redirect. Waiting"))
-        #expect(status(.page(status: 200, redirects: 0)).text == "The page answered HTTP 200. It is not shown in the simulator.")
+        #expect(status(.page(status: 200, redirects: 0)).text == "The page answered HTTP 200. It is not shown.")
+        #expect(status(.shown(status: 200, redirects: 2)).text == "The page answered HTTP 200 after 2 redirects and is shown." && !status(.shown(status: 200, redirects: 0)).isWorking)
         #expect(status(.page(status: 404, redirects: 1)).text.contains("HTTP 404 after 1 redirect."))
         #expect(status(.stopped("no answer", redirects: 2)).text == "Stopped after 2 redirects: no answer")
         #expect(status(nil, openedOnMac: true).text.contains("default browser"))
