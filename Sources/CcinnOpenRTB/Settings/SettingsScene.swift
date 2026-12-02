@@ -68,7 +68,7 @@ struct NetworkSettingsView: View {
                 Toggle(isOn: $openClickThroughs) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Open click-throughs in browser in Real mode")
-                        Text("Off: the device requests the web page a click opens and follows its redirects. On: your default web browser opens it (or the store’s web page) instead, and the simulator does not request it. Deep links never open on the Mac, and CTV devices never navigate. Click-throughs are recorded either way.")
+                        Text("Off: the device requests the web page a click opens, follows its redirects and shows the page they end on. On: your default web browser opens it (or the store’s web page) instead, and the simulator does not request it. Deep links never open on the Mac, and CTV devices never navigate. Click-throughs are recorded either way.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

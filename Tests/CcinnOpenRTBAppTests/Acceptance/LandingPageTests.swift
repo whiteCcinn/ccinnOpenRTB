@@ -1,7 +1,9 @@
+import AppKit
 import CcinnOpenRTBKit
 import Foundation
 import Network
 import RTBKit
+import SwiftUI
 import Testing
 @testable import CcinnOpenRTB
 
@@ -183,6 +185,38 @@ struct LandingPageTests {
         let settled = stage.server.count("/beat")
         try await Task.sleep(for: .seconds(2))
         #expect(stage.server.count("/beat") == settled, "\(how): the page went on")
+    }
+
+    /// On the device: the page fills the browser under its bar, at the screen's width, and draws (`CCINN_LANDING_SNAPSHOTS=<dir>`
+    /// writes the device and the page as PNGs, for looking at them).
+    @Test(arguments: ["iphone-17-pro", "pixel-8"])
+    func thePageFillsTheBrowser(device: String) async throws {
+        let stage = try await Stage(welcome: #"<body style="margin:0;background:#0b6;color:#fff;font:24px -apple-system"><h1>Welcome</h1><p>320 wide?</p></body>"#)
+        defer { stage.end() }
+        stage.session.device = try #require(DeviceCatalog.device(id: device))
+        try await stage.render(real: true)
+        stage.click()
+        try #require(await stage.eventually { stage.server.count("/welcome") == 1 && stage.session.landing?.status == .shown })
+        let size = DeviceFrameStyle(layout: stage.session.layout).outerSize
+        let window = WindowHarness(DeviceView(session: stage.session), size: size)
+        defer { window.close() }
+        let webView = try #require(stage.session.landing?.webView)
+        #expect(await stage.eventually { webView.window === window.window })
+        window.hosting.layoutSubtreeIfNeeded()
+        let screen = stage.session.layout.canvasSize
+        #expect(abs(webView.frame.width - screen.width) < 1, "\(webView.frame) on \(screen)")
+        #expect(webView.frame.height > screen.height * 0.6 && webView.frame.height < screen.height, "\(webView.frame) on \(screen)")
+        let width = try await webView.evaluateJavaScript("window.innerWidth") as? Double
+        #expect(width.map { abs($0 - Double(screen.width)) < 1 } == true, "\(String(describing: width))")
+        if let path = ProcessInfo.processInfo.environment["CCINN_LANDING_SNAPSHOTS"] {
+            let directory = URL(fileURLWithPath: path, isDirectory: true)
+            let bitmap = try #require(window.hosting.bitmapImageRepForCachingDisplay(in: window.hosting.bounds))
+            window.hosting.cacheDisplay(in: window.hosting.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent("\(device)-device.png"))
+            let page = try await webView.takeSnapshot(configuration: nil)
+            try page.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?
+                .write(to: directory.appendingPathComponent("\(device)-page.png"))
+        }
     }
 
     /// A page that goes back to the click's link is not followed there: a click server would count a second click.

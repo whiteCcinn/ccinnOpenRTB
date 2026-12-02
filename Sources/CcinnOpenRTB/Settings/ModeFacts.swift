@@ -64,7 +64,7 @@ struct ModeFact: Identifiable, Equatable, Sendable {
                  offline: .notLoaded, simulated: .loaded, real: .loaded, categories: [.content]),
         ModeFact(title: "Markup in the win notice", detail: "A bid with a nurl and no adm: the win notice is a tracker",
                  offline: .notLoaded, simulated: .notLoaded, real: .loaded, categories: [.win]),
-        ModeFact(title: "The page a click opens", detail: "And its redirects. Simulated: Follow redirects… on the device sends one click, after a question",
+        ModeFact(title: "The page a click opens", detail: "And its redirects, and the page it ends on, shown in the in-app browser. Simulated: Follow redirects… sends one click and Show the page… shows it, each after a question",
                  offline: .recorded, simulated: .asks, real: .followed),
         ModeFact(title: "Store page listings", detail: "Fetched by the app id alone, never with the click’s link",
                  offline: .notLoaded, simulated: .loaded, real: .loaded, categories: [.content]),
