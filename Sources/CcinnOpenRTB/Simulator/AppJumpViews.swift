@@ -20,6 +20,10 @@ struct AppJumpView: View {
     var storeListing: StoreListingPage?
     /// Ask for it again (`nil`: not offered).
     var onRetryListing: (() -> Void)?
+    /// The page the in-app browser shows live.
+    var landing: LandingPageBrowser?
+    /// Simulated mode: ask to show the page a confirmed click landed on (`nil`: not offered).
+    var onShowPage: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,7 +48,8 @@ struct AppJumpView: View {
                 .id(foreground.id)
         case let .browser(page):
             InAppBrowserScreen(page: page, platform: foreground.platform, usedFallback: foreground.usedFallback,
-                               status: BrowserStatus(foreground), clickedURL: foreground.clickedURL, insets: insets, onBack: onBack, onFollow: onFollow)
+                               status: BrowserStatus(foreground), clickedURL: foreground.clickedURL, insets: insets, onBack: onBack, onFollow: onFollow,
+                               landing: landing?.foregroundID == foreground.id ? landing : nil, onShowPage: onShowPage)
         case let .system(app, target):
             SystemAppScreen(app: app, target: target, insets: insets, onBack: onBack)
         }
@@ -269,15 +274,30 @@ private struct InAppBrowserScreen: View {
     let insets: EdgeInsets
     let onBack: () -> Void
     let onFollow: (() -> Void)?
+    let landing: LandingPageBrowser?
+    let onShowPage: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
+            if let landing {
+                LivePage(landing: landing)
+            } else {
+                details
+            }
+        }
+    }
+
+    private var details: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     statusLine
                     if let onFollow {
                         FollowRedirectsButton(action: onFollow)
+                    }
+                    if let onShowPage {
+                        DeviceActionButton(title: "Show the page…", help: "Load the page and what it loads, as the phone's browser would, after a confirmation",
+                                           action: onShowPage)
                     }
                     FallbackBadge(visible: usedFallback)
                     LinkDetails(rows: [("Landing page", page.url), ("Host", page.host)] + (clickedURL.map { [("Clicked link", $0)] } ?? [])
@@ -287,7 +307,6 @@ private struct InAppBrowserScreen: View {
                 .padding(.leading, insets.leading)
                 .padding(.trailing, insets.trailing)
             }
-        }
     }
 
     private var secure: Bool { page.url.lowercased().hasPrefix("https:") }
@@ -338,13 +357,49 @@ private struct InAppBrowserScreen: View {
     }
 }
 
+/// The page a click landed on, live, with a thin bar while it loads and why it did not.
+private struct LivePage: View {
+    let landing: LandingPageBrowser
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.white
+            CreativeWebViewHost(webView: landing.webView) { true }
+            switch landing.status {
+            case .loading:
+                ProgressView().progressViewStyle(.linear).controlSize(.small).tint(Color.accentColor)
+            case .shown:
+                EmptyView()
+            case let .failed(message):
+                Label("The page did not load: \(message)", systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 13))
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(MockPalette.bar)
+            }
+        }
+        .accessibilityLabel("The landing page")
+    }
+}
+
 /// Simulated mode's offer to send this one click (after a confirmation), drawn as the device's own controls are.
 struct FollowRedirectsButton: View {
     let action: () -> Void
 
     var body: some View {
+        DeviceActionButton(title: "Follow redirects…", help: "Send this click's link and follow its redirects, after a confirmation", action: action)
+    }
+}
+
+/// A capsule on the device's screen that asks something of the Mac (after a confirmation).
+struct DeviceActionButton: View {
+    let title: String
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
-            Text("Follow redirects…")
+            Text(title)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
                 .padding(.horizontal, 14)
@@ -353,7 +408,7 @@ struct FollowRedirectsButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Send this click's link and follow its redirects, after a confirmation")
+        .help(help)
     }
 }
 
@@ -370,7 +425,9 @@ struct BrowserStatus: Equatable {
         case let .running(status, redirects):
             (text, symbol, isWorking) = ("The page answered HTTP \(status)\(Self.after(redirects)). Waiting for it to redirect itself…", "globe", true)
         case let .page(status, redirects):
-            (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)). It is not shown in the simulator.", "globe")
+            (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)). It is not shown in Simulated mode until you say so; Real mode shows it.", "globe")
+        case let .shown(status, redirects):
+            (text, symbol) = ("The page answered HTTP \(status)\(Self.after(redirects)) and is shown.", "globe")
         case let .stopped(reason, redirects):
             (text, symbol) = ("Stopped\(Self.after(redirects)): \(reason)", "exclamationmark.triangle")
         case nil where foreground.openedOnMac:

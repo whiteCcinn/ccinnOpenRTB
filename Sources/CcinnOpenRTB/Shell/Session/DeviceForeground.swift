@@ -25,6 +25,8 @@ struct DeviceForeground: Equatable, Identifiable {
         case running(status: Int, redirects: Int)
         /// The page answered, and stays.
         case page(status: Int, redirects: Int)
+        /// The page answered, and the browser shows it live (`LandingPageBrowser`).
+        case shown(status: Int, redirects: Int)
         /// Why it went no further.
         case stopped(String, redirects: Int)
     }

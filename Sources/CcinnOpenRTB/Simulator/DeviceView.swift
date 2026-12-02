@@ -220,6 +220,12 @@ private struct AppJumpLayer: View {
         return { session.requestFollowRedirects() }
     }
 
+    /// Offered only for a page a confirmed click landed on in Simulated mode.
+    private var onShowPage: (() -> Void)? {
+        guard session.canShowLanding else { return nil }
+        return { session.requestShowLanding() }
+    }
+
     private var onRetryListing: (() -> Void)? {
         guard !session.monitor.offline else { return nil }
         return { session.storeListings.retry() }
@@ -231,7 +237,7 @@ private struct AppJumpLayer: View {
             if let foreground = session.foreground {
                 AppJumpView(foreground: foreground, layout: layout, size: area.size, publisherApp: MockAppNames.publisher(for: session.placement),
                             onBack: session.returnToApp, onFollow: onFollow, storeListing: session.storeListings.page,
-                            onRetryListing: onRetryListing)
+                            onRetryListing: onRetryListing, landing: session.landing, onShowPage: onShowPage)
                     .transition(.move(edge: .trailing))
             }
             if let notice = session.clickThroughNotice {

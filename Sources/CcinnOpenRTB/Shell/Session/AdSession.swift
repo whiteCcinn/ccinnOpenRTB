@@ -81,6 +81,8 @@ final class AdSession: AdRenderingHost {
     private(set) var foreground: DeviceForeground? {
         didSet {
             guard oldValue != foreground else { return }
+            // The page a click landed on goes with its screen.
+            if let landing, landing.foregroundID != foreground?.id { endLanding() }
             storeListings.deviceShows(foreground, on: device)
             visibilityInputsChanged()
         }
@@ -98,6 +100,16 @@ final class AdSession: AdRenderingHost {
     @ObservationIgnored private var pageRun: PageRun?
     /// The click on the device's screen that Simulated mode may follow, when the user confirms it.
     private var followable: FollowableClick?
+    /// The page a click landed on, live in the in-app browser.
+    private(set) var landing: LandingPageBrowser?
+    /// The click it belongs to, as it goes on.
+    @ObservationIgnored private var landingClick: FollowedClick?
+    /// How often it went elsewhere by itself.
+    @ObservationIgnored private var landingSelfRedirects = 0
+    /// A page a confirmed click landed on in Simulated mode: shown when the user says so.
+    private var landingOffer: LandingOffer?
+    /// The question "Show the page…" asks.
+    private(set) var landingConfirmation: LandingConfirmation?
     /// "Follow redirects…" was asked for: nothing is sent until it is confirmed.
     private(set) var followConfirmation: FollowConfirmation?
     /// The in-feed app's scroll position in points.
@@ -1112,6 +1124,7 @@ final class AdSession: AdRenderingHost {
         var click: FollowedClick
         var outcome: NavigationOutcome
         var status: Int
+        var document: NavigationDocument
         /// The first link it tried that nothing opens.
         var unopened: String?
     }
@@ -1129,6 +1142,16 @@ final class AdSession: AdRenderingHost {
 
     /// How many pages one click may follow.
     static let maxFollowedPages = 5
+    /// How often the page a click landed on may go elsewhere by itself.
+    static let maxLandingRedirects = 20
+
+    /// A page a click landed on, received, not shown.
+    private struct LandingOffer {
+        var foregroundID: UUID
+        var document: NavigationDocument
+        var status: Int
+        var click: FollowedClick
+    }
 
     /// Why `page` is not followed for `click`; `nil`: it may be.
     private static func refusal(of page: WebPage, click: FollowedClick) -> String? {
@@ -1172,6 +1195,12 @@ final class AdSession: AdRenderingHost {
                 stay(on: outcome.url, click: click, load: .page(status: status, redirects: click.redirects), summary: "The page answers HTTP \(status)")
                 return
             }
+            // Real mode is a phone: its browser shows the page, which redirects itself if it does. Simulated mode looks for
+            // where it goes without letting it reach anything, and shows it when the user says so.
+            if monitor.mode == .real, !monitor.offline, document.refreshTarget == nil {
+                showLanding(document, status: status, click: click)
+                return
+            }
             run(document, outcome: outcome, status: status, click: click)
         case let .stopped(reason):
             stay(on: outcome.url, click: click, load: .stopped(reason, redirects: click.redirects), summary: "Stopped: \(reason)")
@@ -1212,7 +1241,7 @@ final class AdSession: AdRenderingHost {
     /// Runs the page a chain ended on: its own redirect (script, `<meta>`, `Refresh`) continues the click.
     private func run(_ document: NavigationDocument, outcome: NavigationOutcome, status: Int, click: FollowedClick) {
         let runner = makePageRunner()
-        pageRun = PageRun(runner: runner, click: click, outcome: outcome, status: status)
+        pageRun = PageRun(runner: runner, click: click, outcome: outcome, status: status, document: document)
         if let target = document.refreshTarget, pageRedirected(PageRedirect(url: target, method: "GET")) { return }
         stay(on: outcome.url, click: click, load: .running(status: status, redirects: click.redirects), summary: nil)
         runner.run(document, on: device, onRedirect: { [weak self] redirect in
@@ -1267,6 +1296,11 @@ final class AdSession: AdRenderingHost {
         }
         stay(on: run.outcome.url, click: run.click, load: .page(status: run.status, redirects: run.click.redirects),
              summary: "The page answers HTTP \(run.status)")
+        if monitor.mode == .real {
+            showLanding(run.document, status: run.status, click: run.click)
+        } else if let shown = foreground?.id {
+            landingOffer = LandingOffer(foregroundID: shown, document: run.document, status: run.status, click: run.click)
+        }
     }
 
     private func endPageRun() {
@@ -1276,6 +1310,13 @@ final class AdSession: AdRenderingHost {
 
     /// Leaving the mode a page runs in ends it where it is.
     private func stopPage(reason: String) {
+        landingOffer = nil
+        landingConfirmation = nil
+        if let landing, let click = landingClick {
+            let url = landing.controller.webView.url?.absoluteString ?? click.url
+            endLanding()
+            stay(on: url, click: click, load: .stopped(reason, redirects: click.redirects), summary: "Stopped: \(reason)")
+        }
         guard let run = pageRun else { return }
         endPageRun()
         stay(on: run.outcome.url, click: run.click, load: .stopped(reason, redirects: run.click.redirects), summary: "Stopped: \(reason)")
@@ -1298,6 +1339,104 @@ final class AdSession: AdRenderingHost {
 
     private func annotate(_ click: FollowedClick, _ note: String) {
         if let id = click.rootID { monitor.annotateNavigation(id, note: note) }
+    }
+
+    // MARK: The page a click landed on
+
+    /// The in-app browser shows the page live: what it loads is the click's, and it goes where `landingNavigates` lets it.
+    private func showLanding(_ document: NavigationDocument, status: Int, click: FollowedClick) {
+        endLanding()
+        guard let shown = foreground?.id, let base = URLText.requestURL(document.url) else { return }
+        let browser = LandingPageBrowser(foregroundID: shown, document: document, base: base, host: rendererHost, parentID: click.entryID) {
+            [weak self] navigation in self?.landingNavigates(navigation) ?? false
+        }
+        landing = browser
+        landingClick = click
+        landingSelfRedirects = 0
+        stay(on: document.url, click: click, load: .shown(status: status, redirects: click.redirects),
+             summary: "The page answers HTTP \(status): the browser shows it")
+    }
+
+    /// Where the page goes. In the browser: an http(s) page the click has not requested, a bounded number of times by
+    /// itself. A store, an app or a system app: the device opens it (not requested). Nothing that opens it: it stays.
+    private func landingNavigates(_ navigation: CreativeWebController.BrowserNavigation) -> Bool {
+        guard var click = landingClick, landing != nil else { return false }
+        let note = navigation.byUser ? "The page opens" : "The page goes"
+        if click.requested.contains(navigation.url) {
+            log("\(note) \(navigation.url.prefix(200)) again: not requested twice for one click (a click server would count a second click)",
+                origin: "device", outcome: .ignored("already requested by this click"))
+            return false
+        }
+        let resolution = ClickThroughResolver.resolve(navigation.url, platform: device.platform, appsInstalled: appsInstalled)
+        switch resolution.screen {
+        case let .browser(page)? where ["http", "https"].contains(URLText.scheme(page.url)?.lowercased() ?? ""):
+            if !navigation.byUser {
+                landingSelfRedirects += 1
+                click.redirects += 1
+                guard landingSelfRedirects <= Self.maxLandingRedirects else {
+                    log("\(note) to \(page.host) by itself more than \(Self.maxLandingRedirects) times: left where it is", origin: "device",
+                        outcome: .ignored("the page keeps redirecting itself"))
+                    return false
+                }
+            }
+            click.requested.insert(navigation.url)
+            landingClick = click
+            foreground?.screen = .browser(page)
+            foreground?.clickedURL = click.url
+            if case let .shown(status, _)? = foreground?.load { foreground?.load = .shown(status: status, redirects: click.redirects) }
+            return true
+        case nil:
+            log("\(note) to \(navigation.url.prefix(200)): \(resolution.sentences)", origin: "device", outcome: .ignored("nothing opens it"))
+            return false
+        default:
+            // After WebKit has its answer: the device opens it, and the browser goes.
+            let url = navigation.url
+            Task { @MainActor [weak self] in self?.landingLeaves(to: url) }
+            return false
+        }
+    }
+
+    /// The page leads to a store, an app or a system app: the device opens it, as the browser would hand it over.
+    private func landingLeaves(to url: String) {
+        guard var click = landingClick, landing != nil else { return }
+        click.steps.append("The page goes elsewhere")
+        monitor.recordNavigation(url: url, trigger: click.trigger, source: CreativeWebController.pageSource, parentID: click.entryID,
+                                 note: "The page goes here; the device opens it: not requested")
+        endLanding()
+        open(url, of: click)
+    }
+
+    private func endLanding() {
+        landing?.end()
+        landing = nil
+        landingClick = nil
+        landingOffer = nil
+        landingConfirmation = nil
+    }
+
+    /// Simulated mode: the page a confirmed click landed on may be shown, when the user says so.
+    var canShowLanding: Bool {
+        guard monitor.mode == .simulated, !monitor.offline, let landingOffer, landing == nil else { return false }
+        return landingOffer.foregroundID == foreground?.id
+    }
+
+    func requestShowLanding() {
+        guard canShowLanding, let offer = landingOffer else { return }
+        landingConfirmation = LandingConfirmation(foregroundID: offer.foregroundID, host: URLText.requestURL(offer.document.url)?.host ?? offer.document.url)
+    }
+
+    func cancelShowLanding() {
+        landingConfirmation = nil
+    }
+
+    /// Shows the page: only with the question currently asked, and only while it still describes the device.
+    func confirmShowLanding(_ confirmation: LandingConfirmation) {
+        guard landingConfirmation?.id == confirmation.id else { return }
+        landingConfirmation = nil
+        guard canShowLanding, let offer = landingOffer, offer.foregroundID == confirmation.foregroundID else { return }
+        landingOffer = nil
+        log("Showing the page of \(confirmation.host) at your request (Simulated mode): it loads what it loads", origin: "device", outcome: .note)
+        showLanding(offer.document, status: offer.status, click: offer.click)
     }
 
     // MARK: Following redirects in Simulated mode (confirmed)
@@ -1353,6 +1492,7 @@ final class AdSession: AdRenderingHost {
     private func stopFollowing(reason: String) {
         followConfirmation = nil
         followable = nil
+        endLanding()
         endPageRun()
         guard let click = followed else { return }
         followed = nil

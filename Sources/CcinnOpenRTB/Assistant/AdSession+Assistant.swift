@@ -115,6 +115,8 @@ extension AdSession {
         case .following?: lines.append("Its redirects are being followed.")
         case let .running(status, redirects)?: lines.append("The page answered HTTP \(status) after \(redirects) redirects and runs: it may redirect itself.")
         case let .page(status, redirects)?: lines.append("The page answered HTTP \(status) after \(redirects) redirects and stays.")
+        case let .shown(status, redirects)?:
+            lines.append("The page answered HTTP \(status) after \(redirects) redirects; the in-app browser shows it live (Network: source \"landing page\").")
         case let .stopped(reason, redirects)?: lines.append("Stopped after \(redirects) redirects: \(reason)")
         }
         return lines

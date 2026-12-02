@@ -464,13 +464,15 @@ public final class NetworkMonitor {
 
     // MARK: Creative and navigation
 
-    /// Records a request the HTML creative made (or tried to make).
+    /// Records a request the HTML creative made (or tried to make) — or, as `.navigation` from `source` "landing page",
+    /// one the page a click landed on made in the in-app browser.
     @discardableResult
-    public func recordCreativeRequest(url: String, kind: String, blocked: Bool, parentID: UUID?) -> UUID {
-        let stored = append(NetworkEntry(parentID: parentID, sequence: 0, startedAt: clock.now(), category: .creative, trigger: kind,
-                                         source: "creative", template: url, url: url, state: blocked ? .blocked : .pending,
+    public func recordCreativeRequest(url: String, kind: String, blocked: Bool, parentID: UUID?, category: TrackerCategory = .creative,
+                                      source: String = "creative", note: String = "Loaded by the web view") -> UUID {
+        let stored = append(NetworkEntry(parentID: parentID, sequence: 0, startedAt: clock.now(), category: category, trigger: kind,
+                                         source: source, template: url, url: url, state: blocked ? .blocked : .pending,
                                          delivery: blocked ? .blocked : .renderer, sessionMode: mode,
-                                         note: blocked ? "Blocked by the Simulated-mode sandbox" : "Loaded by the web view"))
+                                         note: blocked ? "Blocked by the Simulated-mode sandbox" : note))
         if !blocked { rendererLoads.insert(stored.id) }
         return stored.id
     }

@@ -13,6 +13,8 @@ import WebKit
 ///   recorded as auto-redirects, `window.open` never opens a window.
 /// - On a touch device the mouse is a finger (`TouchEmulation`): every frame sees touch events, and each tap or swipe
 ///   is logged.
+/// - A page in the in-app browser (`Content.isPage`) is no ad: it may go where `browsing` lets it, and what it loads is
+///   recorded as the click's.
 /// - Main-actor only; `teardown()` removes the script handlers (they retain their target weakly anyway) and finishes the
 ///   creative loads still open.
 @MainActor
@@ -53,7 +55,24 @@ final class CreativeWebController: NSObject {
         /// The OM service to inject (`OMServiceScript`): Open Measurement is on and this page is an HTML creative or a
         /// verification script's page. `nil`: no service.
         var openMeasurement: OMServiceConfiguration? = nil
+        /// The page a click landed on, in the in-app browser: it navigates where `browsing` lets it, has the page's own
+        /// background, and its owner ends its network (not `adopt`).
+        var isPage = false
     }
+
+    /// Somewhere a page in the in-app browser goes.
+    struct BrowserNavigation: Equatable {
+        var url: String
+        /// A tap or a key just before: the user's own.
+        var byUser: Bool
+        /// It asked for a window of its own (`target=_blank`, `window.open`): the browser has one tab.
+        var newWindow: Bool
+    }
+
+    /// Whether a page in the in-app browser may go somewhere: the owner opens what leaves the browser itself.
+    var browsing: ((BrowserNavigation) -> Bool)?
+    /// The page's own main-frame load in flight, recorded.
+    private var pageLoad: UUID?
 
     enum Event: Equatable {
         /// The document finished loading (once per load).
@@ -200,7 +219,9 @@ final class CreativeWebController: NSObject {
         forgedReported = false
         awaitingInitialLoad = false
         initialNavigation = nil
+        finishPageLoad(error: "The page was replaced")
         webView.stopLoading()
+        Self.setDrawsBackground(webView, content.isPage)
         if losesNetwork {
             emptiesPage = true
             webView.loadHTMLString("", baseURL: nil)
@@ -274,7 +295,7 @@ final class CreativeWebController: NSObject {
             self.awaitingInitialLoad = true
             self.initialNavigation = self.webView.loadHTMLString(content.document, baseURL: content.baseURL)
         }
-        if !content.blocksNetwork { host?.adopt(self) }
+        if !content.blocksNetwork, !content.isPage { host?.adopt(self) }
     }
 
     /// MRAID exposure (0…100) from the shell's visible fraction.
@@ -402,6 +423,8 @@ final class CreativeWebController: NSObject {
 
     func teardown() {
         guard !tornDown else { return }
+        finishPageLoad(error: "The browser was closed")
+        browsing = nil
         tornDown = true
         loadToken &+= 1
         loadTask?.cancel()
@@ -495,8 +518,11 @@ final class CreativeWebController: NSObject {
         guard let host, let content else { return }
         let monitor = host.monitor
         let parentID = content.networkParentID
+        let isPage = content.isPage
         let record: CreativeRequestLedger.Record = { url, kind, blocked in
-            monitor.recordCreativeRequest(url: url, kind: kind, blocked: blocked, parentID: parentID)
+            isPage ? monitor.recordCreativeRequest(url: url, kind: kind, blocked: blocked, parentID: parentID, category: .navigation,
+                                                   source: Self.pageSource, note: "Loaded by the page in the in-app browser")
+                : monitor.recordCreativeRequest(url: url, kind: kind, blocked: blocked, parentID: parentID)
         }
         switch message {
         case let .start(rid, url, kind):
@@ -570,9 +596,38 @@ final class CreativeWebController: NSObject {
     }
 
     private static func makeTransparent(_ webView: WKWebView) {
+        setDrawsBackground(webView, false)
+    }
+
+    /// A page has the browser's white behind it; a creative lets the slot show through.
+    private static func setDrawsBackground(_ webView: WKWebView, _ draws: Bool) {
         let selector = NSSelectorFromString("setDrawsBackground:")
-        if webView.responds(to: selector) { webView.setValue(false, forKey: "drawsBackground") }
-        webView.underPageBackgroundColor = .clear
+        if webView.responds(to: selector) { webView.setValue(draws, forKey: "drawsBackground") }
+        webView.underPageBackgroundColor = draws ? .white : .clear
+    }
+
+    /// Where a page's requests come from, in the Network log.
+    nonisolated static let pageSource = "landing page"
+
+    // MARK: A page in the in-app browser
+
+    /// Where the page goes, if `browsing` lets it: `true` allows the navigation (recorded as the click's).
+    private func pageNavigates(_ url: String, newWindow: Bool) -> Bool {
+        guard let browsing, let content, !tornDown else { return false }
+        let byUser = hasRecentGesture
+        guard browsing(BrowserNavigation(url: url, byUser: byUser, newWindow: newWindow)) else { return false }
+        finishPageLoad(error: "The page went elsewhere before it loaded")
+        pageLoad = host?.monitor.recordCreativeRequest(url: url, kind: byUser ? "page (a tap)" : "page (by itself)", blocked: false,
+                                                       parentID: content.networkParentID, category: .navigation, source: Self.pageSource,
+                                                       note: "Opened in the in-app browser")
+        log(.html, .info, (byUser ? "The page opens " : "The page goes to ") + url.prefix(300))
+        return true
+    }
+
+    private func finishPageLoad(status: Int? = nil, error: String? = nil, mimeType: String? = nil) {
+        guard let id = pageLoad else { return }
+        pageLoad = nil
+        host?.monitor.finishRendererLoad(id, status: status, error: error, mimeType: mimeType)
     }
 }
 
@@ -585,6 +640,18 @@ extension CreativeWebController: WKNavigationDelegate, WKUIDelegate {
         if emptiesPage, url == "about:blank", navigationAction.targetFrame?.isMainFrame == true {
             emptiesPage = false
             decisionHandler(.allow)
+            return
+        }
+        if content?.isPage == true {
+            let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
+            let isDocument = awaitingInitialLoad && url == content?.baseURL.absoluteString
+            // The page's frames load as they do; the page itself goes where the browser lets it.
+            if navigationAction.targetFrame != nil, !isMainFrame || isDocument || url == "about:blank" {
+                if isDocument { awaitingInitialLoad = false }
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(pageNavigates(url, newWindow: navigationAction.targetFrame == nil) ? .allow : .cancel)
             return
         }
         let facts = NavigationFacts(url: url, isMainFrame: navigationAction.targetFrame?.isMainFrame ?? false,
@@ -601,6 +668,23 @@ extension CreativeWebController: WKNavigationDelegate, WKUIDelegate {
         navigationAttempt(facts, trigger: facts.targetsNewWindow ? "target=_blank" : "navigation")
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
+        guard content?.isPage == true, navigationResponse.isForMainFrame else {
+            decisionHandler(.allow)
+            return
+        }
+        let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode
+        // A browser on a phone downloads nothing an ad leads to.
+        guard navigationResponse.canShowMIMEType else {
+            finishPageLoad(status: status, error: "Not shown: \(navigationResponse.response.mimeType ?? "a download")", mimeType: navigationResponse.response.mimeType)
+            decisionHandler(.cancel)
+            return
+        }
+        finishPageLoad(status: status, mimeType: navigationResponse.response.mimeType)
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         guard let navigation, navigation === initialNavigation else { return }
         initialNavigation = nil
@@ -613,6 +697,7 @@ extension CreativeWebController: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: any Error) {
+        if navigation !== initialNavigation { finishPageLoad(error: error.localizedDescription) }
         initialLoadFailed(navigation, error)
     }
 
@@ -623,6 +708,11 @@ extension CreativeWebController: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if content?.isPage == true {
+            // One tab: the page that asked for a window goes there itself, if the browser lets it (asked as it loads).
+            if !tornDown, navigationAction.request.url != nil { webView.load(navigationAction.request) }
+            return nil
+        }
         navigationAttempt(NavigationFacts(url: navigationAction.request.url?.absoluteString ?? "", isMainFrame: false, targetsNewWindow: true,
                                           isInitialDocument: false), trigger: "new window")
         return nil
