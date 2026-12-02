@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-02
+
 ### Added
 
 - **The page a click lands on is shown.** When a click-through's redirects end on an ordinary web page (not a store, not a deep link), the in-app browser shows it as a phone does: it loads its scripts and pictures, and where it goes by itself or with a tap goes on in the browser; a store or app link it reaches opens on the device. In Real mode at once; in Simulated mode after **Follow redirects…**, with **Show the page…** and a confirmation. The page is drawn from the answer the chain received, so nothing of the click is requested twice, and each of its loads is a child of the click's Network entry (source `landing page`). Before, the browser showed only the last URL and its HTTP status, and a page that needs its scripts to go anywhere stopped there.
@@ -257,7 +259,8 @@ First public release.
 - **Check for Updates…** in the app menu, a quiet daily check that can be turned off, **Skip This Version**, and **Download & Open**, which verifies the disk image against the release's `SHA256SUMS.txt`. Project links in the Help menu and the About window.
 - Launch arguments for checks: `--sample`, `--device`, `--placement`, `--mode offline|simulated|real`, `--landscape`, `--folded`, `--spanned`, `--visibility`, `--zoom`, `--no-render`, `--snapshot <file.png>` (the current video frame and any sheet drawn in; `--snapshot-delay`, `--quit-after-snapshot`), `--export-har <file.har>`, `--open-network`, `--demo-network`, `--snapshot-network <file.png>` (with `--network-layout`, `--network-select`) and `--no-update-check`.
 
-[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/whiteCcinn/ccinnopenrtb/compare/v1.8.1...v1.9.0
